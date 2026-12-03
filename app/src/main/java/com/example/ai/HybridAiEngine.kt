@@ -107,15 +107,34 @@ class HybridAiEngine(
          * Library pictures the message mentions by name. Sent only if the message goes to Claude anyway;
          * unlike attachments, they never decide where it goes.
          */
-        references: List<ReferenceImage> = emptyList()
+        references: List<ReferenceImage> = emptyList(),
+        /** The user's "Let Starai make programs" switch. */
+        allowPrograms: Boolean = false,
+        /** Saved programs, so a proposed change can name the program it changes. */
+        programs: List<com.example.data.model.ProgramEntity> = emptyList(),
+        /** A program is attached to [prompt] (in [attachmentNote]): only Claude can change it. */
+        programAttached: Boolean = false
     ): Flow<HybridAiState> = flow {
         emit(HybridAiState.Starting)
         val online = isOnline()
 
         // The phone can't read images, so a message with one goes to Claude or isn't answered.
         // Never answered on the phone as if the image weren't there.
-        if (images.isNotEmpty()) {
+        if (images.isNotEmpty() || programAttached) {
+            val what = if (images.isEmpty()) "change programs" else "see pictures and videos"
             val blocked = when {
+                images.isEmpty() && !allowCloudRequest -> notice(
+                    "Nothing was sent: only Claude can $what, and cloud chat is off. Turn on \"Cloud chat\" in Settings \u2192 Cloud AI.",
+                    "Program attached with cloud chat off; nothing was sent."
+                )
+                images.isEmpty() && mode == HybridRoutingMode.FORCE_LOCAL -> notice(
+                    "Nothing was sent: Local mode can't $what. Switch to Auto or Cloud.",
+                    "Program attached in Local mode; nothing was sent."
+                )
+                images.isEmpty() && !online -> notice(
+                    "You're offline, and only Claude can $what. Nothing was sent; try again when you're connected.",
+                    "Program attached while offline; nothing was sent."
+                )
                 !allowCloudRequest -> notice(
                     "Nothing was sent: only Claude can see pictures and videos, and cloud chat is off. Turn on \"Cloud chat\" " +
                         "in Settings \u2192 Cloud AI to ask about what you attached.",
@@ -140,7 +159,7 @@ class HybridAiEngine(
         val routeToLocal = when (mode) {
             HybridRoutingMode.FORCE_LOCAL -> true
             HybridRoutingMode.FORCE_CLOUD -> !online // Force cloud unless device is strictly offline
-            HybridRoutingMode.AUTO_HYBRID -> !online || (images.isEmpty() && shouldRouteToLocal(prompt))
+            HybridRoutingMode.AUTO_HYBRID -> !online || (images.isEmpty() && !programAttached && shouldRouteToLocal(prompt))
         }
 
         // Cloud use is explicitly opt-in.
@@ -204,6 +223,7 @@ class HybridAiEngine(
             allowLinkReading = allowLinkReading,
             allowMedia = allowMedia,
             allowLibrarySave = allowLibrarySave,
+            allowPrograms = allowPrograms,
             images = references.map { it.bytes } + images,
             videoFrames = videoFrames,
             referenceLabels = references.map { it.label },
@@ -247,7 +267,10 @@ class HybridAiEngine(
                 val saveCall = done.toolCall?.takeIf { it.name == LibrarySave.TOOL_NAME }
                 val mediaCall = done.toolCall?.takeIf { it.name in MediaRequest.TOOL_NAMES }
                 val media = mediaCall?.takeIf { allowMedia }?.let { MediaRequest.fromToolCall(it) }
-                val proposal = done.toolCall?.takeIf { allowProposals && mediaCall == null && saveCall == null }?.let { CloudProposals.toAction(it, projects) }
+                val isProgramCall = done.toolCall?.name in CloudProposals.PROGRAM_TOOLS
+                val proposal = done.toolCall
+                    ?.takeIf { mediaCall == null && saveCall == null && (if (isProgramCall) allowPrograms else allowProposals) }
+                    ?.let { CloudProposals.toAction(it, projects, programs = programs) }
                 val card = (proposal as? CloudProposals.Result.Card)?.action
                 val dropped = (proposal as? CloudProposals.Result.Dropped)?.let {
                     " Claude suggested a change, but it was not shown because ${it.problem}."
@@ -265,6 +288,7 @@ class HybridAiEngine(
                         media is MediaRequest.Image -> "Creating that image now."
                         media is MediaRequest.Video -> "I can make that video. It needs your OK first, because videos cost more than images."
                         save != null -> "Saved to your library as \u201c${save.label}\u201d."
+                        card != null && isProgramCall -> "I've made a program for you below. Preview it, then save it if you like it."
                         card != null -> "I've suggested a change below. Nothing happens unless you approve it."
                         mediaCall != null -> "Claude tried to create an image or video, but Aura couldn't read the request."
                         else -> "Claude suggested a change that Aura couldn't show."
@@ -308,7 +332,7 @@ class HybridAiEngine(
                 )
             }
             // The phone can't stand in for Claude on an image: say what failed instead of a keyword reply.
-            mode == HybridRoutingMode.FORCE_CLOUD || images.isNotEmpty() -> {
+            mode == HybridRoutingMode.FORCE_CLOUD || images.isNotEmpty() || programAttached -> {
                 emit(notice(
                     "Claude couldn't answer this message.\n\n${failure ?: "No reply was received."}",
                     "Cloud request failed: ${failure ?: "no reply"}. Your message was sent to the relay."

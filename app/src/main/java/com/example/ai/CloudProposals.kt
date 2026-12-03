@@ -4,6 +4,7 @@ import com.example.data.model.ActionStatus
 import com.example.data.model.ActionType
 import com.example.data.model.MemoryCategory
 import com.example.data.model.ProjectEntity
+import com.example.data.model.Programs
 import com.example.data.model.TaskActionEntity
 import com.example.data.model.TodoRules
 import org.json.JSONObject
@@ -30,7 +31,15 @@ object CloudProposals {
         data class Dropped(val problem: String) : Result
     }
 
-    fun toAction(call: ToolCall, projects: List<ProjectEntity>, now: Long = System.currentTimeMillis()): Result {
+    /** The relay's program tools (PROGRAM_TOOLS in relay/src/index.js). */
+    val PROGRAM_TOOLS = setOf("propose_program", "propose_program_change")
+
+    fun toAction(
+        call: ToolCall,
+        projects: List<ProjectEntity>,
+        now: Long = System.currentTimeMillis(),
+        programs: List<com.example.data.model.ProgramEntity> = emptyList()
+    ): Result {
         val input = runCatching { JSONObject(call.inputJson.ifBlank { "{}" }) }.getOrNull()
             ?: return Result.Dropped("its details weren't valid JSON")
         val reason = input.optString("reason").trim().take(MAX_REASON)
@@ -134,9 +143,77 @@ object CloudProposals {
                     }
                 }
             }
+            "propose_program" -> {
+                val title = input.optString("title").trim()
+                val description = input.optString("description").trim()
+                val html = input.optString("html")
+                val projectName = input.optString("project_title").trim()
+                val problem = programProblem(html)
+                when {
+                    title.isEmpty() -> Result.Dropped("the program had no title")
+                    title.length > Programs.MAX_TITLE -> Result.Dropped("the program title was over ${Programs.MAX_TITLE} characters")
+                    problem != null -> Result.Dropped(problem)
+                    else -> {
+                        val match = if (projectName.isEmpty()) null
+                        else projects.singleOrNull { it.title.trim().equals(projectName, ignoreCase = true) }
+                        Result.Card(
+                            TaskActionEntity(
+                                title = "Save program",
+                                description = title,
+                                actionType = ActionType.CREATE_PROGRAM,
+                                reasoning = description.take(MAX_REASON),
+                                payloadJson = JSONObject()
+                                    .put("title", title).put("description", description.take(MAX_REASON)).put("html", html)
+                                    .put("projectId", match?.id ?: JSONObject.NULL).put("projectTitle", projectName)
+                                    .toString(),
+                                status = ActionStatus.PROPOSED,
+                                associatedProjectId = match?.id,
+                                createdAt = now
+                            )
+                        )
+                    }
+                }
+            }
+            "propose_program_change" -> {
+                val id = if (input.has("program_id")) input.optLong("program_id", -1) else -1
+                val summary = input.optString("summary").trim()
+                val html = input.optString("html")
+                val problem = programProblem(html)
+                val target = programs.firstOrNull { it.id == id }
+                when {
+                    id < 1 -> Result.Dropped("it didn't say which program to change")
+                    target == null -> Result.Dropped("the program it wanted to change isn't on this phone")
+                    summary.isEmpty() -> Result.Dropped("it didn't say what changed")
+                    problem != null -> Result.Dropped(problem)
+                    else -> Result.Card(
+                        TaskActionEntity(
+                            title = "Change \u201c${target.title}\u201d",
+                            description = summary.take(200),
+                            actionType = ActionType.UPDATE_PROGRAM,
+                            reasoning = summary.take(MAX_REASON),
+                            payloadJson = JSONObject().put("programId", id).put("summary", summary.take(200)).put("html", html).toString(),
+                            status = ActionStatus.PROPOSED,
+                            associatedProjectId = target.projectId,
+                            createdAt = now
+                        )
+                    )
+                }
+            }
             else -> Result.Dropped("Aura doesn't support \"${call.name.take(40)}\"")
         }
     }
+
+    /** Why a program page can't be used, or null when it can. */
+    fun programProblem(html: String): String? = when {
+        html.isBlank() -> "the program was empty"
+        html.length > Programs.MAX_CHARS -> "the program was over ${Programs.MAX_CHARS} characters"
+        else -> null
+    }
+
+    /** The page a program card would save or change to, for its preview. */
+    fun programPage(action: TaskActionEntity): String? =
+        if (action.actionType != ActionType.CREATE_PROGRAM && action.actionType != ActionType.UPDATE_PROGRAM) null
+        else runCatching { JSONObject(action.payloadJson).optString("html") }.getOrNull()?.takeIf { it.isNotBlank() }
 
     /**
      * Applies the user's edits from the card. Returns null when an edit breaks a limit
@@ -164,6 +241,12 @@ object CloudProposals {
                     payloadJson = milestonePayload(main, projectId, old.optString("projectTitle"))
                 )
             }
+            ActionType.CREATE_PROGRAM -> {
+                if (main.isEmpty() || main.length > Programs.MAX_TITLE) return null
+                val payload = JSONObject(old.toString()).put("title", main).put("projectId", projectId ?: JSONObject.NULL)
+                action.copy(description = main, associatedProjectId = projectId, payloadJson = payload.toString())
+            }
+            ActionType.UPDATE_PROGRAM -> action
             ActionType.CREATE_TODO -> {
                 val (title, notes) = TodoRules.clean(main, extra) ?: return null
                 val payload = JSONObject(old.toString())
@@ -182,6 +265,7 @@ object CloudProposals {
             ActionType.CREATE_PROJECT -> p.optString("title", action.description) to p.optString("description")
             ActionType.ADD_MILESTONE -> p.optString("title", action.description) to p.optString("projectTitle")
             ActionType.CREATE_TODO -> p.optString("title", action.description) to p.optString("notes")
+            ActionType.CREATE_PROGRAM -> p.optString("title", action.description) to ""
             else -> action.description to ""
         }
     }

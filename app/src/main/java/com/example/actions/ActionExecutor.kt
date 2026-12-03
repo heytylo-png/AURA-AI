@@ -15,6 +15,8 @@ import com.example.data.model.TaskActionEntity
 import com.example.data.model.TodoSource
 import com.example.data.model.TodoRules
 import com.example.data.model.TodoEntity
+import com.example.data.model.ProgramEntity
+import com.example.data.model.Programs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -52,6 +54,7 @@ class ActionExecutor(
     private val memoryDao = db.memoryDao()
     private val projectDao = db.projectDao()
     private val todoDao = db.todoDao()
+    private val programDao = db.programDao()
 
     suspend fun execute(actionId: Long): ActionResult {
         if (taskActionDao.claimForExecution(actionId) == 0) return ActionResult.NotPending
@@ -153,6 +156,34 @@ class ActionExecutor(
                     )
                 )
             }
+            ActionType.CREATE_PROGRAM -> {
+                val title = payload.optString("title").ifBlank { action.description }.trim()
+                require(title.isNotEmpty() && title.length <= Programs.MAX_TITLE) { "The program title is empty or too long." }
+                val html = payload.optString("html")
+                require(html.isNotBlank() && html.length <= Programs.MAX_CHARS) { "The program is empty or too large." }
+                require(programDao.count() < Programs.MAX_PROGRAMS) { "You already have ${Programs.MAX_PROGRAMS} programs. Delete one first." }
+                val projectId = if (payload.has("projectId") && !payload.isNull("projectId")) payload.getLong("projectId") else action.associatedProjectId
+                if (projectId != null) {
+                    requireNotNull(projectDao.getProjectById(projectId)) { "Project $projectId no longer exists." }
+                }
+                programDao.insert(
+                    ProgramEntity(
+                        title = title,
+                        description = payload.optString("description").take(300),
+                        html = html,
+                        projectId = projectId,
+                        createdAt = clock(),
+                        updatedAt = clock()
+                    )
+                )
+            }
+            ActionType.UPDATE_PROGRAM -> {
+                val id = payload.optLong("programId", -1)
+                val current = requireNotNull(programDao.getById(id)) { "That program no longer exists." }
+                val html = payload.optString("html")
+                require(html.isNotBlank() && html.length <= Programs.MAX_CHARS) { "The new version is empty or too large." }
+                programDao.update(current.copy(html = html, previousHtml = current.html, updatedAt = clock()))
+            }
             else -> error("${action.actionType.title} is not available yet.")
         }
     }
@@ -160,7 +191,10 @@ class ActionExecutor(
     companion object {
         private const val TAG = "ActionExecutor"
 
-        private val SUPPORTED = setOf(ActionType.SAVE_MEMORY, ActionType.CREATE_PROJECT, ActionType.ADD_MILESTONE, ActionType.CREATE_TODO)
+        private val SUPPORTED = setOf(
+            ActionType.SAVE_MEMORY, ActionType.CREATE_PROJECT, ActionType.ADD_MILESTONE, ActionType.CREATE_TODO,
+            ActionType.CREATE_PROGRAM, ActionType.UPDATE_PROGRAM
+        )
 
         /** Whether approving this type can actually do anything. The UI hides Approve otherwise. */
         fun isSupported(type: ActionType): Boolean = type in SUPPORTED

@@ -148,6 +148,30 @@ class AuraViewModel @JvmOverloads constructor(
     private val _claudeProposals = MutableStateFlow(privacyPrefs.getBoolean("claude_proposals_enabled", true))
     val claudeProposals: StateFlow<Boolean> = _claudeProposals.asStateFlow()
 
+    // "Let Starai make programs": on by default (owner's decision, 2026-12-03). Nothing is saved
+    // without approval, and programs only run in the sandbox.
+    private val _programsEnabled = MutableStateFlow(privacyPrefs.getBoolean("programs_enabled", true))
+    val programsEnabled: StateFlow<Boolean> = _programsEnabled.asStateFlow()
+
+    fun setProgramsEnabled(enabled: Boolean) {
+        privacyPrefs.edit().putBoolean("programs_enabled", enabled).apply()
+        _programsEnabled.value = enabled
+    }
+
+    // A program attached to the next message ("Ask Starai to change it"). Its code goes to Claude
+    // with that one message only; the chat keeps just a note that it was attached.
+    private val _attachedProgram = MutableStateFlow<com.example.data.model.ProgramEntity?>(null)
+    val attachedProgram: StateFlow<com.example.data.model.ProgramEntity?> = _attachedProgram.asStateFlow()
+
+    fun attachProgramForChange(program: com.example.data.model.ProgramEntity) {
+        _attachedProgram.value = program
+        setSelectedTab(1)
+    }
+
+    fun detachProgram() {
+        _attachedProgram.value = null
+    }
+
     fun setClaudeProposals(enabled: Boolean) {
         privacyPrefs.edit().putBoolean("claude_proposals_enabled", enabled).apply()
         _claudeProposals.value = enabled
@@ -1194,9 +1218,12 @@ class AuraViewModel @JvmOverloads constructor(
                     images.map { com.example.data.model.ChatImages.save(getApplication(), it) } +
                         listOfNotNull(video?.let { com.example.data.model.ChatVideos.save(getApplication(), it) })
                 }
+                val program = _attachedProgram.value
+                _attachedProgram.value = null
+                val programNote = program?.let { com.example.programs.ProgramChange.noteForClaude(it) }
                 val userMsg = ChatMessageEntity(
                     sender = Sender.USER,
-                    text = text.trim(),
+                    text = text.trim() + (program?.let { "\n\n[Program attached: ${it.title}]" } ?: ""),
                     associatedProjectId = currentProj?.id,
                     sessionId = currentSessionId,
                     imageName = com.example.data.model.Attachments.join(imageNames)
@@ -1234,10 +1261,16 @@ class AuraViewModel @JvmOverloads constructor(
                     allowLibrarySave = imageNames.isNotEmpty(),
                     images = images.map { it.jpeg } + video?.frames.orEmpty().map { it.jpeg },
                     videoFrames = video?.frames?.size ?: 0,
-                    attachmentNote = video?.let {
-                        com.example.data.model.ChatVideos.noteForClaude(it.durationMs, it.frames, picturesBefore = images.size + references.size)
-                    },
-                    references = references
+                    attachmentNote = listOfNotNull(
+                        video?.let {
+                            com.example.data.model.ChatVideos.noteForClaude(it.durationMs, it.frames, picturesBefore = images.size + references.size)
+                        },
+                        programNote
+                    ).joinToString("\n\n").ifEmpty { null },
+                    references = references,
+                    allowPrograms = programsEnabled.value && cloudChatEnabled.value,
+                    programs = programDao.getAll(),
+                    programAttached = program != null
                 ).collect { state ->
                     when (state) {
                         is HybridAiState.Starting -> {}

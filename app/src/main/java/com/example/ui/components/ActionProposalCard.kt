@@ -228,6 +228,35 @@ fun ActionProposalCard(
                 )
             }
 
+            // Programs: preview in the sandbox before deciding. Nothing is saved by previewing.
+            val programPage = remember(action.id, action.payloadJson) { CloudProposals.programPage(action) }
+            if (programPage != null && isPending) {
+                var previewing by remember(action.id) { mutableStateOf(false) }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { previewing = true }, modifier = Modifier.testTag("preview_program_${action.id}")) {
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Preview", fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "%,d characters \u00b7 runs offline in a sealed sandbox".format(programPage.length),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (previewing) {
+                    com.example.programs.ProgramScreen(
+                        title = "Preview: " + CloudProposals.editableFields(action).first,
+                        programId = com.example.programs.ProgramSandbox.PREVIEW_ID,
+                        html = programPage,
+                        onClose = { previewing = false },
+                        subtitle = "Nothing is saved until you approve it. No internet, no access to your files or Aura's data."
+                    )
+                }
+            }
+
             if (action.status == ActionStatus.FAILED && failureReason != null) {
                 Spacer(Modifier.height(8.dp))
                 NoticeBox(MessageNotice.Notice(MessageNotice.Kind.ERROR, "Not saved", failureReason))
@@ -309,13 +338,14 @@ fun ActionProposalCard(
     }
 }
 
-private val EDITABLE_TYPES = setOf(ActionType.SAVE_MEMORY, ActionType.CREATE_PROJECT, ActionType.ADD_MILESTONE, ActionType.CREATE_TODO)
+private val EDITABLE_TYPES = setOf(ActionType.SAVE_MEMORY, ActionType.CREATE_PROJECT, ActionType.ADD_MILESTONE, ActionType.CREATE_TODO, ActionType.CREATE_PROGRAM)
 
 private fun primaryLabel(type: ActionType): String = when (type) {
     ActionType.SAVE_MEMORY -> "Memory"
     ActionType.CREATE_PROJECT -> "Project title"
     ActionType.ADD_MILESTONE -> "Milestone"
     ActionType.CREATE_TODO -> "To-do"
+    ActionType.CREATE_PROGRAM -> "Program name"
     else -> "Text"
 }
 
@@ -382,4 +412,4 @@ private fun TodoCardExtras(
 }
 
 /** Titles that only name the kind of change (the badge already does). */
-private val GENERIC_TITLES = setOf("Save memory", "Create project", "Add milestone", "Add to-do")
+private val GENERIC_TITLES = setOf("Save memory", "Create project", "Add milestone", "Add to-do", "Save program")

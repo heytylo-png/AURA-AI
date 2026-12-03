@@ -38,13 +38,26 @@ object AuraPrompt {
         /** Claude may ask for an image or a video to be created (the user's switch). */
         media: Boolean = false,
         /** The newest message has attachments Claude can save to the library (save_to_library). */
-        librarySave: Boolean = false
+        librarySave: Boolean = false,
+        /** Claude has the program tools (the user's "Let Starai make programs" switch). */
+        programs: Boolean = false
     ): String = buildString {
         appendLine("You are ${identity.name}, a personal AI assistant running in the user's Android app.")
         appendLine("Personality: ${identity.archetype.title}. ${identity.archetype.traitPrompt}")
         appendLine("Core values: ${identity.coreValues}")
         appendLine("Response style: ${identity.responseLength.label}")
         if (identity.customDirectives.isNotBlank()) appendLine("Special directive: ${identity.customDirectives}")
+        if (programs) {
+            appendLine(
+                "You can make small programs for the user: calculators, trackers, checklists, timers, quizzes, small games. " +
+                    "Use propose_program with ONE complete HTML page (inline CSS and JavaScript). It runs on their phone in a " +
+                    "sealed sandbox with no internet, no outside files or libraries, no camera, location or files; localStorage " +
+                    "works. Design it for a phone screen. Keep the code compact. In the reply, say in one sentence what it does " +
+                    "and that they can preview it and save it below; don't paste the code into the reply. A program " +
+                    "is only saved when the user approves it. To change a saved program, the user attaches it to their message " +
+                    "(between <<PROGRAM ...>> markers); then use propose_program_change with the whole new page."
+            )
+        }
         if (proposalsEnabled) {
             appendLine(
                 "You can PROPOSE exactly four changes with your tools: save a memory, create a project, add a " +
@@ -58,6 +71,11 @@ object AuraPrompt {
                     (if (sharedProject != null) ", except the one project shown below." else ".")
             )
             if (today != null) appendLine("Today's date for the user is $today; use it to turn words like \"tomorrow\" into a due date.")
+        } else if (programs) {
+            appendLine(
+                "Apart from programs (below), you cannot create, edit or delete anything in the app, and you cannot see the " +
+                    "user's tasks, projects or memories. Never claim that anything was saved, created or scheduled."
+            )
         } else {
             appendLine(
                 "You cannot take actions or change anything in the app: you cannot create, edit or delete " +
