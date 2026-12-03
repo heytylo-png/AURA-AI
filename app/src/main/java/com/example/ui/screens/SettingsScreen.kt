@@ -472,6 +472,32 @@ fun SettingsScreen(
                         )
                     }
 
+                    // Starai programs: proposals of small programs that run in Aura's sandbox.
+                    val programsEnabled by viewModel.programsEnabled.collectAsState()
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Let Starai make programs", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Claude can write small programs (calculators, trackers, games) for you to preview and save. They run on this phone with no internet and no access to your files or Aura's data. Turning this off doesn't remove saved programs.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = programsEnabled,
+                            onCheckedChange = viewModel::setProgramsEnabled,
+                            enabled = cloudChatEnabled,
+                            colors = auraSwitchColors(),
+                            modifier = Modifier.testTag("programs_switch")
+                        )
+                    }
+
                     val shareTodos by viewModel.shareTodos.collectAsState()
                     Spacer(Modifier.height(14.dp))
                     Row(

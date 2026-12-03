@@ -566,6 +566,33 @@ fun ChatScreen(viewModel: AuraViewModel) {
                     )
                 }
 
+                // A program attached for a change: its code goes to Claude with the next message only.
+                val attachedProgram by viewModel.attachedProgram.collectAsState()
+                attachedProgram?.let { program ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 6.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+                            .testTag("attached_program_chip"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Program attached: ${program.title}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Its code goes to Claude with your next message. Say what to change.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { viewModel.detachProgram() }, modifier = Modifier.testTag("detach_program")) {
+                            Icon(Icons.Default.Close, contentDescription = "Remove the attached program")
+                        }
+                    }
+                }
+
                 // The images and video waiting to be sent, each with a way to take it off.
                 if (pendingImages.isNotEmpty() || pendingVideo != null) {
                     Column(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {

@@ -74,7 +74,8 @@ class ClaudeRelayProvider(
                     imagesAttached = request.images.size,
                     linkReading = readLinks,
                     media = request.allowMedia,
-                    librarySave = request.allowLibrarySave
+                    librarySave = request.allowLibrarySave,
+                    programs = request.allowPrograms
                 )
             )
             .put("messages", messagesJson(request))
@@ -83,6 +84,7 @@ class ClaudeRelayProvider(
             .apply { if (readLinks) put("fetch", true) }
             .apply { if (request.allowMedia) put("media", true) }
             .apply { if (request.allowLibrarySave) put("library", true) }
+            .apply { if (request.allowPrograms) put("programs", true) }
             .toString()
 
         val startedAt = clock()

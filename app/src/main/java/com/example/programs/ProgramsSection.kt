@@ -85,6 +85,10 @@ fun ProgramsSection(
             html = open.html,
             onClose = { openId = null },
             actions = extraActions(open) + listOfNotNull(
+                ProgramMenuAction("Ask Starai to change it") {
+                    openId = null
+                    viewModel.attachProgramForChange(open)
+                },
                 open.previousHtml?.let {
                     ProgramMenuAction("Undo last change", confirm = "Go back to the version before the last change?") {
                         viewModel.undoProgramChange(open.id)

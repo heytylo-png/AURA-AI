@@ -12,6 +12,9 @@ interface ProgramDao {
     @Query("SELECT * FROM programs ORDER BY updatedAt DESC, id DESC")
     fun observeAll(): Flow<List<ProgramEntity>>
 
+    @Query("SELECT * FROM programs ORDER BY updatedAt DESC, id DESC")
+    suspend fun getAll(): List<ProgramEntity>
+
     @Query("SELECT * FROM programs WHERE id = :id")
     suspend fun getById(id: Long): ProgramEntity?
 

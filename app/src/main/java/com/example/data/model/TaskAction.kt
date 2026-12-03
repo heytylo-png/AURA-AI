@@ -10,7 +10,9 @@ enum class ActionType(val title: String) {
     SAVE_MEMORY("Memory"),
     CREATE_TODO("To-do"),
     GENERATE_SUMMARY("Project summary"),
-    UPDATE_PREFERENCE("Preference")
+    UPDATE_PREFERENCE("Preference"),
+    CREATE_PROGRAM("Program"),
+    UPDATE_PROGRAM("Program change")
 }
 
 // Stored by name (TEXT column), so adding values needs no schema migration.
