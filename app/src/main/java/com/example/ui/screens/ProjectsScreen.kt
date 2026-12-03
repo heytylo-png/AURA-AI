@@ -461,6 +461,12 @@ fun ProjectCard(
                 }
             }
 
+            com.example.programs.ProgramsSection(
+                viewModel = viewModel,
+                projectId = project.id,
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp)
+            )
+
             // Sharing with Claude: off for every project until the user turns it on.
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {

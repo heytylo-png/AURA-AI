@@ -17,6 +17,7 @@ import com.example.data.model.TaskActionEntity
 import com.example.data.model.UserSettingsEntity
 import com.example.data.model.TodoEntity
 import com.example.data.model.SavedMediaEntity
+import com.example.data.model.ProgramEntity
 
 /**
  * Current schema version. Raising it REQUIRES, in the same change:
@@ -24,7 +25,7 @@ import com.example.data.model.SavedMediaEntity
  *  2. the new schema file committed under app/schemas/ (written by the build),
  * DatabaseUpgradeTest fails until both exist.
  */
-const val DATABASE_VERSION = 9
+const val DATABASE_VERSION = 10
 
 @Database(
     entities = [
@@ -37,7 +38,8 @@ const val DATABASE_VERSION = 9
         ChatSessionEntity::class,
         UserSettingsEntity::class,
         TodoEntity::class,
-        SavedMediaEntity::class
+        SavedMediaEntity::class,
+        ProgramEntity::class
     ],
     version = DATABASE_VERSION,
     // Room writes the schema of every version to app/schemas/ (committed to git), so
@@ -53,6 +55,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
     abstract fun todoDao(): TodoDao
     abstract fun savedMediaDao(): SavedMediaDao
+    abstract fun programDao(): ProgramDao
 
     /**
      * Data Access Object for persisting projects, milestones, and knowledge artifacts.
@@ -135,8 +138,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 9 -> 10: programs Starai made (a new table). Nothing existing changes. */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `programs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, `description` TEXT NOT NULL, `html` TEXT NOT NULL, `projectId` INTEGER, " +
+                        "`previousHtml` TEXT, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)"
+                )
+            }
+        }
+
         /** Every schema upgrade, in order. */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
 
         @Volatile
         private var INSTANCE: AppDatabase? = null
