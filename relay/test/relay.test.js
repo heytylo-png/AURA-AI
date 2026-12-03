@@ -1,7 +1,7 @@
 // Run with: node --test relay/test/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHandler, createKeyStore, validateChatBody, RelayError, PROPOSAL_TOOLS, MEMORY_CATEGORIES, UNKNOWN_KEY_REFETCH_MS, withinDailyLimit, webSearchTool, webFetchTool, LIBRARY_TOOL, MAX_IMAGE_BASE64_CHARS, MAX_IMAGES, MAX_TOTAL_IMAGE_BASE64_CHARS } from "../src/index.js";
+import { createHandler, createKeyStore, validateChatBody, RelayError, PROPOSAL_TOOLS, MEMORY_CATEGORIES, UNKNOWN_KEY_REFETCH_MS, withinDailyLimit, webSearchTool, webFetchTool, LIBRARY_TOOL, PROGRAM_TOOLS, PROGRAM_MAX_OUTPUT_TOKENS, MAX_PROGRAM_CHARS, MAX_IMAGE_BASE64_CHARS, MAX_IMAGES, MAX_TOTAL_IMAGE_BASE64_CHARS } from "../src/index.js";
 
 const PROJECT = "aura-test-project";
 const NOW = Date.UTC(2026, 10, 5, 12, 0, 0);
@@ -194,7 +194,7 @@ test("request bodies are validated", () => {
 
   assert.deepEqual(
     validateChatBody({ messages: [{ role: "user", content: "a", extra: 1 }, { role: "assistant", content: "b" }, { role: "user", content: "c" }] }),
-    { system: undefined, messages: [{ role: "user", content: "a" }, { role: "assistant", content: "b" }, { role: "user", content: "c" }], actions: false, web: false, fetch: false, media: false, library: false }
+    { system: undefined, messages: [{ role: "user", content: "a" }, { role: "assistant", content: "b" }, { role: "user", content: "c" }], actions: false, web: false, fetch: false, media: false, library: false, programs: false }
   );
   assert.throws(() => validateChatBody({ messages: [{ role: "user", content: "x" }], actions: "yes" }), RelayError);
 });
@@ -808,4 +808,35 @@ test("the save-to-library tool is offered only when the app says something was a
   const withWeb = await chatWith({ library: true, web: true });
   assert.equal(withWeb.sent.tool_choice, undefined);
   assert.equal((await chatWith({ library: "yes" })).res.status, 400);
+});
+
+test("program tools: offered only when the switch is on, with a larger output cap only then", async () => {
+  const off = await chatWith({});
+  assert.equal(off.sent.tools, undefined);
+  assert.equal(off.sent.max_tokens, 2048);
+
+  const on = await chatWith({ programs: true });
+  assert.deepEqual(on.sent.tools.map((t) => t.name), ["propose_program", "propose_program_change"]);
+  assert.equal(on.sent.max_tokens, PROGRAM_MAX_OUTPUT_TOKENS);
+  assert.deepEqual(on.sent.tool_choice, { type: "auto", disable_parallel_tool_use: true });
+
+  // With proposals too, both sets are offered; the program cap still applies.
+  const both = await chatWith({ programs: true, actions: true });
+  assert.equal(both.sent.tools.length, 6);
+  assert.equal(both.sent.max_tokens, PROGRAM_MAX_OUTPUT_TOKENS);
+
+  // A larger configured cap is kept, never lowered.
+  const big = await chatWith({ programs: true }, { MAX_OUTPUT_TOKENS: "16000" });
+  assert.equal(big.sent.max_tokens, 16000);
+
+  assert.equal((await chatWith({ programs: "yes" })).res.status, 400);
+});
+
+test("program tools: fixed in the relay, page size capped, no extra fields", () => {
+  for (const tool of PROGRAM_TOOLS) {
+    assert.equal(tool.input_schema.additionalProperties, false);
+    assert.equal(tool.input_schema.properties.html.maxLength, MAX_PROGRAM_CHARS);
+    assert.match(tool.input_schema.properties.html.description, /no network requests/);
+  }
+  assert.ok(MAX_PROGRAM_CHARS <= 60_000);
 });

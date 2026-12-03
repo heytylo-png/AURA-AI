@@ -128,6 +128,60 @@ export const PROPOSAL_TOOLS = [
   },
 ];
 
+// Programs (design: "Starai programs"). Offered only when the user's "Let Starai make programs"
+// switch is on ("programs": true). A program is ONE self-contained web page that runs in a sealed
+// sandbox on the phone (no internet, no files, no Aura data). These tools only propose; the app
+// shows a card with a preview and nothing is saved or changed until the user approves it.
+export const MAX_PROGRAM_CHARS = 60_000;
+// Replies are normally short; a whole program needs room, so these requests get a larger cap.
+export const PROGRAM_MAX_OUTPUT_TOKENS = 8192;
+const PROGRAM_PAGE = {
+  type: "string",
+  minLength: 1,
+  maxLength: MAX_PROGRAM_CHARS,
+  description:
+    "The complete program: ONE HTML document with all CSS and JavaScript inline. It runs offline in a sealed " +
+    "sandbox: no network requests, no external scripts, fonts or images (use inline SVG or data: URLs), no file, " +
+    "camera, microphone or location access, no pop-ups. localStorage works and is private to this program. " +
+    "Make it work on a phone screen, in light and dark.",
+};
+export const PROGRAM_TOOLS = [
+  {
+    name: "propose_program",
+    description:
+      "Propose a small program for the user: a calculator, tracker, checklist, timer, quiz, small game or similar, " +
+      "as one self-contained web page. Use it when the user asks you to make, build or code something they can use. " +
+      "The user previews it and approves saving it in the app.",
+    input_schema: {
+      type: "object",
+      properties: {
+        title: { type: "string", minLength: 1, maxLength: 60 },
+        description: { type: "string", maxLength: 300, description: "One or two sentences: what it does." },
+        html: PROGRAM_PAGE,
+        project_title: { type: "string", maxLength: 80, description: "Only if the user named a project to keep it in." },
+      },
+      required: ["title", "description", "html"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "propose_program_change",
+    description:
+      "Propose a new version of a saved program. Only when the user's message includes that program's code " +
+      "(shown between <<PROGRAM id=...>> markers). Send the whole new page, not a diff. The user previews and approves it.",
+    input_schema: {
+      type: "object",
+      properties: {
+        program_id: { type: "integer", minimum: 1, description: "The id from the <<PROGRAM id=...>> marker." },
+        summary: { type: "string", minLength: 1, maxLength: 200, description: "One line: what changed." },
+        html: PROGRAM_PAGE,
+      },
+      required: ["program_id", "summary", "html"],
+      additionalProperties: false,
+    },
+  },
+];
+
 // Speech (ElevenLabs). The key is a relay secret; voice, model and the text limit are fixed here,
 // so the app can't pick another voice or send long texts that burn credits.
 const ELEVENLABS_URL = "https://api.elevenlabs.io/v1/text-to-speech";
@@ -402,8 +456,11 @@ export function validateChatBody(body) {
   if (body.library !== undefined && typeof body.library !== "boolean") {
     throw new RelayError(400, "invalid_request", "library must be true or false.");
   }
+  if (body.programs !== undefined && typeof body.programs !== "boolean") {
+    throw new RelayError(400, "invalid_request", "programs must be true or false.");
+  }
   // Anything else the app sends (model, tools, max_tokens...) is ignored.
-  return { system: system || undefined, messages: clean, actions: body.actions === true, web: body.web === true, fetch: body.fetch === true, media: body.media === true, library: body.library === true };
+  return { system: system || undefined, messages: clean, actions: body.actions === true, web: body.web === true, fetch: body.fetch === true, media: body.media === true, library: body.library === true, programs: body.programs === true };
 }
 
 export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => Date.now() } = {}) {
@@ -541,8 +598,10 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         // Only offered when the relay can actually create them.
         ...(chat.media && mediaConfigured(env) ? MEDIA_TOOLS : []),
         ...(chat.library ? [LIBRARY_TOOL] : []),
+        ...(chat.programs ? PROGRAM_TOOLS : []),
       ];
-      const oneToolCall = (chat.actions || chat.library || (chat.media && mediaConfigured(env))) && !chat.web && !chat.fetch;
+      const oneToolCall = (chat.actions || chat.library || chat.programs || (chat.media && mediaConfigured(env))) && !chat.web && !chat.fetch;
+      const baseMaxTokens = Number(env.MAX_OUTPUT_TOKENS) || DEFAULT_MAX_OUTPUT_TOKENS;
 
       const upstream = await fetchImpl(ANTHROPIC_URL, {
         method: "POST",
@@ -553,7 +612,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         },
         body: JSON.stringify({
           model: env.ANTHROPIC_MODEL || DEFAULT_MODEL,
-          max_tokens: Number(env.MAX_OUTPUT_TOKENS) || DEFAULT_MAX_OUTPUT_TOKENS,
+          max_tokens: chat.programs ? Math.max(baseMaxTokens, PROGRAM_MAX_OUTPUT_TOKENS) : baseMaxTokens,
           ...(chat.system ? { system: chat.system } : {}),
           messages: chat.messages,
           ...(tools.length ? { tools } : {}),
