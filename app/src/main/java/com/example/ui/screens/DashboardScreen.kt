@@ -307,6 +307,15 @@ fun DashboardScreen(
                 }
             }
 
+            // Programs Starai made that don't belong to a project (shown only when there are some).
+            item {
+                com.example.programs.ProgramsSection(
+                    viewModel = viewModel,
+                    projectId = null,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                )
+            }
+
             // 6. Current Task & Execution Status Section
             item {
                 Column(modifier = Modifier.padding(horizontal = 16.dp)) {

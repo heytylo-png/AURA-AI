@@ -427,6 +427,28 @@ class AuraViewModel @JvmOverloads constructor(
 
     // ---- The media library: pictures, stickers and videos the user keeps, each with its own copy. ----
 
+    // Programs Starai made (design "Starai programs"). They run only in ProgramSandbox.
+    private val programDao = db.programDao()
+    val programs: StateFlow<List<com.example.data.model.ProgramEntity>> = programDao.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Deletes a program and wipes its own saved data. */
+    fun deleteProgram(id: Long) {
+        viewModelScope.launch {
+            programDao.delete(id)
+            com.example.programs.ProgramSandbox.clearStorage(id)
+        }
+    }
+
+    /** Puts back the version before the last approved change (one step only). */
+    fun undoProgramChange(id: Long) {
+        viewModelScope.launch {
+            val p = programDao.getById(id) ?: return@launch
+            val previous = p.previousHtml ?: return@launch
+            programDao.update(p.copy(html = previous, previousHtml = null, updatedAt = System.currentTimeMillis()))
+        }
+    }
+
     val library: StateFlow<List<com.example.data.model.SavedMediaEntity>> = db.savedMediaDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -1456,6 +1478,7 @@ class AuraViewModel @JvmOverloads constructor(
             }
             // Its to-dos stay, just without a project.
             todoDao.clearProject(project.id)
+            programDao.clearProject(project.id)
             // A later project could reuse the ID; it must not inherit sharing.
             setProjectShared(project.id, false)
             deleteUnusedImages()
