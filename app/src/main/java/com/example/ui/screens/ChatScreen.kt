@@ -448,7 +448,9 @@ fun ChatScreen(viewModel: AuraViewModel) {
                             },
                             aiName = identity.name,
                             projects = projectsForCards,
-                            actionFailures = actionFailures
+                            actionFailures = actionFailures,
+                            loadSentMemories = { viewModel.memoriesSentWith(it) },
+                            onNeverSendMemory = { viewModel.setMemorySharing(it, com.example.data.model.MemorySharing.NEVER) }
                         )
                     }
 
@@ -982,7 +984,9 @@ fun ChatMessageItem(
     onSpeakText: (String) -> Unit,
     aiName: String = "Aura",
     projects: List<com.example.data.model.ProjectEntity> = emptyList(),
-    actionFailures: Map<Long, String> = emptyMap()
+    actionFailures: Map<Long, String> = emptyMap(),
+    loadSentMemories: suspend (ChatMessageEntity) -> List<com.example.data.model.MemoryEntity> = { emptyList() },
+    onNeverSendMemory: (com.example.data.model.MemoryEntity) -> Unit = {}
 ) {
     val isUser = message.sender == Sender.USER
 
@@ -1022,6 +1026,7 @@ fun ChatMessageItem(
                 MessageNotice.present(message.text, message.modelUsed)
             }
             AiReplyLabel(aiName = aiName, modelUsed = message.modelUsed, reasoningExplanation = message.reasoningExplanation)
+            com.example.ui.components.SentMemoriesLine(message, loadSentMemories, onNeverSendMemory)
             Spacer(Modifier.height(8.dp))
             // An image or video made for the user (see AiModelUsed.MEDIA).
             MessageImages(message.attachmentNames)

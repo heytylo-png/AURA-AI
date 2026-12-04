@@ -155,4 +155,15 @@ interface MemoryDao {
      */
     @Query("UPDATE memories SET lastAccessedAt = :timestamp WHERE id = :id")
     suspend fun updateAccessTimestamp(id: Long, timestamp: Long)
+
+    /** Records that these memories just went to Claude (shown as "last sent" on each memory). */
+    @Query("UPDATE memories SET lastSentAt = :timestamp, lastAccessedAt = :timestamp WHERE id IN (:ids)")
+    suspend fun markSent(ids: List<Long>, timestamp: Long)
+
+    @Query("SELECT * FROM memories WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<Long>): List<MemoryEntity>
+
+    /** One-time offer (smart memory): move every Never memory to When relevant. */
+    @Query("UPDATE memories SET sharing = 'RELEVANT', shareWithCloud = 0 WHERE sharing = 'NEVER'")
+    suspend fun neverToRelevant(): Int
 }

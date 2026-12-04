@@ -158,14 +158,15 @@ internal const val MAX_CLOUD_MEMORIES = 12
  * What may leave the phone with a cloud request.
  *
  * Without the user's sharing switch: nothing personal (see [withoutPersonalContext]).
- * With it: the user's name and main interest, and only the active memories the user marked
- * "Share with Claude" (at most [MAX_CLOUD_MEMORIES]). Projects, custom directives and core values
- * never go, and memories not marked stay on the phone.
+ * With it: the user's name and main interest, and the memories [MemoryMatcher] picks for this
+ * message: every "Always" memory (up to 6) plus the best-matching "When relevant" ones (up to 6).
+ * "Never" memories, projects, custom directives and core values never go.
  */
 internal fun AiProviderRequest.forCloud(sharePersonalContext: Boolean): AiProviderRequest {
     if (!sharePersonalContext) return withoutPersonalContext()
+    val previous = history.lastOrNull { it.role == ChatTurn.Role.USER }?.text
     return withoutPersonalContext().copy(
-        activeMemories = activeMemories.filter { it.isActive && it.sharing == com.example.data.model.MemorySharing.ALWAYS }.take(MAX_CLOUD_MEMORIES),
+        activeMemories = MemoryMatcher.pick(activeMemories, prompt, previous).take(MAX_CLOUD_MEMORIES),
         userSettings = userSettings?.takeIf { it.userName.isNotBlank() || it.primaryInterest.isNotBlank() },
         allowPersonalContext = true
     )

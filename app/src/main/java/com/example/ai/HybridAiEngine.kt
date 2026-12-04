@@ -35,7 +35,9 @@ sealed interface HybridAiState {
         /** An image or video Claude asked to create in this reply. */
         val mediaRequest: MediaRequest? = null,
         /** Claude asked to keep this message's attachments in the library. */
-        val librarySave: LibrarySave? = null
+        val librarySave: LibrarySave? = null,
+        /** Ids of the memories that went to Claude with this request (shown under the reply). */
+        val sentMemoryIds: List<Long> = emptyList()
     ) : HybridAiState
     data class Error(val message: String) : HybridAiState
 }
@@ -315,7 +317,8 @@ class HybridAiEngine(
                             sentSummary(history, providerRequest) + searchSummary(done.webSearches) + linkSummary(done.linksRead) + mediaNote + dropped + cutOffNote,
                         proposedAction = card,
                         mediaRequest = media,
-                        librarySave = save
+                        librarySave = save,
+                        sentMemoryIds = providerRequest.activeMemories.map { it.id }
                     )
                 )
             }
@@ -327,7 +330,8 @@ class HybridAiEngine(
                         modelUsed = AiModelUsed.CLOUD,
                         latencyMs = 0L,
                         reasoningRationale = "Claude's reply was cut off: ${failure ?: "the stream ended early"}",
-                        proposedAction = null
+                        proposedAction = null,
+                        sentMemoryIds = providerRequest.activeMemories.map { it.id }
                     )
                 )
             }
@@ -377,7 +381,7 @@ class HybridAiEngine(
         }
         if (sent.allowPersonalContext) {
             val n = sent.activeMemories.size
-            if (n > 0) parts += "$n memor${if (n == 1) "y" else "ies"} set to Always"
+            if (n > 0) parts += "$n memor${if (n == 1) "y" else "ies"} (set to Always, or matching this message)"
             if (sent.userSettings != null) parts += "your name and main interest"
         }
         if (sent.openTodos.isNotEmpty()) {
@@ -399,7 +403,7 @@ class HybridAiEngine(
         }
         val projects = if (project != null) "your other projects" else "projects"
         val notSent = if (sent.allowPersonalContext)
-            "Not sent: memories not set to Always, $projects, custom directives."
+            "Not sent: memories set to Never or not matching this message, $projects, custom directives."
         else
             "Not sent: memories, $projects, profile, custom directives."
         return "Sent: ${parts.joinToString(", ")}. $notSent"
