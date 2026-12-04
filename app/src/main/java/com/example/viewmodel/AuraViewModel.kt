@@ -17,6 +17,7 @@ import com.example.data.model.AiModelUsed
 import com.example.data.model.ChatMessageEntity
 import com.example.data.model.MemoryCategory
 import com.example.data.model.MemoryEntity
+import com.example.data.model.withSharing
 import com.example.data.model.MemorySource
 import com.example.data.model.TodoEntity
 import com.example.data.model.TodoRules
