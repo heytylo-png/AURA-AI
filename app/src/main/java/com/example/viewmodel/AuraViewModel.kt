@@ -17,6 +17,7 @@ import com.example.data.model.AiModelUsed
 import com.example.data.model.ChatMessageEntity
 import com.example.data.model.MemoryCategory
 import com.example.data.model.MemoryEntity
+import com.example.data.model.withSharing
 import com.example.data.model.MemorySource
 import com.example.data.model.TodoEntity
 import com.example.data.model.TodoRules
@@ -1427,11 +1428,12 @@ class AuraViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Marks or unmarks a memory as OK to send to Claude. */
-    fun toggleMemoryShare(memory: MemoryEntity) {
+    /** Sets when a memory may be sent to Claude. Lowering it also stops older messages being sent. */
+    fun setMemorySharing(memory: MemoryEntity, choice: com.example.data.model.MemorySharing) {
+        if (choice == memory.sharing) return
         viewModelScope.launch {
-            if (memory.shareWithCloud) markSharingReduced()
-            memoryRepository.updateMemory(memory.copy(shareWithCloud = !memory.shareWithCloud))
+            if (choice.ordinal < memory.sharing.ordinal) markSharingReduced()
+            memoryRepository.updateMemory(memory.withSharing(choice))
         }
     }
 

@@ -25,7 +25,7 @@ import com.example.data.model.ProgramEntity
  *  2. the new schema file committed under app/schemas/ (written by the build),
  * DatabaseUpgradeTest fails until both exist.
  */
-const val DATABASE_VERSION = 10
+const val DATABASE_VERSION = 11
 
 @Database(
     entities = [
@@ -149,8 +149,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * 10 -> 11: smart memory. Each memory gets a three-way sharing choice, migrated from the old
+         * checkbox (marked = ALWAYS, unmarked = NEVER), so nothing starts being sent. Replies record
+         * which memories went with them.
+         */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE memories ADD COLUMN sharing TEXT NOT NULL DEFAULT 'NEVER'")
+                db.execSQL("UPDATE memories SET sharing = 'ALWAYS' WHERE shareWithCloud = 1")
+                db.execSQL("ALTER TABLE memories ADD COLUMN lastSentAt INTEGER")
+                db.execSQL("ALTER TABLE chat_messages ADD COLUMN sentMemoryIds TEXT")
+            }
+        }
+
         /** Every schema upgrade, in order. */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
 
         @Volatile
         private var INSTANCE: AppDatabase? = null

@@ -30,7 +30,9 @@ data class ChatMessageEntity(
     val proposedActionId: Long? = null, // Link to task action if AI proposed one in this turn
     val sessionId: Long = 1L,
     /** Files the user attached, stored on the phone, as names separated by commas (see [Attachments]); null when none. */
-    val imageName: String? = null
+    val imageName: String? = null,
+    /** Memory ids sent to Claude with the request that produced this reply, comma-separated; null = none. */
+    val sentMemoryIds: String? = null
 ) {
     /**
      * Returns a human-readable timestamp, e.g. "10:45 AM" or "Yesterday, 3:15 PM" or "Oct 24, 10:45 AM".

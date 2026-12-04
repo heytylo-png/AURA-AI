@@ -33,10 +33,33 @@ data class MemoryEntity(
     val source: MemorySource? = null,
     /** When the user last edited it; null = never edited. */
     val updatedAt: Long? = null,
-    /** The user marked this memory as OK to send to Claude (only used when sharing is on in Settings). */
+    /**
+     * Old "Share with Claude" checkbox (database 6-10). Kept in step with [sharing] (true = Always)
+     * so nothing is lost; [sharing] is what decides now.
+     */
     @ColumnInfo(defaultValue = "0")
-    val shareWithCloud: Boolean = false
+    val shareWithCloud: Boolean = false,
+    /**
+     * When this memory may go to Claude (only with "Share personal details" on). New memories
+     * start at When relevant (owner's decision, 2026-12-04); memories from before database 11
+     * were migrated from the checkbox: marked = Always, unmarked = Never.
+     */
+    @ColumnInfo(defaultValue = "'NEVER'")
+    val sharing: MemorySharing = MemorySharing.RELEVANT,
+    /** When it was last sent to Claude; null = never. */
+    val lastSentAt: Long? = null
 )
+
+/** Per-memory choice of when it may be sent to Claude (design "Smart memory"). */
+enum class MemorySharing(val label: String, val explanation: String) {
+    NEVER("Never sent", "Stays on this phone"),
+    RELEVANT("When relevant", "Sent only with messages it matches"),
+    ALWAYS("Always sent", "Sent with every message to Claude")
+}
+
+/** The memory with a new sharing choice; keeps the old checkbox column in step. */
+fun MemoryEntity.withSharing(choice: MemorySharing): MemoryEntity =
+    copy(sharing = choice, shareWithCloud = choice == MemorySharing.ALWAYS)
 
 /** How a memory got into Aura. Shown on each memory so the user can judge it. */
 enum class MemorySource(val label: String) {

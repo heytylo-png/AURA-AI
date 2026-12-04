@@ -432,7 +432,7 @@ fun SettingsScreen(
                             Text("Share personal details with Claude", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "Sends your name and main interest, plus only the memories you mark \"Share with Claude\" in Memory (up to 12). Other memories and all projects stay on this phone.",
+                                text = "Sends your name and main interest, plus only memories set to \"Always sent\" in Memory (up to 12). Memories set to Never stay on this phone. Projects, custom directives and core values are never sent.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

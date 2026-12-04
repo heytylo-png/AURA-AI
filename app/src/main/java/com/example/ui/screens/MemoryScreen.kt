@@ -208,7 +208,7 @@ fun MemoryScreen(viewModel: AuraViewModel) {
                             onToggleActive = { viewModel.toggleMemoryActive(memory) },
                             onDelete = { memoryPendingDelete = memory },
                             onEdit = { memoryBeingEdited = memory },
-                            onToggleShare = { viewModel.toggleMemoryShare(memory) },
+                            onSetSharing = { viewModel.setMemorySharing(memory, it) },
                             sharingOn = sharingOn
                         )
                     }
@@ -312,7 +312,7 @@ fun MemoryItemCard(
     onToggleActive: () -> Unit,
     onDelete: () -> Unit,
     onEdit: () -> Unit = {},
-    onToggleShare: () -> Unit = {},
+    onSetSharing: (com.example.data.model.MemorySharing) -> Unit = {},
     /** The Settings sharing switch; marked memories are only sent while it's on. */
     sharingOn: Boolean = false
 ) {
@@ -421,25 +421,42 @@ fun MemoryItemCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f).testTag("memory_source_${memory.id}")
                 )
-                // Per-memory consent to send it to Claude.
-                androidx.compose.material3.FilterChip(
-                    selected = memory.shareWithCloud,
-                    onClick = onToggleShare,
-                    label = {
-                        Text(
-                            memoryShareLabel(memory.shareWithCloud, memory.isActive, sharingOn),
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = if (memory.shareWithCloud) Icons.Default.CloudDone else Icons.Default.CloudOff,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    },
-                    modifier = Modifier.testTag("share_memory_${memory.id}")
-                )
+                // Per-memory choice: Never / When relevant / Always (design "Smart memory").
+                var sharingMenu by remember { mutableStateOf(false) }
+                Box {
+                    androidx.compose.material3.FilterChip(
+                        selected = memory.sharing != com.example.data.model.MemorySharing.NEVER,
+                        onClick = { sharingMenu = true },
+                        label = {
+                            Text(
+                                memoryShareLabel(memory.sharing, memory.isActive, sharingOn),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (memory.sharing == com.example.data.model.MemorySharing.NEVER) Icons.Default.CloudOff else Icons.Default.CloudDone,
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        },
+                        modifier = Modifier.testTag("share_memory_${memory.id}")
+                    )
+                    androidx.compose.material3.DropdownMenu(expanded = sharingMenu, onDismissRequest = { sharingMenu = false }) {
+                        com.example.data.model.MemorySharing.entries.forEach { choice ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text(choice.label, fontWeight = if (choice == memory.sharing) FontWeight.Bold else FontWeight.Normal)
+                                        Text(choice.explanation, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                },
+                                onClick = { sharingMenu = false; onSetSharing(choice) },
+                                modifier = Modifier.testTag("share_memory_${memory.id}_${choice.name.lowercase()}")
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -523,9 +540,9 @@ fun AddMemoryDialog(
 }
 
 /** What the share chip says, including why a marked memory isn't being sent right now. */
-fun memoryShareLabel(marked: Boolean, active: Boolean, sharingOn: Boolean): String = when {
-    !marked -> "Share with Claude"
-    !active -> "Marked · memory is off"
-    !sharingOn -> "Marked · sharing is off in Settings"
-    else -> "Shared with Claude"
+fun memoryShareLabel(sharing: com.example.data.model.MemorySharing, active: Boolean, sharingOn: Boolean): String = when {
+    sharing == com.example.data.model.MemorySharing.NEVER -> "Never sent"
+    !active -> "${sharing.label} · memory is off"
+    !sharingOn -> "${sharing.label} · sharing is off in Settings"
+    else -> sharing.label
 }

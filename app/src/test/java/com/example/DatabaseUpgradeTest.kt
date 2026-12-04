@@ -76,6 +76,11 @@ class DatabaseUpgradeTest {
                 assertEquals("I prefer short answers", memory!!.content)
                 assertEquals(MemoryCategory.PREFERENCE, memory.category)
                 assertEquals("existing memories start unshared", false, memory.shareWithCloud)
+                assertEquals("existing unmarked memories become Never", com.example.data.model.MemorySharing.NEVER, memory.sharing)
+                if (v in 6..10) {
+                    val marked = db.memoryDao().getMemoryByIdSnapshot(2)
+                    assertEquals("marked memories become Always", com.example.data.model.MemorySharing.ALWAYS, marked!!.sharing)
+                }
                 if (v < 5) {
                     // Memories from before origins were recorded are labelled as such, never guessed.
                     org.junit.Assert.assertNull(memory.source)
@@ -120,6 +125,13 @@ class DatabaseUpgradeTest {
                 "INSERT INTO memories (id, content, category, importance, isActive, createdAt, lastAccessedAt) " +
                     "VALUES (1, 'I prefer short answers', '${MemoryCategory.PREFERENCE.name}', 3, 1, 1000, 1000)"
             )
+            if (version in 6..10) {
+                // A memory the user marked "Share with Claude" (database 6-10): it must become Always.
+                sql.execSQL(
+                    "INSERT INTO memories (id, content, category, importance, isActive, createdAt, lastAccessedAt, shareWithCloud) " +
+                        "VALUES (2, 'Call me Ty', '${MemoryCategory.FACT.name}', 3, 1, 1000, 1000, 1)"
+                )
+            }
             sql.execSQL(
                 "INSERT INTO chat_sessions (id, title, lastMessageSnippet, lastModifiedAt, associatedProjectId) " +
                     "VALUES (1, 'Weekend plans', 'Hello!', 2000, NULL)"
