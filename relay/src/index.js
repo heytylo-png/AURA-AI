@@ -134,6 +134,43 @@ export const PROPOSAL_TOOLS = [
     },
   },
   {
+    name: "propose_complete_todo",
+    description:
+      "Suggest marking one of the user's open to-dos as done, when they say they did it. Only for a to-do in the " +
+      "open to-do list you were shown; use its id and title exactly as listed. The user approves it in the app.",
+    input_schema: {
+      type: "object",
+      properties: {
+        todo_id: { type: "integer", minimum: 1, description: "The id shown before the to-do, as [id N]." },
+        todo_title: { type: "string", minLength: 1, maxLength: 200, description: "The to-do's title exactly as listed." },
+        reason: REASON,
+      },
+      required: ["todo_id", "todo_title", "reason"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "propose_edit_todo",
+    description:
+      "Suggest changing one of the user's open to-dos: its title, notes or due date. Only for a to-do in the open " +
+      "to-do list you were shown; use its id and title exactly as listed. Give only the fields that change. You can't " +
+      "see a to-do's notes, so new notes replace them. The user sees the before and after and approves it in the app.",
+    input_schema: {
+      type: "object",
+      properties: {
+        todo_id: { type: "integer", minimum: 1, description: "The id shown before the to-do, as [id N]." },
+        todo_title: { type: "string", minLength: 1, maxLength: 200, description: "The to-do's current title exactly as listed." },
+        new_title: { type: "string", minLength: 1, maxLength: 200 },
+        new_notes: { type: "string", maxLength: 2000 },
+        new_due_date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", maxLength: 10, description: "YYYY-MM-DD." },
+        clear_due_date: { type: "boolean", description: "True to remove the due date." },
+        reason: REASON,
+      },
+      required: ["todo_id", "todo_title", "reason"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "propose_upgrade",
     description:
       "Draft an improvement to yourself (Starai, inside the Aura app) as a GitHub issue. Use it when the user asks how " +

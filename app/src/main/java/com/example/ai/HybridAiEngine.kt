@@ -270,7 +270,7 @@ class HybridAiEngine(
                 val isProgramCall = done.toolCall?.name in CloudProposals.PROGRAM_TOOLS
                 val proposal = done.toolCall
                     ?.takeIf { mediaCall == null && saveCall == null && (if (isProgramCall) allowPrograms else allowProposals) }
-                    ?.let { CloudProposals.toAction(it, projects, programs = programs) }
+                    ?.let { CloudProposals.toAction(it, projects, programs = programs, sharedTodos = providerRequest.openTodos) }
                 val card = (proposal as? CloudProposals.Result.Card)?.action
                 val dropped = (proposal as? CloudProposals.Result.Dropped)?.let {
                     " Claude suggested a change, but it was not shown because ${it.problem}."
