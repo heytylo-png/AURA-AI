@@ -377,7 +377,7 @@ class HybridAiEngine(
         }
         if (sent.allowPersonalContext) {
             val n = sent.activeMemories.size
-            if (n > 0) parts += "$n memor${if (n == 1) "y" else "ies"} you marked to share"
+            if (n > 0) parts += "$n memor${if (n == 1) "y" else "ies"} set to Always"
             if (sent.userSettings != null) parts += "your name and main interest"
         }
         if (sent.openTodos.isNotEmpty()) {
@@ -399,7 +399,7 @@ class HybridAiEngine(
         }
         val projects = if (project != null) "your other projects" else "projects"
         val notSent = if (sent.allowPersonalContext)
-            "Not sent: memories you didn't mark, $projects, custom directives."
+            "Not sent: memories not set to Always, $projects, custom directives."
         else
             "Not sent: memories, $projects, profile, custom directives."
         return "Sent: ${parts.joinToString(", ")}. $notSent"

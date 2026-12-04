@@ -348,7 +348,8 @@ class AiProviderContractTest {
     // ---- Personal details: only with the sharing switch, only what the user marked ----
 
     private fun mem(id: Long, text: String, share: Boolean, active: Boolean = true) = com.example.data.model.MemoryEntity(
-        id = id, content = text, category = com.example.data.model.MemoryCategory.FACT, isActive = active, shareWithCloud = share
+        id = id, content = text, category = com.example.data.model.MemoryCategory.FACT, isActive = active,
+        sharing = if (share) com.example.data.model.MemorySharing.ALWAYS else com.example.data.model.MemorySharing.NEVER
     )
 
     private val personalRequest = AiProviderRequest(
@@ -405,7 +406,7 @@ class AiProviderContractTest {
         }
         assertEquals(listOf("shared fact"), requireNotNull(provider.receivedRequest).activeMemories.map { it.content })
         val rationale = completed(result).reasoningRationale
-        assertTrue(rationale, rationale.contains("1 memory you marked to share"))
+        assertTrue(rationale, rationale.contains("1 memory set to Always"))
         assertTrue(rationale, rationale.contains("your name and main interest"))
     }
 

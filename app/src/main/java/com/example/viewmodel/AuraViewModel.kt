@@ -1427,11 +1427,12 @@ class AuraViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Marks or unmarks a memory as OK to send to Claude. */
-    fun toggleMemoryShare(memory: MemoryEntity) {
+    /** Sets when a memory may be sent to Claude. Lowering it also stops older messages being sent. */
+    fun setMemorySharing(memory: MemoryEntity, choice: com.example.data.model.MemorySharing) {
+        if (choice == memory.sharing) return
         viewModelScope.launch {
-            if (memory.shareWithCloud) markSharingReduced()
-            memoryRepository.updateMemory(memory.copy(shareWithCloud = !memory.shareWithCloud))
+            if (choice.ordinal < memory.sharing.ordinal) markSharingReduced()
+            memoryRepository.updateMemory(memory.withSharing(choice))
         }
     }
 

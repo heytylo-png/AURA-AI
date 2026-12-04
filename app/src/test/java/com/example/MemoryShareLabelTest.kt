@@ -8,9 +8,10 @@ import org.junit.Test
 class MemoryShareLabelTest {
     @Test
     fun labels() {
-        assertEquals("Share with Claude", memoryShareLabel(marked = false, active = true, sharingOn = true))
-        assertEquals("Marked · memory is off", memoryShareLabel(marked = true, active = false, sharingOn = true))
-        assertEquals("Marked · sharing is off in Settings", memoryShareLabel(marked = true, active = true, sharingOn = false))
-        assertEquals("Shared with Claude", memoryShareLabel(marked = true, active = true, sharingOn = true))
+        val S = com.example.data.model.MemorySharing
+        assertEquals("Never sent", memoryShareLabel(S.NEVER, active = true, sharingOn = true))
+        assertEquals("When relevant · memory is off", memoryShareLabel(S.RELEVANT, active = false, sharingOn = true))
+        assertEquals("Always sent · sharing is off in Settings", memoryShareLabel(S.ALWAYS, active = true, sharingOn = false))
+        assertEquals("When relevant", memoryShareLabel(S.RELEVANT, active = true, sharingOn = true))
     }
 }

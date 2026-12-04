@@ -165,7 +165,7 @@ internal const val MAX_CLOUD_MEMORIES = 12
 internal fun AiProviderRequest.forCloud(sharePersonalContext: Boolean): AiProviderRequest {
     if (!sharePersonalContext) return withoutPersonalContext()
     return withoutPersonalContext().copy(
-        activeMemories = activeMemories.filter { it.isActive && it.shareWithCloud }.take(MAX_CLOUD_MEMORIES),
+        activeMemories = activeMemories.filter { it.isActive && it.sharing == com.example.data.model.MemorySharing.ALWAYS }.take(MAX_CLOUD_MEMORIES),
         userSettings = userSettings?.takeIf { it.userName.isNotBlank() || it.primaryInterest.isNotBlank() },
         allowPersonalContext = true
     )
