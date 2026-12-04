@@ -88,6 +88,16 @@ class ClaudeRelayProviderTest {
     }
 
     @Test
+    fun `a rejected relay key says which secret to fix, ending in one full stop`() = runBlocking {
+        val reason = "The relay's Anthropic key was rejected, so chat won't work. Fix the ANTHROPIC_API_KEY secret in the GitHub repository's settings (Secrets and variables, Actions), then re-run the relay deployment."
+        server.enqueue(errorBody(502, "relay_key_rejected", reason))
+
+        val event = provider().generateStream(request).toList().single() as AiProviderEvent.Error
+
+        assertEquals("Claude relay error (HTTP 502): $reason", event.message)
+    }
+
+    @Test
     fun `not-allowed access ID is reported with how to fix it`() = runBlocking {
         server.enqueue(errorBody(403, "user_not_allowed", "This access ID is not allowed to use the relay yet: uid-1"))
 

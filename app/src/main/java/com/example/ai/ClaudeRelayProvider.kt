@@ -349,7 +349,8 @@ class ClaudeRelayProvider(
                 "relay_not_configured" -> " The relay is missing a setting; re-run its deployment after adding the secrets."
                 else -> ""
             }
-            return "Claude relay error (HTTP ${res.code}): ${message ?: res.message.ifBlank { "no details" }}.$hint"
+            val detail = (message ?: res.message.ifBlank { "no details" }).trimEnd('.')
+            return "Claude relay error (HTTP ${res.code}): $detail.$hint"
         }
 
         /** Parses one line of the Anthropic Messages stream. Returns null for lines that carry nothing to act on. */
