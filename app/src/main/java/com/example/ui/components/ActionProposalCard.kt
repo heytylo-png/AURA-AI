@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material3.Button
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.example.actions.ActionExecutor
 import com.example.data.model.ActionStatus
 import com.example.data.model.TaskActionEntity
+import com.example.data.model.UpgradeDraft
 
 @Composable
 fun ActionProposalCard(
@@ -127,7 +129,8 @@ fun ActionProposalCard(
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "Saved",
+                            // An approved upgrade is a draft to copy, not something Aura saved or filed.
+                            text = if (action.actionType == ActionType.PROPOSE_UPGRADE) "Approved" else "Saved",
                             color = MaterialTheme.colorScheme.primary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium
@@ -226,6 +229,52 @@ fun ActionProposalCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            // Upgrade ideas: the whole GitHub issue draft, to read before deciding. Once approved it can
+            // be copied as Markdown; Aura never posts it anywhere.
+            val upgrade = remember(action.id, action.payloadJson) { CloudProposals.upgradeDraft(action) }
+            if (upgrade != null) {
+                Spacer(Modifier.height(6.dp))
+                if (upgrade.labels.isNotEmpty()) {
+                    Text(
+                        text = "Labels: " + upgrade.labels.joinToString(", "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("upgrade_labels_${action.id}")
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+                MarkdownText(
+                    text = upgrade.body().removeSuffix(UpgradeDraft.FOOTER).trimEnd(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag("upgrade_body_${action.id}")
+                )
+                if (isPending) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "A GitHub issue draft. Approving doesn't post it anywhere; you can copy it afterwards.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (isExecuted) {
+                    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                    var copied by remember(action.id) { mutableStateOf(false) }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(upgrade.markdown()))
+                            copied = true
+                        },
+                        modifier = Modifier.testTag("copy_upgrade_${action.id}")
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (copied) "Copied as Markdown" else "Copy as Markdown", fontSize = 12.sp)
+                    }
+                }
             }
 
             // Programs: preview in the sandbox before deciding. Nothing is saved by previewing.
@@ -412,4 +461,4 @@ private fun TodoCardExtras(
 }
 
 /** Titles that only name the kind of change (the badge already does). */
-private val GENERIC_TITLES = setOf("Save memory", "Create project", "Add milestone", "Add to-do", "Save program")
+private val GENERIC_TITLES = setOf("Save memory", "Create project", "Add milestone", "Add to-do", "Save program", "Upgrade idea")

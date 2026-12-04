@@ -79,10 +79,14 @@ object CloudHistory {
     /** What happened to a proposal, told to Claude so it never assumes a change was made. */
     fun outcomeNote(action: TaskActionEntity): String {
         val what = "${action.title.lowercase()} \"${action.description.take(80)}\""
+        val draft = action.actionType == com.example.data.model.ActionType.PROPOSE_UPGRADE
         val outcome = when (action.status) {
             ActionStatus.PROPOSED -> "the user hasn't decided yet"
             ActionStatus.EXECUTING -> "it is being saved"
-            ActionStatus.APPROVED_EXECUTED -> "the user approved it and it was saved"
+            // An approved upgrade is only a draft the user may copy; nothing is filed on GitHub.
+            ActionStatus.APPROVED_EXECUTED ->
+                if (draft) "the user approved the draft; it was NOT filed on GitHub, the user may copy it"
+                else "the user approved it and it was saved"
             ActionStatus.FAILED -> "the user approved it but saving failed, so nothing was saved"
             ActionStatus.DISMISSED -> "the user dismissed it; nothing was changed"
         }

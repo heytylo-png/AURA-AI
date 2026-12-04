@@ -199,9 +199,28 @@ object CloudProposals {
                     )
                 }
             }
+            "propose_upgrade" -> when (val checked = com.example.data.model.UpgradeDraft.check(input)) {
+                is com.example.data.model.UpgradeDraft.Checked.Problem -> Result.Dropped(checked.reason)
+                is com.example.data.model.UpgradeDraft.Checked.Ok -> Result.Card(
+                    TaskActionEntity(
+                        title = "Upgrade idea",
+                        description = checked.draft.title,
+                        actionType = ActionType.PROPOSE_UPGRADE,
+                        reasoning = "",
+                        payloadJson = checked.draft.toJson(),
+                        status = ActionStatus.PROPOSED,
+                        createdAt = now
+                    )
+                )
+            }
             else -> Result.Dropped("Aura doesn't support \"${call.name.take(40)}\"")
         }
     }
+
+    /** The GitHub issue draft on an upgrade card, or null for other cards. */
+    fun upgradeDraft(action: TaskActionEntity): com.example.data.model.UpgradeDraft? =
+        if (action.actionType != ActionType.PROPOSE_UPGRADE) null
+        else com.example.data.model.UpgradeDraft.fromJson(action.payloadJson)
 
     /** Why a program page can't be used, or null when it can. */
     fun programProblem(html: String): String? = when {
@@ -247,6 +266,8 @@ object CloudProposals {
                 action.copy(description = main, associatedProjectId = projectId, payloadJson = payload.toString())
             }
             ActionType.UPDATE_PROGRAM -> action
+            // A draft is approved as written; its Markdown is what gets copied.
+            ActionType.PROPOSE_UPGRADE -> action
             ActionType.CREATE_TODO -> {
                 val (title, notes) = TodoRules.clean(main, extra) ?: return null
                 val payload = JSONObject(old.toString())

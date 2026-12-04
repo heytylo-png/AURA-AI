@@ -126,6 +126,37 @@ export const PROPOSAL_TOOLS = [
       required: ["title", "reason"],
     },
   },
+  {
+    name: "propose_upgrade",
+    description:
+      "Draft an improvement to yourself (Starai, inside the Aura app) as a GitHub issue. Use it when the user asks how " +
+      "you or the app could be better, or hits something you can't do. It is only a draft: the user reads it in the " +
+      "app, approves or dismisses it, and may copy it. Nothing is filed on GitHub.",
+    input_schema: {
+      type: "object",
+      properties: {
+        title: { type: "string", minLength: 1, maxLength: 100, description: "A short issue title." },
+        what: { type: "string", minLength: 1, maxLength: 1500, description: "What should change, from the user's side." },
+        reason: { type: "string", minLength: 1, maxLength: 1500, description: "Why it helps: the problem it solves." },
+        approach: { type: "string", minLength: 1, maxLength: 2000, description: "A suggested way to build it." },
+        acceptance_criteria: {
+          type: "array",
+          minItems: 1,
+          maxItems: 8,
+          items: { type: "string", minLength: 1, maxLength: 200 },
+          description: "Checks that show it's done, one per item.",
+        },
+        labels: {
+          type: "array",
+          maxItems: 5,
+          items: { type: "string", minLength: 1, maxLength: 30 },
+          description: "Suggested GitHub labels, lower case (for example enhancement, ui, voice, privacy).",
+        },
+      },
+      required: ["title", "what", "reason", "approach", "acceptance_criteria"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 // Programs (design: "Starai programs"). Offered only when the user's "Let Starai make programs"

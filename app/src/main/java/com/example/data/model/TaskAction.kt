@@ -12,7 +12,9 @@ enum class ActionType(val title: String) {
     GENERATE_SUMMARY("Project summary"),
     UPDATE_PREFERENCE("Preference"),
     CREATE_PROGRAM("Program"),
-    UPDATE_PROGRAM("Program change")
+    UPDATE_PROGRAM("Program change"),
+    /** An improvement Starai suggests for itself, drafted as a GitHub issue (see [UpgradeDraft]). */
+    PROPOSE_UPGRADE("Upgrade idea")
 }
 
 // Stored by name (TEXT column), so adding values needs no schema migration.
