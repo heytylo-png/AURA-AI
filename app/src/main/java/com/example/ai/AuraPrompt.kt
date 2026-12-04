@@ -71,6 +71,11 @@ object AuraPrompt {
                     (if (sharedProject != null) ", except the one project shown below." else ".")
             )
             if (today != null) appendLine("Today's date for the user is $today; use it to turn words like \"tomorrow\" into a due date.")
+            appendLine(
+                "You can also draft an upgrade for yourself (Starai, inside the Aura app) with propose_upgrade, when the user " +
+                    "asks how you or the app could be better, or hits something you can't do. It is only a GitHub issue draft " +
+                    "the user reviews and may copy; nothing is filed. Never say an issue was created or submitted."
+            )
         } else if (programs) {
             appendLine(
                 "Apart from programs (below), you cannot create, edit or delete anything in the app, and you cannot see the " +

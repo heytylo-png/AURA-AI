@@ -218,7 +218,7 @@ test("proposal tools are added only when the app asks, and only the relay's own"
   assert.equal(plain.tools, undefined, "no tools unless asked");
   assert.deepEqual(
     withActions.tools.map((t) => t.name),
-    ["propose_save_memory", "propose_create_project", "propose_add_milestone", "propose_add_todo"]
+    ["propose_save_memory", "propose_create_project", "propose_add_milestone", "propose_add_todo", "propose_upgrade"]
   );
   assert.deepEqual(withActions.tool_choice, { type: "auto", disable_parallel_tool_use: true });
   assert.equal(sneaky.tools, undefined, "tools sent by the app are ignored");
@@ -232,6 +232,12 @@ test("proposal tools are tightly bounded", () => {
       if (prop.type === "string" && !prop.enum) assert.ok(prop.maxLength > 0, `${tool.name}.${name} needs a maxLength`);
     }
   }
+  // Upgrade drafts: lists are bounded too, and nothing beyond the draft's own fields is accepted.
+  const upgrade = PROPOSAL_TOOLS.find((t) => t.name === "propose_upgrade");
+  assert.equal(upgrade.input_schema.properties.acceptance_criteria.maxItems, 8);
+  assert.equal(upgrade.input_schema.properties.acceptance_criteria.items.maxLength, 200);
+  assert.equal(upgrade.input_schema.properties.labels.maxItems, 5);
+  assert.equal(upgrade.input_schema.additionalProperties, false);
   const memory = PROPOSAL_TOOLS.find((t) => t.name === "propose_save_memory");
   assert.deepEqual(memory.input_schema.properties.category.enum, MEMORY_CATEGORIES);
   assert.deepEqual(memory.input_schema.properties.importance, { type: "integer", minimum: 1, maximum: 5 });
@@ -822,7 +828,7 @@ test("program tools: offered only when the switch is on, with a larger output ca
 
   // With proposals too, both sets are offered; the program cap still applies.
   const both = await chatWith({ programs: true, actions: true });
-  assert.equal(both.sent.tools.length, 6);
+  assert.equal(both.sent.tools.length, 7);
   assert.equal(both.sent.max_tokens, PROGRAM_MAX_OUTPUT_TOKENS);
 
   // A larger configured cap is kept, never lowered.

@@ -184,6 +184,11 @@ class ActionExecutor(
                 require(html.isNotBlank() && html.length <= Programs.MAX_CHARS) { "The new version is empty or too large." }
                 programDao.update(current.copy(html = html, previousHtml = current.html, updatedAt = clock()))
             }
+            ActionType.PROPOSE_UPGRADE -> {
+                // Approving only records the decision: nothing is written or sent anywhere. The approved
+                // draft stays on the card, where it can be copied as Markdown for a GitHub issue.
+                requireNotNull(com.example.data.model.UpgradeDraft.fromJson(action.payloadJson)) { "The upgrade draft can't be read." }
+            }
             else -> error("${action.actionType.title} is not available yet.")
         }
     }
@@ -193,7 +198,7 @@ class ActionExecutor(
 
         private val SUPPORTED = setOf(
             ActionType.SAVE_MEMORY, ActionType.CREATE_PROJECT, ActionType.ADD_MILESTONE, ActionType.CREATE_TODO,
-            ActionType.CREATE_PROGRAM, ActionType.UPDATE_PROGRAM
+            ActionType.CREATE_PROGRAM, ActionType.UPDATE_PROGRAM, ActionType.PROPOSE_UPGRADE
         )
 
         /** Whether approving this type can actually do anything. The UI hides Approve otherwise. */
