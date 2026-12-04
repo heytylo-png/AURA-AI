@@ -26,6 +26,7 @@
 //   OPENAI_API_KEY and the other media settings: see media.js
 
 import { MEDIA_TOOLS, MEDIA_PATHS, MediaError, handleMedia, mediaConfigured } from "./media.js";
+import { keyRejectedMessage } from "./keys.js";
 
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
@@ -622,6 +623,10 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
             body: JSON.stringify({ text, model_id: env.ELEVENLABS_MODEL || DEFAULT_TTS_MODEL }),
           }
         );
+        if (upstream.status === 401) {
+          // ElevenLabs' own message is dropped: it can quote part of the key.
+          throw new RelayError(502, "relay_key_rejected", keyRejectedMessage("ELEVENLABS_API_KEY"));
+        }
         if (!upstream.ok) {
           let detail = `ElevenLabs returned HTTP ${upstream.status}.`;
           try {
@@ -629,9 +634,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
             const msg = e?.detail?.message || e?.detail?.status || (typeof e?.detail === "string" ? e.detail : null);
             if (msg) detail = `ElevenLabs: ${msg}`;
           } catch {}
-          // A bad key is the relay's problem, not the user's.
-          const status = upstream.status === 401 ? 502 : upstream.status;
-          throw new RelayError(status, "tts_upstream_error", detail);
+          throw new RelayError(upstream.status, "tts_upstream_error", detail);
         }
         return new Response(upstream.body, {
           status: 200,
@@ -699,14 +702,18 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         }),
       });
 
+      if (upstream.status === 401) {
+        // Anthropic's own message is dropped: it can quote part of the key.
+        throw new RelayError(502, "relay_key_rejected", keyRejectedMessage("ANTHROPIC_API_KEY"));
+      }
       if (!upstream.ok) {
         let detail = `Claude API returned HTTP ${upstream.status}.`;
         try {
           const e = await upstream.json();
           if (e?.error?.message) detail = `Claude API: ${e.error.message}`;
         } catch {}
-        // 401/403 from Anthropic mean the relay's key is wrong; report as a relay problem, not the user's.
-        const status = upstream.status === 401 || upstream.status === 403 ? 502 : upstream.status;
+        // 403 from Anthropic means the relay's key lacks permission: a relay problem, not the user's.
+        const status = upstream.status === 403 ? 502 : upstream.status;
         throw new RelayError(status, "upstream_error", detail);
       }
 

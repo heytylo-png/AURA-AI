@@ -62,3 +62,9 @@ repository secrets exist: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`,
 (the Firebase project ID is read from it). `ELEVENLABS_API_KEY` is optional; without it
 `/v1/speak` reports that speech isn't configured. `OPENAI_API_KEY` is optional too; without it the
 image and video endpoints report that they aren't configured, and Claude isn't offered the tools.
+
+Before deploying, the workflow checks each provider key's prefix (`sk-ant-` for Anthropic, `sk-`
+for OpenAI) and adds a warning to the run when one looks like another provider's, such as an xAI
+(`xai-`) key in `OPENAI_API_KEY`. It never blocks the deployment and never prints a key. If a
+provider rejects a key, the app's error names the secret to fix instead of showing the provider's
+own message, which can quote part of the key.
