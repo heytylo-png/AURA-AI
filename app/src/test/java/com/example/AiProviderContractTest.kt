@@ -385,7 +385,7 @@ class AiProviderContractTest {
             activeMemories = (1L..20L).map { mem(it, "m$it", true) },
             userSettings = com.example.data.model.UserSettingsEntity(id = 1)
         ).forCloud(sharePersonalContext = true)
-        assertEquals(12, many.activeMemories.size)
+        assertEquals(com.example.ai.MemoryMatcher.MAX_ALWAYS, many.activeMemories.size)
         assertNull(many.userSettings)
     }
 

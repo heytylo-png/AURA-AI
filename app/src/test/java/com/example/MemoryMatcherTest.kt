@@ -55,6 +55,7 @@ class MemoryMatcherTest {
     @Test fun capsAndOffMemories() {
         val many = (1..10).map { m("Note $it about guitar practice", sharing = MemorySharing.ALWAYS, importance = it % 5 + 1) } +
             (1..10).map { m("Guitar string gauge $it", sharing = MemorySharing.RELEVANT) } +
+            (1..10).map { m("Recipe for soup number $it", sharing = MemorySharing.RELEVANT) } +
             m("Guitar memory that is off", active = false)
         val p = MemoryMatcher.pick(many, "help me with guitar")
         assertEquals(MemoryMatcher.MAX_ALWAYS, p.count { it.sharing == MemorySharing.ALWAYS })

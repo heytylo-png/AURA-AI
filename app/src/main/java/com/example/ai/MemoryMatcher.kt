@@ -14,8 +14,11 @@ import kotlin.math.ln
 object MemoryMatcher {
     const val MAX_ALWAYS = 6
     const val MAX_RELEVANT = 6
-    /** Below this a match is too weak to send (roughly: one ordinary shared word isn't enough). */
-    const val MIN_SCORE = 1.2
+    /**
+     * Below this a match is too weak to send: one shared word that appears in about half the
+     * candidate memories or fewer passes; a word nearly all of them share doesn't.
+     */
+    const val MIN_SCORE = 1.0
 
     /** Every Always memory (most important first, up to [MAX_ALWAYS]) + the best matching When relevant ones. */
     fun pick(memories: List<MemoryEntity>, message: String, previousMessage: String? = null): List<MemoryEntity> {
