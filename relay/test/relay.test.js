@@ -218,7 +218,8 @@ test("proposal tools are added only when the app asks, and only the relay's own"
   assert.equal(plain.tools, undefined, "no tools unless asked");
   assert.deepEqual(
     withActions.tools.map((t) => t.name),
-    ["propose_save_memory", "propose_create_project", "propose_add_milestone", "propose_add_todo", "propose_upgrade"]
+    ["propose_save_memory", "propose_create_project", "propose_add_milestone", "propose_add_todo",
+      "propose_complete_todo", "propose_edit_todo", "propose_upgrade"]
   );
   assert.deepEqual(withActions.tool_choice, { type: "auto", disable_parallel_tool_use: true });
   assert.equal(sneaky.tools, undefined, "tools sent by the app are ignored");
@@ -239,6 +240,13 @@ test("proposal tools are tightly bounded", () => {
   assert.ok(remindAt.test("2026-12-05T15:30"));
   for (const bad of ["2026-12-05 15:30", "2026-12-05T15:30:00", "tomorrow at 3", "2026-12-05T15:30Z"]) assert.ok(!remindAt.test(bad), bad);
   assert.ok(!todo.input_schema.required.includes("remind_at"));
+  // Completing and editing to-dos: they point at a listed to-do by id and title, and take nothing else.
+  for (const name of ["propose_complete_todo", "propose_edit_todo"]) {
+    const tool = PROPOSAL_TOOLS.find((t) => t.name === name);
+    assert.deepEqual(tool.input_schema.properties.todo_id, { type: "integer", minimum: 1, description: "The id shown before the to-do, as [id N]." });
+    assert.ok(tool.input_schema.required.includes("todo_title"));
+    assert.equal(tool.input_schema.additionalProperties, false);
+  }
   // Upgrade drafts: lists are bounded too, and nothing beyond the draft's own fields is accepted.
   const upgrade = PROPOSAL_TOOLS.find((t) => t.name === "propose_upgrade");
   assert.equal(upgrade.input_schema.properties.acceptance_criteria.maxItems, 8);
@@ -835,7 +843,7 @@ test("program tools: offered only when the switch is on, with a larger output ca
 
   // With proposals too, both sets are offered; the program cap still applies.
   const both = await chatWith({ programs: true, actions: true });
-  assert.equal(both.sent.tools.length, 7);
+  assert.equal(both.sent.tools.length, 9);
   assert.equal(both.sent.max_tokens, PROGRAM_MAX_OUTPUT_TOKENS);
 
   // A larger configured cap is kept, never lowered.

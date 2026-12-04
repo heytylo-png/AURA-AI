@@ -67,8 +67,13 @@ object AuraPrompt {
                     "reply. First write one short sentence saying you've suggested it and that they can approve or " +
                     "dismiss it below. A proposal does nothing until the user approves it, so never say anything was " +
                     "saved, created, scheduled or done. Notes in brackets starting \"[Aura:\" tell you what happened " +
-                    "to your earlier proposals; trust them over your own assumptions. You cannot edit or delete " +
-                    "anything, cannot set alarms, and cannot see the user's " +
+                    "to your earlier proposals; trust them over your own assumptions. " +
+                    (if (openTodos.any { it.id != null })
+                        "For an open to-do in the list below, you can also propose marking it done (propose_complete_todo) " +
+                            "or changing its title, notes or due date (propose_edit_todo), using its id and title exactly as " +
+                            "listed; never guess an id, and never say a to-do was finished or changed before the user approves. "
+                    else "") +
+                    "You cannot delete anything, cannot set alarms, and cannot see the user's " +
                     (if (openTodos.isEmpty()) "existing to-dos or projects" else "projects, finished to-dos, or to-do notes") +
                     (if (sharedProject != null) ", except the one project shown below." else ".")
             )
@@ -195,7 +200,9 @@ object AuraPrompt {
                 val n = openTodos.size
                 appendLine("This is the user's complete list of open to-dos ($n). Don't suggest there may be other open ones.")
             }
-            openTodos.forEach { appendLine("- ${it.title}" + (it.dueDate?.let { d -> " (due $d)" } ?: "")) }
+            openTodos.forEach {
+                appendLine("- " + (it.id?.let { id -> "[id $id] " } ?: "") + it.title + (it.dueDate?.let { d -> " (due $d)" } ?: ""))
+            }
         }
 
         if (sharedProject != null) {

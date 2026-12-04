@@ -254,6 +254,28 @@ fun ActionProposalCard(
                 )
             }
 
+            // Finishing or changing an existing to-do: which one, and exactly what changes.
+            if (action.actionType == ActionType.COMPLETE_TODO && isPending) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "Marks this to-do done. Nothing changes until you approve.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            val todoChanges = remember(action.id, action.payloadJson) { CloudProposals.todoChanges(action) }
+            if (todoChanges.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                todoChanges.forEachIndexed { i, line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.testTag("todo_change_${action.id}_$i")
+                    )
+                }
+            }
+
             // Upgrade ideas: the whole GitHub issue draft, to read before deciding. Once approved it can
             // be copied as Markdown; Aura never posts it anywhere.
             val upgrade = remember(action.id, action.payloadJson) { CloudProposals.upgradeDraft(action) }
@@ -536,4 +558,4 @@ private fun TodoCardExtras(
 }
 
 /** Titles that only name the kind of change (the badge already does). */
-private val GENERIC_TITLES = setOf("Save memory", "Create project", "Add milestone", "Add to-do", "Save program", "Upgrade idea")
+private val GENERIC_TITLES = setOf("Save memory", "Create project", "Add milestone", "Add to-do", "Save program", "Upgrade idea", "Mark done", "Change to-do")

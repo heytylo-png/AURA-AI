@@ -38,7 +38,9 @@ object CloudProposals {
         call: ToolCall,
         projects: List<ProjectEntity>,
         now: Long = System.currentTimeMillis(),
-        programs: List<com.example.data.model.ProgramEntity> = emptyList()
+        programs: List<com.example.data.model.ProgramEntity> = emptyList(),
+        /** The open to-dos Claude was shown, with ids; only these can be finished or changed. */
+        sharedTodos: List<CloudTodo> = emptyList()
     ): Result {
         val input = runCatching { JSONObject(call.inputJson.ifBlank { "{}" }) }.getOrNull()
             ?: return Result.Dropped("its details weren't valid JSON")
@@ -203,6 +205,28 @@ object CloudProposals {
                     )
                 }
             }
+            "propose_complete_todo", "propose_edit_todo" -> {
+                val id = if (input.has("todo_id")) input.optLong("todo_id", -1) else -1
+                val named = input.optString("todo_title").trim()
+                val target = sharedTodos.firstOrNull { it.id != null && it.id == id }
+                when {
+                    id < 1 -> Result.Dropped("it didn't say which to-do")
+                    target == null -> Result.Dropped("it named a to-do that wasn't in the list Aura shared")
+                    !target.title.trim().equals(named, ignoreCase = true) -> Result.Dropped("the to-do's id and title didn't match")
+                    call.name == "propose_complete_todo" -> Result.Card(
+                        TaskActionEntity(
+                            title = "Mark done",
+                            description = target.title,
+                            actionType = ActionType.COMPLETE_TODO,
+                            reasoning = reason,
+                            payloadJson = JSONObject().put("todoId", id).put("title", target.title).toString(),
+                            status = ActionStatus.PROPOSED,
+                            createdAt = now
+                        )
+                    )
+                    else -> todoEdit(input, id, target, reason, now)
+                }
+            }
             "propose_upgrade" -> when (val checked = com.example.data.model.UpgradeDraft.check(input)) {
                 is com.example.data.model.UpgradeDraft.Checked.Problem -> Result.Dropped(checked.reason)
                 is com.example.data.model.UpgradeDraft.Checked.Ok -> Result.Card(
@@ -219,6 +243,56 @@ object CloudProposals {
             }
             else -> Result.Dropped("Aura doesn't support \"${call.name.take(40)}\"")
         }
+    }
+
+    /**
+     * A proposed change to a to-do: only the fields given, each checked like a typed to-do. The card stores
+     * the title Claude was shown, so approving can tell whether the to-do changed in the meantime.
+     */
+    private fun todoEdit(input: JSONObject, id: Long, target: CloudTodo, reason: String, now: Long): Result {
+        val newTitle = input.optString("new_title").trim().takeIf { input.has("new_title") }
+        val newNotes = input.optString("new_notes").trim().takeIf { input.has("new_notes") }
+        val dueText = input.optString("new_due_date").trim().takeIf { input.has("new_due_date") && it.isNotEmpty() }
+        val clearDue = input.optBoolean("clear_due_date", false)
+        val due = runCatching { TodoRules.parseDue(dueText) }
+        return when {
+            newTitle != null && (newTitle.isEmpty() || newTitle.length > TodoRules.MAX_TITLE) -> Result.Dropped("the new title was empty or too long")
+            newNotes != null && newNotes.length > TodoRules.MAX_NOTES -> Result.Dropped("the new notes were too long")
+            due.isFailure -> Result.Dropped("the new due date \"${dueText.orEmpty().take(20)}\" isn't a real date")
+            dueText != null && clearDue -> Result.Dropped("it asked to both set and remove the due date")
+            newTitle == null && newNotes == null && dueText == null && !clearDue -> Result.Dropped("it didn't say what to change")
+            else -> {
+                val payload = JSONObject().put("todoId", id).put("title", target.title).put("oldDue", target.dueDate ?: JSONObject.NULL)
+                if (newTitle != null) payload.put("newTitle", newTitle)
+                if (newNotes != null) payload.put("newNotes", newNotes)
+                if (dueText != null) payload.put("newDue", TodoRules.formatDue(due.getOrNull()!!))
+                if (clearDue) payload.put("clearDue", true)
+                Result.Card(
+                    TaskActionEntity(
+                        title = "Change to-do",
+                        description = target.title,
+                        actionType = ActionType.EDIT_TODO,
+                        reasoning = reason,
+                        payloadJson = payload.toString(),
+                        status = ActionStatus.PROPOSED,
+                        createdAt = now
+                    )
+                )
+            }
+        }
+    }
+
+    /** What a to-do change card changes, as "before → after" lines for the card. */
+    fun todoChanges(action: TaskActionEntity): List<String> {
+        if (action.actionType != ActionType.EDIT_TODO) return emptyList()
+        val p = runCatching { JSONObject(action.payloadJson) }.getOrNull() ?: return emptyList()
+        val lines = mutableListOf<String>()
+        if (p.has("newTitle")) lines += "Title: \u201c${p.optString("title")}\u201d \u2192 \u201c${p.optString("newTitle")}\u201d"
+        val oldDue = if (p.isNull("oldDue")) "none" else p.optString("oldDue", "none")
+        if (p.has("newDue")) lines += "Due date: $oldDue \u2192 ${p.optString("newDue")}"
+        if (p.optBoolean("clearDue", false)) lines += "Due date: $oldDue \u2192 none"
+        if (p.has("newNotes")) lines += if (p.optString("newNotes").isEmpty()) "Notes: removed" else "Notes replaced with: ${p.optString("newNotes")}"
+        return lines
     }
 
     /** The GitHub issue draft on an upgrade card, or null for other cards. */
@@ -272,6 +346,8 @@ object CloudProposals {
             ActionType.UPDATE_PROGRAM -> action
             // A draft is approved as written; its Markdown is what gets copied.
             ActionType.PROPOSE_UPGRADE -> action
+            // Changes to an existing to-do are approved as proposed; the card shows the before and after.
+            ActionType.COMPLETE_TODO, ActionType.EDIT_TODO -> action
             ActionType.CREATE_TODO -> {
                 val (title, notes) = TodoRules.clean(main, extra) ?: return null
                 val payload = JSONObject(old.toString())
