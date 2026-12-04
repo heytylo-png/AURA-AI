@@ -23,6 +23,8 @@ object AuraPrompt {
         proposalsEnabled: Boolean = false,
         /** The user's local date (YYYY-MM-DD), so "tomorrow" becomes the right due date. */
         today: String? = null,
+        /** The user's local time (HH:mm), so "at 3pm" or "in an hour" becomes the right reminder time. */
+        localTime: String? = null,
         /** Open to-dos the user chose to share (titles and due dates). */
         openTodos: List<CloudTodo> = emptyList(),
         /** Total open to-dos; more than [openTodos].size means the list was cut short. */
@@ -66,11 +68,17 @@ object AuraPrompt {
                     "dismiss it below. A proposal does nothing until the user approves it, so never say anything was " +
                     "saved, created, scheduled or done. Notes in brackets starting \"[Aura:\" tell you what happened " +
                     "to your earlier proposals; trust them over your own assumptions. You cannot edit or delete " +
-                    "anything, cannot set reminders or alarms (a to-do's due date is only a date), and cannot see the user's " +
+                    "anything, cannot set alarms, and cannot see the user's " +
                     (if (openTodos.isEmpty()) "existing to-dos or projects" else "projects, finished to-dos, or to-do notes") +
                     (if (sharedProject != null) ", except the one project shown below." else ".")
             )
             if (today != null) appendLine("Today's date for the user is $today; use it to turn words like \"tomorrow\" into a due date.")
+            if (localTime != null) appendLine("The user's local time is $localTime.")
+            appendLine(
+                "A to-do's due date is only a date. If the user asks to be reminded at a time, add remind_at (their local " +
+                    "time, in the future) to the to-do you propose. Say you suggested a reminder; it's set on their phone only if " +
+                    "they approve the card, so never say a reminder is set."
+            )
             appendLine(
                 "You can also draft an upgrade for yourself (Starai, inside the Aura app) with propose_upgrade, when the user " +
                     "asks how you or the app could be better, or hits something you can't do. It is only a GitHub issue draft " +

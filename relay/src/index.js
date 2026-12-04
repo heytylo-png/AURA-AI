@@ -113,13 +113,20 @@ export const PROPOSAL_TOOLS = [
     name: "propose_add_todo",
     description:
       "Suggest adding a to-do to the user's list. You cannot see their existing to-dos or projects; use the " +
-      "project name the user gave, if any. Due dates are dates only (no reminders). The user approves it in the app.",
+      "project name the user gave, if any. A due date is a date only. Add remind_at only when the user asks to be " +
+      "reminded at a time; the reminder is set on their phone only if they approve it in the app.",
     input_schema: {
       type: "object",
       properties: {
         title: { type: "string", minLength: 1, maxLength: 200 },
         notes: { type: "string", maxLength: 2000 },
         due_date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", maxLength: 10, description: "YYYY-MM-DD, only if the user gave a date." },
+        remind_at: {
+          type: "string",
+          pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$",
+          maxLength: 16,
+          description: "YYYY-MM-DDTHH:MM in the user's local time, only if they asked to be reminded at a time. Must be in the future.",
+        },
         project_title: { type: "string", maxLength: 80 },
         reason: REASON,
       },
