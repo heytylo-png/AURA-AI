@@ -170,6 +170,7 @@ private fun TodoRow(
                 )
                 val details = listOfNotNull(
                     todo.dueEpochDay?.let { dueLabel(it, today) },
+                    todo.remindAt?.takeIf { !todo.done }?.let { "Reminder ${com.example.reminders.ReminderPlan.timeLabel(it)}" },
                     projectName,
                     todo.source?.label
                 ).joinToString(" · ")

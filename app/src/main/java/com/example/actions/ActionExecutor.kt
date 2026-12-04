@@ -145,11 +145,14 @@ class ActionExecutor(
                 if (projectId != null) {
                     requireNotNull(projectDao.getProjectById(projectId)) { "Project $projectId no longer exists." }
                 }
+                // A reminder time that has passed while the card waited is dropped; the to-do is still added.
+                val remindAt = if (payload.has("remindAt") && !payload.isNull("remindAt")) payload.optLong("remindAt").takeIf { it > clock() } else null
                 todoDao.insert(
                     TodoEntity(
                         title = title,
                         notes = notes,
                         dueEpochDay = due,
+                        remindAt = remindAt,
                         projectId = projectId,
                         source = if (payload.optString("origin") == "claude") TodoSource.CHAT_APPROVED else TodoSource.ON_PHONE_RULE,
                         createdAt = clock()

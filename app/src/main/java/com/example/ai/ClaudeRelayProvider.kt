@@ -67,6 +67,8 @@ class ClaudeRelayProvider(
                     request.identity, request.activeMemories, request.currentProject, request.userSettings,
                     proposalsEnabled = request.allowProposals,
                     today = if (request.allowProposals || request.openTodos.isNotEmpty()) com.example.data.model.TodoRules.formatDue(com.example.data.model.TodoRules.today()) else null,
+                    // The local time, so "remind me at 3" or "in an hour" becomes the right remind_at.
+                    localTime = if (request.allowProposals) java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date()) else null,
                     openTodos = request.openTodos,
                     openTodosTotal = request.openTodosTotal,
                     sharedProject = request.sharedProject,

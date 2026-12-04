@@ -155,7 +155,7 @@ object Reminders {
         // On the lock screen, show only that something is due, not the title.
         val publicVersion = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_todo)
-            .setContentTitle(if (due.size == 1) "A to-do is due today" else "${due.size} to-dos are due today")
+            .setContentTitle(if (due.size == 1) "A to-do reminder" else "${due.size} to-do reminders")
             .build()
         val manager = NotificationManagerCompat.from(context)
         for (todo in due) {
@@ -165,7 +165,8 @@ object Reminders {
             }
             val notification = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_stat_todo)
-                .setContentTitle("Due today")
+                // A to-do with its own reminder time says so; others are reminders on the due day.
+                .setContentTitle(if (todo.remindAt != null) "Reminder" else "Due today")
                 .setContentText(todo.title)
                 .apply {
                     if (picture != null) {

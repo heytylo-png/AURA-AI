@@ -23,7 +23,12 @@ data class TodoEntity(
     val updatedAt: Long? = null,
     val deletedAt: Long? = null,
     /** A picture from the library shown with this to-do and in its reminder (see [MediaLibrary]); null when none. */
-    val imageName: String? = null
+    val imageName: String? = null,
+    /**
+     * A reminder at this exact time (epoch millis), instead of the usual one at the Settings hour on
+     * the due day. Set only by an approved card; null when none.
+     */
+    val remindAt: Long? = null
 )
 
 enum class TodoSource(val label: String) {

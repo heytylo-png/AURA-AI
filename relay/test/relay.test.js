@@ -232,6 +232,13 @@ test("proposal tools are tightly bounded", () => {
       if (prop.type === "string" && !prop.enum) assert.ok(prop.maxLength > 0, `${tool.name}.${name} needs a maxLength`);
     }
   }
+  // To-do reminder times: a fixed local format, nothing longer.
+  const todo = PROPOSAL_TOOLS.find((t) => t.name === "propose_add_todo");
+  assert.equal(todo.input_schema.properties.remind_at.maxLength, 16);
+  const remindAt = new RegExp(todo.input_schema.properties.remind_at.pattern);
+  assert.ok(remindAt.test("2026-12-05T15:30"));
+  for (const bad of ["2026-12-05 15:30", "2026-12-05T15:30:00", "tomorrow at 3", "2026-12-05T15:30Z"]) assert.ok(!remindAt.test(bad), bad);
+  assert.ok(!todo.input_schema.required.includes("remind_at"));
   // Upgrade drafts: lists are bounded too, and nothing beyond the draft's own fields is accepted.
   const upgrade = PROPOSAL_TOOLS.find((t) => t.name === "propose_upgrade");
   assert.equal(upgrade.input_schema.properties.acceptance_criteria.maxItems, 8);

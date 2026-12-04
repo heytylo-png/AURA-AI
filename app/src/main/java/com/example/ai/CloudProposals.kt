@@ -115,6 +115,9 @@ object CloudProposals {
                 val dueText = input.optString("due_date").trim()
                 val due = runCatching { TodoRules.parseDue(dueText) }
                 val projectName = input.optString("project_title").trim()
+                // A reminder time is kept only if it's a real time in the future; otherwise the to-do
+                // still becomes a card, without the reminder.
+                val remindAt = com.example.reminders.ReminderPlan.parseRemindAt(input.optString("remind_at"))?.takeIf { it > now }
                 when {
                     cleaned == null -> Result.Dropped("the to-do title was empty or too long, or its notes were too long")
                     due.isFailure -> Result.Dropped("the due date \"${dueText.take(20)}\" isn't a real date")
@@ -127,6 +130,7 @@ object CloudProposals {
                             .put("dueDate", due.getOrNull()?.let { TodoRules.formatDue(it) } ?: JSONObject.NULL)
                             .put("projectId", match?.id ?: JSONObject.NULL)
                             .put("projectTitle", projectName)
+                            .put("remindAt", remindAt ?: JSONObject.NULL)
                             .put("origin", "claude")
                         Result.Card(
                             TaskActionEntity(
@@ -305,6 +309,21 @@ object CloudProposals {
         val p = runCatching { JSONObject(action.payloadJson) }.getOrNull() ?: return null
         if (!p.has("dueDate") || p.isNull("dueDate")) return null
         return runCatching { TodoRules.parseDue(p.optString("dueDate")) }.getOrNull()
+    }
+
+    /** The reminder time on a to-do card (epoch millis), or null. */
+    fun remindAtOf(action: TaskActionEntity): Long? {
+        if (action.actionType != ActionType.CREATE_TODO) return null
+        val p = runCatching { JSONObject(action.payloadJson) }.getOrNull() ?: return null
+        return if (!p.has("remindAt") || p.isNull("remindAt")) null else p.optLong("remindAt").takeIf { it > 0 }
+    }
+
+    /** Sets or clears the reminder time on a to-do card. */
+    fun withRemindAt(action: TaskActionEntity, remindAt: Long?): TaskActionEntity {
+        if (action.actionType != ActionType.CREATE_TODO) return action
+        val p = runCatching { JSONObject(action.payloadJson) }.getOrElse { JSONObject() }
+        p.put("remindAt", remindAt ?: JSONObject.NULL)
+        return action.copy(payloadJson = p.toString())
     }
 
     /** Sets or clears the due date on a to-do card. */
