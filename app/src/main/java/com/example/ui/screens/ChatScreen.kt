@@ -414,6 +414,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
                 onClearChat = { showClearChatDialog = true },
                 onOpenSettings = { viewModel.setShowSettings(true) },
                 onOpenLibrary = { libraryOpen = true },
+                mascotMood = viewModel.staraiMood.collectAsState().value.takeIf { viewModel.mascotEnabled.collectAsState().value },
                 onOpenDrawer = {
                     coroutineScope.launch { drawerState.open() }
                 }
@@ -784,6 +785,8 @@ fun ChatTopHeader(
     onClearChat: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenLibrary: () -> Unit = {},
+    /** Starai's current expression, or null when the mascot is turned off. */
+    mascotMood: com.example.ui.components.StaraiMood? = null,
     onOpenDrawer: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -817,6 +820,11 @@ fun ChatTopHeader(
                 }
 
                 Spacer(Modifier.width(4.dp))
+
+                if (mascotMood != null) {
+                    com.example.ui.components.StaraiMascot(mascotMood, size = 44.dp)
+                    Spacer(Modifier.width(6.dp))
+                }
 
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
