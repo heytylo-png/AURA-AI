@@ -19,7 +19,17 @@ enum class ActionType(val title: String) {
     /** Change an existing open to-do's title, notes or due date. */
     EDIT_TODO("To-do change"),
     /** An improvement Starai suggests for itself, drafted as a GitHub issue (see [UpgradeDraft]). */
-    PROPOSE_UPGRADE("Upgrade idea")
+    PROPOSE_UPGRADE("Upgrade idea"),
+    /** Rename a library item, or change its description or whether Claude may see it. */
+    EDIT_PICTURE("Picture change"),
+    /** Change the text of a memory saved from chat. */
+    EDIT_MEMORY("Memory change"),
+    /** Remove a library item (undoable for a short time, see [ItemRemoval]). */
+    DELETE_PICTURE("Remove picture"),
+    /** Remove a memory saved from chat (undoable for a short time). */
+    DELETE_MEMORY("Remove memory"),
+    /** Remove a saved program (undoable for a short time). */
+    DELETE_PROGRAM("Remove program")
 }
 
 // Stored by name (TEXT column), so adding values needs no schema migration.

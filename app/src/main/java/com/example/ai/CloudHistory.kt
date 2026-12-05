@@ -82,14 +82,23 @@ object CloudHistory {
     fun outcomeNote(action: TaskActionEntity): String {
         val what = "${action.title.lowercase()} \"${action.description.take(80)}\""
         val draft = action.actionType == com.example.data.model.ActionType.PROPOSE_UPGRADE
+        val removal = com.example.data.model.ItemRemoval.isRemoval(action.actionType)
+        val change = action.actionType == com.example.data.model.ActionType.EDIT_PICTURE ||
+            action.actionType == com.example.data.model.ActionType.EDIT_MEMORY
         val outcome = when (action.status) {
             ActionStatus.PROPOSED -> "the user hasn't decided yet"
             ActionStatus.EXECUTING -> "it is being saved"
             // An approved upgrade is only a draft the user may copy; nothing is filed on GitHub.
-            ActionStatus.APPROVED_EXECUTED ->
-                if (draft) "the user approved the draft; it was NOT filed on GitHub, the user may copy it"
-                else "the user approved it and it was saved"
-            ActionStatus.FAILED -> "the user approved it but saving failed, so nothing was saved"
+            ActionStatus.APPROVED_EXECUTED -> when {
+                draft -> "the user approved the draft; it was NOT filed on GitHub, the user may copy it"
+                removal && com.example.data.model.ItemRemoval.undone(action) -> "the user approved it, then undid it, so nothing was removed"
+                removal -> "the user approved it and it was removed"
+                change -> "the user approved it and it was changed"
+                else -> "the user approved it and it was saved"
+            }
+            ActionStatus.FAILED ->
+                if (removal || change) "the user approved it but it failed, so nothing was changed"
+                else "the user approved it but saving failed, so nothing was saved"
             ActionStatus.DISMISSED -> "the user dismissed it; nothing was changed"
         }
         return "[Aura: you proposed to $what; $outcome.]"

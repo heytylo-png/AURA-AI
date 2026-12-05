@@ -303,7 +303,8 @@ fun TasksScreen(viewModel: AuraViewModel) {
                         action = action,
                         onApprove = { viewModel.approveAction(it) },
                         onDismiss = { viewModel.dismissAction(it) },
-                        projects = projects
+                        projects = projects,
+                        onUndo = { viewModel.undoRemoval(it) }
                     )
                 }
             }

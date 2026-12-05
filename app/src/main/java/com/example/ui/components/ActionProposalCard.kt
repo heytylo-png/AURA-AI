@@ -64,8 +64,22 @@ fun ActionProposalCard(
     /** For "Add milestone": the projects the user can pick from. */
     projects: List<ProjectEntity> = emptyList(),
     /** Why approving failed, when known. */
-    failureReason: String? = null
+    failureReason: String? = null,
+    /** Puts back what an approved removal took away; offered for 30 seconds after approving. */
+    onUndo: ((TaskActionEntity) -> Unit)? = null
 ) {
+    val removal = com.example.data.model.ItemRemoval.isRemoval(action.actionType)
+    var confirmingRemoval by remember(action.id) { mutableStateOf<TaskActionEntity?>(null) }
+    // Undo stays on screen until the window closes.
+    var undoLeft by remember(action.id, action.status, action.executedAt, action.payloadJson) {
+        mutableStateOf(com.example.data.model.ItemRemoval.undoLeft(action, System.currentTimeMillis()))
+    }
+    androidx.compose.runtime.LaunchedEffect(action.id, action.status, action.executedAt, action.payloadJson) {
+        while (undoLeft > 0) {
+            kotlinx.coroutines.delay(minOf(undoLeft, 1_000))
+            undoLeft = com.example.data.model.ItemRemoval.undoLeft(action, System.currentTimeMillis())
+        }
+    }
     val isPending = action.status == ActionStatus.PROPOSED
     val isExecuted = action.status == ActionStatus.APPROVED_EXECUTED
     // Approve is offered only for action types that can actually run.
@@ -154,7 +168,13 @@ fun ActionProposalCard(
                         Spacer(Modifier.width(4.dp))
                         Text(
                             // An approved upgrade is a draft to copy, not something Aura saved or filed.
-                            text = if (action.actionType == ActionType.PROPOSE_UPGRADE) "Approved" else "Saved",
+                            text = when {
+                                action.actionType == ActionType.PROPOSE_UPGRADE -> "Approved"
+                                removal && com.example.data.model.ItemRemoval.undone(action) -> "Undone"
+                                removal -> "Removed"
+                                action.actionType == ActionType.EDIT_PICTURE || action.actionType == ActionType.EDIT_MEMORY -> "Changed"
+                                else -> "Saved"
+                            },
                             color = MaterialTheme.colorScheme.primary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium
@@ -299,7 +319,7 @@ fun ActionProposalCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            val todoChanges = remember(action.id, action.payloadJson) { CloudProposals.todoChanges(action) }
+            val todoChanges = remember(action.id, action.payloadJson) { CloudProposals.todoChanges(action) + CloudProposals.itemChanges(action) }
             if (todoChanges.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 todoChanges.forEachIndexed { i, line ->
@@ -355,6 +375,51 @@ fun ActionProposalCard(
                         Spacer(Modifier.width(4.dp))
                         Text(if (copied) "Copied as Markdown" else "Copy as Markdown", fontSize = 12.sp)
                     }
+                }
+            }
+
+            // Removals: a clear warning while waiting, and Undo for a short time after approving.
+            val warning = remember(action.id) { CloudProposals.removalWarning(action) }
+            if (warning != null && isPending) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = warning,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("removal_warning_${action.id}")
+                )
+            }
+            if (undoLeft > 0 && onUndo != null) {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { onUndo(action) }, modifier = Modifier.testTag("undo_removal_${action.id}")) {
+                        Text("Undo", fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "${(undoLeft + 999) / 1000} s left to undo",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Library pictures a change or removal is about.
+            val libraryFile = remember(action.id, action.payloadJson) { CloudProposals.libraryPicture(action) }
+            if (libraryFile != null && (isPending || undoLeft > 0)) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val thumb = remember(libraryFile) {
+                    com.example.data.model.MediaLibrary.file(context, libraryFile)
+                        ?.takeIf { !com.example.data.model.MediaLibrary.isVideoName(it.name) }
+                        ?.let { com.example.data.model.ChatImages.thumbnail(it, 480) }
+                }
+                if (thumb != null) {
+                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.foundation.Image(
+                        bitmap = thumb.asImageBitmap(),
+                        contentDescription = "The picture this is about",
+                        modifier = Modifier.size(96.dp).clip(RoundedCornerShape(10.dp)).testTag("library_picture_thumb_${action.id}")
+                    )
                 }
             }
 
@@ -466,7 +531,8 @@ fun ActionProposalCard(
                                 .testTag("action_unavailable_${action.id}")
                         )
                     } else Button(
-                        onClick = { edited?.let(approve) },
+                        // A removal asks once more before anything is removed.
+                        onClick = { edited?.let { if (removal) confirmingRemoval = it else approve(it) } },
                         enabled = edited != null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary
@@ -484,6 +550,25 @@ fun ActionProposalCard(
                 }
             }
         }
+    }
+    confirmingRemoval?.let { ready ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmingRemoval = null },
+            title = { Text(action.actionType.title + "?") },
+            text = {
+                Text(
+                    "\u201c${action.description}\u201d will be removed. You can undo it for 30 seconds afterwards.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = { confirmingRemoval = null; approve(ready) },
+                    modifier = Modifier.testTag("confirm_removal_${action.id}")
+                ) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmingRemoval = null }) { Text("Cancel") } }
+        )
     }
 }
 

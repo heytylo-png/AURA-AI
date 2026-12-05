@@ -450,6 +450,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
                             proposedAction = taskActions.firstOrNull { it.id == message.proposedActionId },
                             onApproveAction = { viewModel.approveAction(it) },
                             onDismissAction = { viewModel.dismissAction(it) },
+                            onUndoAction = { viewModel.undoRemoval(it) },
                             onSpeakText = { text ->
                                 viewModel.speakReply(text, fromCloud = message.modelUsed == com.example.data.model.AiModelUsed.CLOUD)
                             },
@@ -995,6 +996,7 @@ fun ChatMessageItem(
     proposedAction: com.example.data.model.TaskActionEntity?,
     onApproveAction: (com.example.data.model.TaskActionEntity) -> Unit,
     onDismissAction: (com.example.data.model.TaskActionEntity) -> Unit,
+    onUndoAction: (com.example.data.model.TaskActionEntity) -> Unit = {},
     onSpeakText: (String) -> Unit,
     aiName: String = "Aura",
     projects: List<com.example.data.model.ProjectEntity> = emptyList(),
@@ -1096,7 +1098,8 @@ fun ChatMessageItem(
                 onDismiss = onDismissAction,
                 proposedByClaude = message.modelUsed == AiModelUsed.CLOUD,
                 projects = projects,
-                failureReason = actionFailures[proposedAction.id]
+                failureReason = actionFailures[proposedAction.id],
+                onUndo = onUndoAction
             )
         }
     }

@@ -42,7 +42,11 @@ object CloudProposals {
         /** The open to-dos Claude was shown, with ids; only these can be finished or changed. */
         sharedTodos: List<CloudTodo> = emptyList(),
         /** The newest picture Starai made in this chat (a chat image name), if any. */
-        newestPicture: String? = null
+        newestPicture: String? = null,
+        /** The library items and programs Claude was shown; only these can be changed or removed. */
+        ownItems: CloudItems? = null,
+        /** The chat-saved memories Claude was shown, with ids; only these can be changed or removed. */
+        sharedMemories: List<com.example.data.model.MemoryEntity> = emptyList()
     ): Result {
         val input = runCatching { JSONObject(call.inputJson.ifBlank { "{}" }) }.getOrNull()
             ?: return Result.Dropped("its details weren't valid JSON")
@@ -267,8 +271,143 @@ object CloudProposals {
                     )
                 }
             }
+            "propose_edit_picture" -> editPicture(input, ownItems, reason, now)
+            "propose_edit_memory" -> {
+                val id = if (input.has("memory_id")) input.optLong("memory_id", -1) else -1
+                val target = sharedMemories.firstOrNull { it.id == id }
+                val text = input.optString("new_text").trim()
+                when {
+                    id < 1 -> Result.Dropped("it didn't say which memory")
+                    target == null -> Result.Dropped("it named a memory that wasn't in the list Aura shared")
+                    text.isEmpty() -> Result.Dropped("the new memory text was empty")
+                    text.length > MAX_MEMORY_CHARS -> Result.Dropped("the new memory text was over $MAX_MEMORY_CHARS characters")
+                    com.example.data.model.ItemRemoval.same(text, target.content) -> Result.Dropped("the new text was the same as the old one")
+                    else -> Result.Card(
+                        TaskActionEntity(
+                            title = "Change memory",
+                            description = target.content.take(120),
+                            actionType = ActionType.EDIT_MEMORY,
+                            reasoning = reason,
+                            payloadJson = JSONObject().put("memoryId", id).put("oldText", target.content).put("newText", text).toString(),
+                            status = ActionStatus.PROPOSED,
+                            createdAt = now
+                        )
+                    )
+                }
+            }
+            "propose_delete_item" -> deleteItem(input, ownItems, sharedMemories, reason, now)
             else -> Result.Dropped("Aura doesn't support \"${call.name.take(40)}\"")
         }
+    }
+
+    /** The memories Claude was sent this turn that it may propose changing: only ones saved from chat. */
+    fun changeableMemories(sent: AiProviderRequest): List<com.example.data.model.MemoryEntity> =
+        if (!sent.allowProposals || !sent.allowPersonalContext) emptyList()
+        else sent.activeMemories.filter { it.source == com.example.data.model.MemorySource.CHAT_APPROVED }
+
+    private fun editPicture(input: JSONObject, items: CloudItems?, reason: String, now: Long): Result {
+        val id = if (input.has("picture_id")) input.optLong("picture_id", -1) else -1
+        val target = items?.library?.firstOrNull { it.id == id }
+        val named = input.optString("picture_name")
+        val newName = input.optString("new_name").trim().takeIf { input.has("new_name") }
+        val newDescription = input.optString("new_description").trim().takeIf { input.has("new_description") }
+        val newReference = if (input.has("reference") && !input.isNull("reference")) input.optBoolean("reference") else null
+        val video = target?.kind == com.example.data.model.MediaLibrary.KIND_VIDEO
+        return when {
+            id < 1 -> Result.Dropped("it didn't say which picture")
+            target == null -> Result.Dropped("it named a picture that wasn't in the list Aura shared")
+            !com.example.data.model.ItemRemoval.same(target.name, named) -> Result.Dropped("the picture's id and name didn't match")
+            newName != null && (newName.isEmpty() || newName.length > com.example.data.model.MediaLibrary.MAX_LABEL) ->
+                Result.Dropped("the new name was empty or too long")
+            newDescription != null && newDescription.length > com.example.data.model.MediaLibrary.MAX_DESCRIPTION ->
+                Result.Dropped("the new description was too long")
+            newReference == true && video -> Result.Dropped("a video can't be shown to Claude as a reference")
+            (newName == null || newName == target.name) && (newDescription == null || newDescription == target.description) &&
+                (newReference == null || newReference == target.reference) -> Result.Dropped("it didn't change anything")
+            else -> {
+                val payload = JSONObject().put("itemId", id).put("fileName", target.fileName).put("oldName", target.name)
+                    .put("oldDescription", target.description).put("oldReference", target.reference)
+                if (newName != null && newName != target.name) payload.put("newName", newName)
+                if (newDescription != null && newDescription != target.description) payload.put("newDescription", newDescription)
+                if (newReference != null && newReference != target.reference) payload.put("newReference", newReference)
+                Result.Card(
+                    TaskActionEntity(
+                        title = "Change picture",
+                        description = target.name,
+                        actionType = ActionType.EDIT_PICTURE,
+                        reasoning = reason,
+                        payloadJson = payload.toString(),
+                        status = ActionStatus.PROPOSED,
+                        createdAt = now
+                    )
+                )
+            }
+        }
+    }
+
+    private fun deleteItem(
+        input: JSONObject,
+        items: CloudItems?,
+        memories: List<com.example.data.model.MemoryEntity>,
+        reason: String,
+        now: Long
+    ): Result {
+        val R = com.example.data.model.ItemRemoval
+        val kind = input.optString("kind")
+        val id = if (input.has("item_id")) input.optLong("item_id", -1) else -1
+        val named = input.optString("item_name")
+        if (id < 1) return Result.Dropped("it didn't say which item")
+        // (type, card title, the item's full name or text, library file for the thumbnail)
+        val found: Triple<ActionType, String, String>? = when (kind) {
+            R.KIND_PICTURE -> items?.library?.firstOrNull { it.id == id }
+                ?.takeIf { R.same(it.name, named) }?.let { Triple(ActionType.DELETE_PICTURE, it.name, it.fileName) }
+            R.KIND_PROGRAM -> items?.programs?.firstOrNull { it.id == id }
+                ?.takeIf { R.same(it.title, named) }?.let { Triple(ActionType.DELETE_PROGRAM, it.title, "") }
+            R.KIND_MEMORY -> memories.firstOrNull { it.id == id }
+                // A memory is named by its text, or at least its first 12 characters.
+                ?.takeIf { R.norm(named).length >= minOf(12, R.norm(it.content).length) && R.norm(it.content).startsWith(R.norm(named)) }
+                ?.let { Triple(ActionType.DELETE_MEMORY, it.content, "") }
+            else -> return Result.Dropped("it asked to remove a kind of item Aura doesn't know")
+        }
+        if (found == null) return Result.Dropped("it named something that wasn't in the list Aura shared, or the id and name didn't match")
+        val (type, name, file) = found
+        return Result.Card(
+            TaskActionEntity(
+                title = type.title,
+                description = name.take(120),
+                actionType = type,
+                reasoning = reason,
+                payloadJson = JSONObject().put("kind", kind).put("itemId", id).put("name", name).put("fileName", file).toString(),
+                status = ActionStatus.PROPOSED,
+                createdAt = now
+            )
+        )
+    }
+
+    /** What a picture or memory change card changes, as "before → after" lines. */
+    fun itemChanges(action: TaskActionEntity): List<String> {
+        val p = runCatching { JSONObject(action.payloadJson) }.getOrNull() ?: return emptyList()
+        fun shown(s: String) = if (s.isBlank()) "(none)" else "\u201c$s\u201d"
+        return when (action.actionType) {
+            ActionType.EDIT_PICTURE -> buildList {
+                if (p.has("newName")) add("Name: ${shown(p.optString("oldName"))} \u2192 ${shown(p.optString("newName"))}")
+                if (p.has("newDescription")) add("Description: ${shown(p.optString("oldDescription"))} \u2192 ${shown(p.optString("newDescription"))}")
+                if (p.has("newReference")) add(
+                    "Claude sees it when you mention its name: ${if (p.optBoolean("oldReference")) "yes" else "no"} \u2192 " +
+                        if (p.optBoolean("newReference")) "yes" else "no"
+                )
+            }
+            ActionType.EDIT_MEMORY -> listOf("Before: ${shown(p.optString("oldText"))}", "After: ${shown(p.optString("newText"))}")
+            else -> emptyList()
+        }
+    }
+
+    /** What a removal card warns about before it's approved. */
+    fun removalWarning(action: TaskActionEntity): String? = when (action.actionType) {
+        ActionType.DELETE_PICTURE -> "Removes it from your library. Copies in chats stay. You can undo for 30 seconds after approving."
+        ActionType.DELETE_MEMORY -> "Aura forgets this memory. You can undo for 30 seconds after approving."
+        ActionType.DELETE_PROGRAM -> "Removes this program and anything it saved. You can undo for 30 seconds after approving."
+        else -> null
     }
 
     /**
@@ -332,6 +471,11 @@ object CloudProposals {
         html.length > Programs.MAX_CHARS -> "the program was over ${Programs.MAX_CHARS} characters"
         else -> null
     }
+
+    /** The library file a picture change or removal card is about, for its thumbnail. */
+    fun libraryPicture(action: TaskActionEntity): String? =
+        if (action.actionType != ActionType.EDIT_PICTURE && action.actionType != ActionType.DELETE_PICTURE) null
+        else runCatching { JSONObject(action.payloadJson).optString("fileName") }.getOrNull()?.takeIf { it.isNotBlank() }
 
     /** The picture a "Save picture" card would save (a chat image name), for its thumbnail. */
     fun picturePage(action: TaskActionEntity): String? =
@@ -399,6 +543,9 @@ object CloudProposals {
             ActionType.PROPOSE_UPGRADE -> action
             // Changes to an existing to-do are approved as proposed; the card shows the before and after.
             ActionType.COMPLETE_TODO, ActionType.EDIT_TODO -> action
+            // Changes and removals of existing items are approved as proposed, after the before/after or warning.
+            ActionType.EDIT_PICTURE, ActionType.EDIT_MEMORY,
+            ActionType.DELETE_PICTURE, ActionType.DELETE_MEMORY, ActionType.DELETE_PROGRAM -> action
             ActionType.CREATE_TODO -> {
                 val (title, notes) = TodoRules.clean(main, extra) ?: return null
                 val payload = JSONObject(old.toString())

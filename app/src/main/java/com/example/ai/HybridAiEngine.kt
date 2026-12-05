@@ -119,7 +119,9 @@ class HybridAiEngine(
         /** A program is attached to [prompt] (in [attachmentNote]): only Claude can change it. */
         programAttached: Boolean = false,
         /** The newest picture Starai made in this chat (chat image name), so Claude may propose saving it. */
-        newestPicture: String? = null
+        newestPicture: String? = null,
+        /** Library items and programs Claude may propose changing; sent only with proposals and sharing on. */
+        ownItems: CloudItems? = null
     ): Flow<HybridAiState> = flow {
         emit(HybridAiState.Starting)
         val online = isOnline()
@@ -234,7 +236,8 @@ class HybridAiEngine(
             images = references.mapNotNull { it.bytes } + images,
             videoFrames = videoFrames,
             referenceLabels = references.filter { it.bytes != null }.map { it.label },
-            attachmentNote = listOfNotNull(referenceNote(references), attachmentNote).joinToString("\n\n").ifEmpty { null }
+            attachmentNote = listOfNotNull(referenceNote(references), attachmentNote).joinToString("\n\n").ifEmpty { null },
+            ownItems = ownItems
         ).forCloud(sharePersonalContext).copy(
             openTodos = sharedTodos.take(CloudTodos.MAX),
             openTodosTotal = if (sharedTodos.isEmpty()) 0 else maxOf(sharedTodosTotal, sharedTodos.take(CloudTodos.MAX).size),
@@ -283,7 +286,10 @@ class HybridAiEngine(
                             else -> allowProposals
                         }
                     }
-                    ?.let { CloudProposals.toAction(it, projects, programs = programs, sharedTodos = providerRequest.openTodos, newestPicture = newestPicture) }
+                    ?.let { CloudProposals.toAction(
+                        it, projects, programs = programs, sharedTodos = providerRequest.openTodos, newestPicture = newestPicture,
+                        ownItems = providerRequest.ownItems, sharedMemories = CloudProposals.changeableMemories(providerRequest)
+                    ) }
                 val card = (proposal as? CloudProposals.Result.Card)?.action
                 val dropped = (proposal as? CloudProposals.Result.Dropped)?.let {
                     " Claude suggested a change, but it was not shown because ${it.problem}."
@@ -401,6 +407,13 @@ class HybridAiEngine(
             val n = sent.openTodos.size
             parts += "$n open to-do${if (n == 1) "" else "s"}" +
                 (if (sent.openTodosTotal > n) " of ${sent.openTodosTotal}" else "") + " (titles and due dates)"
+        }
+        sent.ownItems?.let { items ->
+            val listed = mutableListOf<String>()
+            if (items.library.isNotEmpty()) listed += plural(items.library.size, "library item") +
+                (if (items.libraryTotal > items.library.size) " of ${items.libraryTotal}" else "")
+            if (items.programs.isNotEmpty()) listed += plural(items.programs.size, "program")
+            if (listed.isNotEmpty()) parts += "the names of ${listed.joinToString(" and ")} (so Claude can suggest tidying them)"
         }
         val project = sent.sharedProject
         if (project != null) {

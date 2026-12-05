@@ -46,8 +46,60 @@ data class AiProviderRequest(
     /** How many open to-dos the user has in total, so Claude knows whether [openTodos] is the whole list. */
     val openTodosTotal: Int = openTodos.size,
     /** The project being chatted in, only if the user turned on sharing for it (see [CloudProjects]). */
-    val sharedProject: CloudProject? = null
+    val sharedProject: CloudProject? = null,
+    /** Library items and programs Claude may propose changing or removing (see [CloudItems]); personal context. */
+    val ownItems: CloudItems? = null
 )
+
+/** A named library item Claude may propose changing or removing. [fileName] stays on the phone (card thumbnail). */
+data class CloudLibraryItem(
+    val id: Long,
+    val name: String,
+    val kind: String,
+    val folder: String?,
+    val description: String,
+    val reference: Boolean,
+    val fileName: String = ""
+)
+
+/** A saved program Claude may propose removing. */
+data class CloudProgramItem(val id: Long, val title: String)
+
+/**
+ * What Claude is shown so it can propose tidying up: named library items (newest first) and programs, each with an
+ * id. Only sent with "Let Claude propose changes" and "Share personal details" both on. Proposals naming anything
+ * not in this list are dropped on the phone.
+ */
+data class CloudItems(
+    val library: List<CloudLibraryItem> = emptyList(),
+    val libraryTotal: Int = library.size,
+    val programs: List<CloudProgramItem> = emptyList()
+) {
+    val isEmpty get() = library.isEmpty() && programs.isEmpty()
+
+    companion object {
+        const val MAX_LIBRARY = 40
+        const val MAX_PROGRAMS = 30
+        /** Longest description shown in the list (the card shows the whole one). */
+        const val MAX_LISTED_DESCRIPTION = 120
+
+        fun from(
+            library: List<com.example.data.model.SavedMediaEntity>,
+            folders: List<com.example.data.model.MediaFolderEntity>,
+            programs: List<com.example.data.model.ProgramEntity>
+        ): CloudItems {
+            val named = library.filter { it.label.isNotBlank() }
+            val folderNames = folders.associate { it.id to it.name }
+            return CloudItems(
+                library = named.sortedByDescending { it.createdAt }.take(MAX_LIBRARY).map {
+                    CloudLibraryItem(it.id, it.label.trim(), it.kind, it.folderId?.let(folderNames::get), it.description, it.isReference, it.fileName)
+                },
+                libraryTotal = named.size,
+                programs = programs.take(MAX_PROGRAMS).map { CloudProgramItem(it.id, it.title) }
+            )
+        }
+    }
+}
 
 /**
  * What Claude may see of one open to-do. Notes, project and history never leave the phone. [id] lets
@@ -135,6 +187,7 @@ internal fun AiProviderRequest.withoutPersonalContext(): AiProviderRequest = cop
     currentProject = null,
     userSettings = null,
     sharedProject = null,
+    ownItems = null,
     allowPersonalContext = false
 )
 
@@ -176,6 +229,8 @@ internal fun AiProviderRequest.forCloud(sharePersonalContext: Boolean): AiProvid
     return withoutPersonalContext().copy(
         activeMemories = MemoryMatcher.pick(activeMemories, prompt, previous).take(MAX_CLOUD_MEMORIES),
         userSettings = userSettings?.takeIf { it.userName.isNotBlank() || it.primaryInterest.isNotBlank() },
+        // The list of library items and programs only goes when Claude may also propose changes to them.
+        ownItems = ownItems?.takeIf { allowProposals && !it.isEmpty },
         allowPersonalContext = true
     )
 }

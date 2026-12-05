@@ -78,6 +78,7 @@ class ClaudeRelayProvider(
                     media = request.allowMedia,
                     librarySave = request.allowLibrarySave,
                     programs = request.allowPrograms,
+                    ownItems = request.ownItems,
                     savePicture = request.allowSavePicture
                 )
             )
