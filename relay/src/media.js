@@ -18,7 +18,7 @@
 // Environment (all optional except the key):
 //   OPENAI_API_KEY       secret; without it these endpoints answer "not configured"
 //   OPENAI_IMAGE_MODEL   var, default gpt-image-2
-//   OPENAI_STICKER_MODEL var, default gpt-image-1.5 (must support transparent backgrounds)
+//   OPENAI_STICKER_MODEL var, default gpt-image-2.6-flare (must support transparent backgrounds)
 //   OPENAI_IMAGE_QUALITY var, default medium (low, medium or high)
 //   OPENAI_VIDEO_MODEL   var, default sora-2
 //   VIDEO_MAX_SECONDS    var, default 8 (4, 8 or 12)
@@ -30,8 +30,10 @@ export const OPENAI_URL = "https://api.openai.com/v1";
 export const DEFAULT_IMAGE_MODEL = "gpt-image-2";
 // gpt-image-2 refuses transparent backgrounds (OpenAI ended that preview on 2026-09-30:
 // "Transparent background is not supported for this model."), so stickers use a model that
-// supports them. Override with the OPENAI_STICKER_MODEL var.
-export const DEFAULT_STICKER_MODEL = "gpt-image-1.5";
+// supports them. gpt-image-1.5 was retired on 2026-12-01; OpenAI's deprecations page names
+// gpt-image-2.6-flare / -sunburst as replacements. Flare is the fast one, same price per token.
+// Override with the OPENAI_STICKER_MODEL var.
+export const DEFAULT_STICKER_MODEL = "gpt-image-2.6-flare";
 export const DEFAULT_IMAGE_QUALITY = "medium";
 export const DEFAULT_VIDEO_MODEL = "sora-2";
 export const DEFAULT_VIDEO_MAX_SECONDS = 8;
