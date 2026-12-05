@@ -40,7 +40,9 @@ object CloudProposals {
         now: Long = System.currentTimeMillis(),
         programs: List<com.example.data.model.ProgramEntity> = emptyList(),
         /** The open to-dos Claude was shown, with ids; only these can be finished or changed. */
-        sharedTodos: List<CloudTodo> = emptyList()
+        sharedTodos: List<CloudTodo> = emptyList(),
+        /** The newest picture Starai made in this chat (a chat image name), if any. */
+        newestPicture: String? = null
     ): Result {
         val input = runCatching { JSONObject(call.inputJson.ifBlank { "{}" }) }.getOrNull()
             ?: return Result.Dropped("its details weren't valid JSON")
@@ -241,6 +243,26 @@ object CloudProposals {
                     )
                 )
             }
+            "propose_save_picture" -> {
+                val label = input.optString("label").trim()
+                val reference = input.optBoolean("reference", false)
+                when {
+                    newestPicture == null -> Result.Dropped("there's no picture Starai made in this chat to save")
+                    label.isEmpty() -> Result.Dropped("it didn't give the picture a name")
+                    label.length > com.example.data.model.MediaLibrary.MAX_LABEL -> Result.Dropped("the name was too long")
+                    else -> Result.Card(
+                        TaskActionEntity(
+                            title = "Save picture",
+                            description = label,
+                            actionType = ActionType.SAVE_PICTURE,
+                            reasoning = if (reference) "Saved as a reference: Starai sees it again when you mention \u201c$label\u201d." else "",
+                            payloadJson = JSONObject().put("imageName", newestPicture).put("label", label).put("reference", reference).toString(),
+                            status = ActionStatus.PROPOSED,
+                            createdAt = now
+                        )
+                    )
+                }
+            }
             else -> Result.Dropped("Aura doesn't support \"${call.name.take(40)}\"")
         }
     }
@@ -307,6 +329,11 @@ object CloudProposals {
         else -> null
     }
 
+    /** The picture a "Save picture" card would save (a chat image name), for its thumbnail. */
+    fun picturePage(action: TaskActionEntity): String? =
+        if (action.actionType != ActionType.SAVE_PICTURE) null
+        else runCatching { JSONObject(action.payloadJson).optString("imageName") }.getOrNull()?.takeIf { it.isNotBlank() }
+
     /** The page a program card would save or change to, for its preview. */
     fun programPage(action: TaskActionEntity): String? =
         if (action.actionType != ActionType.CREATE_PROGRAM && action.actionType != ActionType.UPDATE_PROGRAM) null
@@ -344,6 +371,10 @@ object CloudProposals {
                 action.copy(description = main, associatedProjectId = projectId, payloadJson = payload.toString())
             }
             ActionType.UPDATE_PROGRAM -> action
+            ActionType.SAVE_PICTURE -> {
+                if (main.isEmpty() || main.length > com.example.data.model.MediaLibrary.MAX_LABEL) return null
+                action.copy(description = main, payloadJson = JSONObject(old.toString()).put("label", main).toString())
+            }
             // A draft is approved as written; its Markdown is what gets copied.
             ActionType.PROPOSE_UPGRADE -> action
             // Changes to an existing to-do are approved as proposed; the card shows the before and after.
@@ -367,6 +398,7 @@ object CloudProposals {
             ActionType.ADD_MILESTONE -> p.optString("title", action.description) to p.optString("projectTitle")
             ActionType.CREATE_TODO -> p.optString("title", action.description) to p.optString("notes")
             ActionType.CREATE_PROGRAM -> p.optString("title", action.description) to ""
+            ActionType.SAVE_PICTURE -> p.optString("label", action.description) to ""
             else -> action.description to ""
         }
     }

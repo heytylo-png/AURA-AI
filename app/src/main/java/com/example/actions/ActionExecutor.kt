@@ -50,7 +50,9 @@ sealed interface ActionResult {
  */
 class ActionExecutor(
     private val db: AppDatabase,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** Copies a chat picture into the library and returns the library file name (needs the app's files). */
+    private val copyToLibrary: (suspend (String) -> String)? = null
 ) {
     private val taskActionDao = db.taskActionDao()
     private val memoryDao = db.memoryDao()
@@ -223,6 +225,21 @@ class ActionExecutor(
                 // draft stays on the card, where it can be copied as Markdown for a GitHub issue.
                 requireNotNull(com.example.data.model.UpgradeDraft.fromJson(action.payloadJson)) { "The upgrade draft can't be read." }
             }
+            ActionType.SAVE_PICTURE -> {
+                val name = payload.optString("imageName")
+                val label = payload.optString("label").ifBlank { action.description }.trim()
+                require(label.isNotEmpty() && label.length <= com.example.data.model.MediaLibrary.MAX_LABEL) { "The picture's name is empty or too long." }
+                val copier = requireNotNull(copyToLibrary) { "Saving pictures isn't available here." }
+                val copy = copier(name)
+                db.savedMediaDao().insert(
+                    com.example.data.model.SavedMediaEntity(
+                        fileName = copy,
+                        kind = com.example.data.model.MediaLibrary.kindFor(copy, sticker = copy.endsWith(".png")),
+                        label = label,
+                        isReference = payload.optBoolean("reference", false)
+                    )
+                )
+            }
             else -> error("${action.actionType.title} is not available yet.")
         }
     }
@@ -233,7 +250,7 @@ class ActionExecutor(
         private val SUPPORTED = setOf(
             ActionType.SAVE_MEMORY, ActionType.CREATE_PROJECT, ActionType.ADD_MILESTONE, ActionType.CREATE_TODO,
             ActionType.CREATE_PROGRAM, ActionType.UPDATE_PROGRAM, ActionType.PROPOSE_UPGRADE,
-            ActionType.COMPLETE_TODO, ActionType.EDIT_TODO
+            ActionType.COMPLETE_TODO, ActionType.EDIT_TODO, ActionType.SAVE_PICTURE
         )
 
         /** Whether approving this type can actually do anything. The UI hides Approve otherwise. */

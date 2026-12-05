@@ -42,13 +42,20 @@ object AuraPrompt {
         /** The newest message has attachments Claude can save to the library (save_to_library). */
         librarySave: Boolean = false,
         /** Claude has the program tools (the user's "Let Starai make programs" switch). */
-        programs: Boolean = false
+        programs: Boolean = false,
+        /** Claude has propose_save_picture (the chat has a picture it made). */
+        savePicture: Boolean = false
     ): String = buildString {
         appendLine("You are ${identity.name}, a personal AI assistant running in the user's Android app.")
         appendLine("Personality: ${identity.archetype.title}. ${identity.archetype.traitPrompt}")
         appendLine("Core values: ${identity.coreValues}")
         appendLine("Response style: ${identity.responseLength.label}")
         if (identity.customDirectives.isNotBlank()) appendLine("Special directive: ${identity.customDirectives}")
+        appendLine(
+            "Saving pictures: only pictures the user attached (save_to_library) or ones you made in this chat" +
+                (if (savePicture) " (propose_save_picture, which the user approves on a card)" else ", and only when you have a tool for it") +
+                " can be saved to their library. Never say a picture was saved unless an [Aura:] note confirms it."
+        )
         if (programs) {
             appendLine(
                 "You can make small programs for the user: calculators, trackers, checklists, timers, quizzes, small games. " +

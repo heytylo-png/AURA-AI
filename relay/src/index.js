@@ -65,6 +65,26 @@ export const LIBRARY_TOOL = {
   },
 };
 
+// Offered only when the chat has a picture Starai made ("madePicture": true). Proposes saving the
+// newest one to the user's library; the app shows a card with a thumbnail and saves only on approval.
+export const SAVE_PICTURE_TOOL = {
+  name: "propose_save_picture",
+  description:
+    "Suggest saving the newest picture or sticker YOU made in this chat to the user's library, under a name (for " +
+    "example \"starai\" for a character). Use it when the user asks to save or keep a picture you made. With reference " +
+    "true, Aura shows that picture again when the user mentions the name, to keep a character consistent. The user " +
+    "approves it on a card; it is not saved until then. For pictures the user attached, use save_to_library instead.",
+  input_schema: {
+    type: "object",
+    properties: {
+      label: { type: "string", minLength: 1, maxLength: 60, description: "The name to save it under, as the user said it." },
+      reference: { type: "boolean", description: "True to use it as a reference for that name later (usually what they want for a character)." },
+    },
+    required: ["label", "reference"],
+    additionalProperties: false,
+  },
+};
+
 export const PROPOSAL_TOOLS = [
   {
     name: "propose_save_memory",
@@ -541,8 +561,11 @@ export function validateChatBody(body) {
   if (body.programs !== undefined && typeof body.programs !== "boolean") {
     throw new RelayError(400, "invalid_request", "programs must be true or false.");
   }
+  if (body.madePicture !== undefined && typeof body.madePicture !== "boolean") {
+    throw new RelayError(400, "invalid_request", "madePicture must be true or false.");
+  }
   // Anything else the app sends (model, tools, max_tokens...) is ignored.
-  return { system: system || undefined, messages: clean, actions: body.actions === true, web: body.web === true, fetch: body.fetch === true, media: body.media === true, library: body.library === true, programs: body.programs === true };
+  return { system: system || undefined, messages: clean, actions: body.actions === true, web: body.web === true, fetch: body.fetch === true, media: body.media === true, library: body.library === true, programs: body.programs === true, madePicture: body.madePicture === true };
 }
 
 export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => Date.now() } = {}) {
@@ -688,8 +711,9 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         ...(chat.media && mediaConfigured(env) ? MEDIA_TOOLS : []),
         ...(chat.library ? [LIBRARY_TOOL] : []),
         ...(chat.programs ? PROGRAM_TOOLS : []),
+        ...(chat.madePicture ? [SAVE_PICTURE_TOOL] : []),
       ];
-      const oneToolCall = (chat.actions || chat.library || chat.programs || (chat.media && mediaConfigured(env))) && !chat.web && !chat.fetch;
+      const oneToolCall = (chat.actions || chat.library || chat.programs || chat.madePicture || (chat.media && mediaConfigured(env))) && !chat.web && !chat.fetch;
       const baseMaxTokens = Number(env.MAX_OUTPUT_TOKENS) || DEFAULT_MAX_OUTPUT_TOKENS;
 
       const upstream = await fetchImpl(ANTHROPIC_URL, {

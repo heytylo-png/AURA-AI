@@ -1,7 +1,7 @@
 // Run with: node --test relay/test/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHandler, createKeyStore, validateChatBody, RelayError, PROPOSAL_TOOLS, MEMORY_CATEGORIES, UNKNOWN_KEY_REFETCH_MS, withinDailyLimit, webSearchTool, webFetchTool, LIBRARY_TOOL, PROGRAM_TOOLS, PROGRAM_MAX_OUTPUT_TOKENS, MAX_PROGRAM_CHARS, MAX_IMAGE_BASE64_CHARS, MAX_IMAGES, MAX_TOTAL_IMAGE_BASE64_CHARS, MEDIA_UNAVAILABLE_NOTE } from "../src/index.js";
+import { createHandler, createKeyStore, validateChatBody, RelayError, PROPOSAL_TOOLS, MEMORY_CATEGORIES, UNKNOWN_KEY_REFETCH_MS, withinDailyLimit, webSearchTool, webFetchTool, LIBRARY_TOOL, SAVE_PICTURE_TOOL, PROGRAM_TOOLS, PROGRAM_MAX_OUTPUT_TOKENS, MAX_PROGRAM_CHARS, MAX_IMAGE_BASE64_CHARS, MAX_IMAGES, MAX_TOTAL_IMAGE_BASE64_CHARS, MEDIA_UNAVAILABLE_NOTE } from "../src/index.js";
 import { keyWarning, keyRejectedMessage, guessProvider } from "../src/keys.js";
 
 const PROJECT = "aura-test-project";
@@ -203,7 +203,7 @@ test("request bodies are validated", () => {
 
   assert.deepEqual(
     validateChatBody({ messages: [{ role: "user", content: "a", extra: 1 }, { role: "assistant", content: "b" }, { role: "user", content: "c" }] }),
-    { system: undefined, messages: [{ role: "user", content: "a" }, { role: "assistant", content: "b" }, { role: "user", content: "c" }], actions: false, web: false, fetch: false, media: false, library: false, programs: false }
+    { system: undefined, messages: [{ role: "user", content: "a" }, { role: "assistant", content: "b" }, { role: "user", content: "c" }], actions: false, web: false, fetch: false, media: false, library: false, programs: false, madePicture: false }
   );
   assert.throws(() => validateChatBody({ messages: [{ role: "user", content: "x" }], actions: "yes" }), RelayError);
 });
@@ -916,4 +916,14 @@ test("keys: a key that looks like another provider's gets a warning naming both,
   assert.equal(guessProvider("sk-x"), "OpenAI");
   assert.equal(guessProvider("xai-x"), "xAI");
   assert.equal(guessProvider("abc"), null);
+});
+
+test("save-picture tool: offered only when the chat has a picture Starai made", async () => {
+  const off = await chatWith({});
+  assert.equal(off.sent.tools, undefined);
+  const on = await chatWith({ madePicture: true });
+  assert.deepEqual(on.sent.tools.map((t) => t.name), ["propose_save_picture"]);
+  assert.deepEqual(on.sent.tool_choice, { type: "auto", disable_parallel_tool_use: true });
+  assert.equal(SAVE_PICTURE_TOOL.input_schema.additionalProperties, false);
+  assert.equal((await chatWith({ madePicture: "yes" })).res.status, 400);
 });

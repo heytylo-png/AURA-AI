@@ -31,6 +31,8 @@ data class AiProviderRequest(
     val allowLibrarySave: Boolean = false,
     /** The user's "Let Starai make programs" switch: Claude may propose a program or a change to one. */
     val allowPrograms: Boolean = false,
+    /** The chat has a picture Starai made: Claude may propose saving it to the library. */
+    val allowSavePicture: Boolean = false,
     /** Images attached to [prompt]: JPEGs prepared on the phone (see ChatImages), then any video's still frames. */
     val images: List<ByteArray> = emptyList(),
     /** How many of [images], at the end, are still frames from a video (see ChatVideos). */

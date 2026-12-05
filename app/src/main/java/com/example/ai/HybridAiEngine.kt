@@ -115,7 +115,9 @@ class HybridAiEngine(
         /** Saved programs, so a proposed change can name the program it changes. */
         programs: List<com.example.data.model.ProgramEntity> = emptyList(),
         /** A program is attached to [prompt] (in [attachmentNote]): only Claude can change it. */
-        programAttached: Boolean = false
+        programAttached: Boolean = false,
+        /** The newest picture Starai made in this chat (chat image name), so Claude may propose saving it. */
+        newestPicture: String? = null
     ): Flow<HybridAiState> = flow {
         emit(HybridAiState.Starting)
         val online = isOnline()
@@ -226,6 +228,7 @@ class HybridAiEngine(
             allowMedia = allowMedia,
             allowLibrarySave = allowLibrarySave,
             allowPrograms = allowPrograms,
+            allowSavePicture = newestPicture != null,
             images = references.map { it.bytes } + images,
             videoFrames = videoFrames,
             referenceLabels = references.map { it.label },
@@ -271,8 +274,14 @@ class HybridAiEngine(
                 val media = mediaCall?.takeIf { allowMedia }?.let { MediaRequest.fromToolCall(it) }
                 val isProgramCall = done.toolCall?.name in CloudProposals.PROGRAM_TOOLS
                 val proposal = done.toolCall
-                    ?.takeIf { mediaCall == null && saveCall == null && (if (isProgramCall) allowPrograms else allowProposals) }
-                    ?.let { CloudProposals.toAction(it, projects, programs = programs, sharedTodos = providerRequest.openTodos) }
+                    ?.takeIf {
+                        mediaCall == null && saveCall == null && when {
+                            isProgramCall -> allowPrograms
+                            it.name == "propose_save_picture" -> newestPicture != null
+                            else -> allowProposals
+                        }
+                    }
+                    ?.let { CloudProposals.toAction(it, projects, programs = programs, sharedTodos = providerRequest.openTodos, newestPicture = newestPicture) }
                 val card = (proposal as? CloudProposals.Result.Card)?.action
                 val dropped = (proposal as? CloudProposals.Result.Dropped)?.let {
                     " Claude suggested a change, but it was not shown because ${it.problem}."
@@ -291,6 +300,7 @@ class HybridAiEngine(
                         media is MediaRequest.Video -> "I can make that video. It needs your OK first, because videos cost more than images."
                         save != null -> "Saved to your library as \u201c${save.label}\u201d."
                         card != null && isProgramCall -> "I've made a program for you below. Preview it, then save it if you like it."
+                        card?.actionType == com.example.data.model.ActionType.SAVE_PICTURE -> "I've suggested saving it to your library below. It isn't saved until you approve."
                         card != null -> "I've suggested a change below. Nothing happens unless you approve it."
                         mediaCall != null -> "Claude tried to create an image or video, but Aura couldn't read the request."
                         else -> "Claude suggested a change that Aura couldn't show."
