@@ -128,6 +128,32 @@ fun MemoryScreen(viewModel: AuraViewModel) {
                         )
                     }
 
+                    // One-time offer after smart memory arrived: only ever by the user's tap.
+                    val offerUpgrade by viewModel.offerRelevantUpgrade.collectAsState()
+                    val neverCount = allMemories.count { it.sharing == com.example.data.model.MemorySharing.NEVER }
+                    if (offerUpgrade && neverCount > 0) {
+                        Spacer(Modifier.height(12.dp))
+                        androidx.compose.material3.Card(
+                            modifier = Modifier.fillMaxWidth().testTag("relevant_upgrade_card"),
+                            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.10f))
+                        ) {
+                            Column(Modifier.padding(14.dp)) {
+                                Text("Let Starai use more of what it knows?", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    "$neverCount memor${if (neverCount == 1) "y is" else "ies are"} set to Never sent. Switch them to When relevant, so Aura sends one only " +
+                                        "when your message matches it? You'll see which went under each reply, and can change any one back.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                                    TextButton(onClick = { viewModel.answerRelevantUpgrade(false) }) { Text("Keep as is") }
+                                    TextButton(onClick = { viewModel.answerRelevantUpgrade(true) }, modifier = Modifier.testTag("relevant_upgrade_yes")) { Text("Switch them") }
+                                }
+                            }
+                        }
+                    }
+
                     Spacer(Modifier.height(12.dp))
 
                     // Search field
@@ -416,7 +442,8 @@ fun MemoryItemCard(
             ) {
                 // Where this memory came from, so the user can judge it (and spot old demo data).
                 Text(
-                    text = memory.sourceLabel + (memory.updatedAt?.let { " · edited " + formatMemoryDate(it) } ?: ""),
+                    text = memory.sourceLabel + (memory.updatedAt?.let { " · edited " + formatMemoryDate(it) } ?: "") +
+                        (memory.lastSentAt?.let { " · last sent " + formatMemoryDate(it) } ?: ""),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f).testTag("memory_source_${memory.id}")

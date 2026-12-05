@@ -385,7 +385,7 @@ class AiProviderContractTest {
             activeMemories = (1L..20L).map { mem(it, "m$it", true) },
             userSettings = com.example.data.model.UserSettingsEntity(id = 1)
         ).forCloud(sharePersonalContext = true)
-        assertEquals(12, many.activeMemories.size)
+        assertEquals(com.example.ai.MemoryMatcher.MAX_ALWAYS, many.activeMemories.size)
         assertNull(many.userSettings)
     }
 
@@ -406,7 +406,7 @@ class AiProviderContractTest {
         }
         assertEquals(listOf("shared fact"), requireNotNull(provider.receivedRequest).activeMemories.map { it.content })
         val rationale = completed(result).reasoningRationale
-        assertTrue(rationale, rationale.contains("1 memory set to Always"))
+        assertTrue(rationale, rationale.contains("1 memory (set to Always, or matching this message)"))
         assertTrue(rationale, rationale.contains("your name and main interest"))
     }
 

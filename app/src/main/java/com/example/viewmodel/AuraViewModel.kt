@@ -1347,9 +1347,13 @@ class AuraViewModel @JvmOverloads constructor(
                                 reasoningExplanation = state.reasoningRationale,
                                 associatedProjectId = currentProj?.id,
                                 sessionId = currentSessionId,
-                                proposedActionId = actionId
+                                proposedActionId = actionId,
+                                sentMemoryIds = state.sentMemoryIds.takeIf { it.isNotEmpty() }?.joinToString(",")
                             )
                             chatRepository.insertMessage(aiMsg)
+                            if (state.sentMemoryIds.isNotEmpty()) {
+                                db.memoryDao().markSent(state.sentMemoryIds, System.currentTimeMillis())
+                            }
                             state.mediaRequest?.let { onMediaRequested(it, currentSessionId, currentProj?.id, images.firstOrNull()?.jpeg) }
                             state.librarySave?.let { saveAttachmentsToLibrary(imageNames, it) }
 
@@ -1474,6 +1478,24 @@ class AuraViewModel @JvmOverloads constructor(
                 )
             )
         }
+    }
+
+    /** The memories listed under a reply as sent with it (ones deleted since are left out). */
+    suspend fun memoriesSentWith(message: ChatMessageEntity): List<MemoryEntity> {
+        val ids = message.sentMemoryIds?.split(",")?.mapNotNull { it.trim().toLongOrNull() }.orEmpty()
+        if (ids.isEmpty()) return emptyList()
+        val found = db.memoryDao().getByIds(ids).associateBy { it.id }
+        return ids.mapNotNull { found[it] }
+    }
+
+    // One-time offer after smart memory arrives: existing Never memories may become When relevant.
+    private val _offerRelevantUpgrade = MutableStateFlow(!privacyPrefs.getBoolean("relevant_upgrade_offered", false))
+    val offerRelevantUpgrade: StateFlow<Boolean> = _offerRelevantUpgrade.asStateFlow()
+
+    fun answerRelevantUpgrade(accept: Boolean) {
+        privacyPrefs.edit().putBoolean("relevant_upgrade_offered", true).apply()
+        _offerRelevantUpgrade.value = false
+        if (accept) viewModelScope.launch { db.memoryDao().neverToRelevant() }
     }
 
     /** Sets when a memory may be sent to Claude. Lowering it also stops older messages being sent. */
