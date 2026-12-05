@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material3.Button
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.example.actions.ActionExecutor
 import com.example.data.model.ActionStatus
 import com.example.data.model.TaskActionEntity
+import com.example.data.model.UpgradeDraft
 
 @Composable
 fun ActionProposalCard(
@@ -75,8 +77,29 @@ fun ActionProposalCard(
     var secondary by remember(action.id) { mutableStateOf(initial.second) }
     var projectId by remember(action.id) { mutableStateOf(action.associatedProjectId) }
     var dueDay by remember(action.id) { mutableStateOf(CloudProposals.dueOf(action)) }
+    var remindAt by remember(action.id) { mutableStateOf(CloudProposals.remindAtOf(action)) }
     val edited = if (editable) CloudProposals.withEdits(action, primary, secondary, projectId)
-        ?.let { CloudProposals.withDue(it, dueDay) } else null
+        ?.let { CloudProposals.withDue(it, dueDay) }
+        ?.let { CloudProposals.withRemindAt(it, remindAt) } else null
+
+    // A to-do with a reminder time asks for the notification permission when it's approved (Android 13+),
+    // not before. Whatever the answer, the to-do is saved; without permission the reminder just can't show.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var approving by remember(action.id) { mutableStateOf<TaskActionEntity?>(null) }
+    val notificationPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { _ -> approving?.let(onApprove); approving = null }
+    val approve: (TaskActionEntity) -> Unit = { ready ->
+        val needsPermission = CloudProposals.remindAtOf(ready) != null &&
+            android.os.Build.VERSION.SDK_INT >= 33 &&
+            !com.example.reminders.Reminders.notificationsAllowed(context)
+        if (needsPermission) {
+            approving = ready
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            onApprove(ready)
+        }
+    }
 
     val cardBorder = when (action.status) {
         ActionStatus.PROPOSED -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
@@ -127,7 +150,8 @@ fun ActionProposalCard(
                         )
                         Spacer(Modifier.width(4.dp))
                         Text(
-                            text = "Saved",
+                            // An approved upgrade is a draft to copy, not something Aura saved or filed.
+                            text = if (action.actionType == ActionType.PROPOSE_UPGRADE) "Approved" else "Saved",
                             color = MaterialTheme.colorScheme.primary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium
@@ -205,6 +229,8 @@ fun ActionProposalCard(
                         actionId = action.id,
                         due = dueDay,
                         onDue = { dueDay = it },
+                        remindAt = remindAt,
+                        onRemindAt = { remindAt = it },
                         projects = projects,
                         projectId = projectId,
                         onProject = { projectId = it }
@@ -226,6 +252,74 @@ fun ActionProposalCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+
+            // Finishing or changing an existing to-do: which one, and exactly what changes.
+            if (action.actionType == ActionType.COMPLETE_TODO && isPending) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "Marks this to-do done. Nothing changes until you approve.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            val todoChanges = remember(action.id, action.payloadJson) { CloudProposals.todoChanges(action) }
+            if (todoChanges.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                todoChanges.forEachIndexed { i, line ->
+                    Text(
+                        text = line,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.testTag("todo_change_${action.id}_$i")
+                    )
+                }
+            }
+
+            // Upgrade ideas: the whole GitHub issue draft, to read before deciding. Once approved it can
+            // be copied as Markdown; Aura never posts it anywhere.
+            val upgrade = remember(action.id, action.payloadJson) { CloudProposals.upgradeDraft(action) }
+            if (upgrade != null) {
+                Spacer(Modifier.height(6.dp))
+                if (upgrade.labels.isNotEmpty()) {
+                    Text(
+                        text = "Labels: " + upgrade.labels.joinToString(", "),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("upgrade_labels_${action.id}")
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+                MarkdownText(
+                    text = upgrade.body().removeSuffix(UpgradeDraft.FOOTER).trimEnd(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag("upgrade_body_${action.id}")
+                )
+                if (isPending) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "A GitHub issue draft. Approving doesn't post it anywhere; you can copy it afterwards.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                if (isExecuted) {
+                    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+                    var copied by remember(action.id) { mutableStateOf(false) }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            clipboard.setText(androidx.compose.ui.text.AnnotatedString(upgrade.markdown()))
+                            copied = true
+                        },
+                        modifier = Modifier.testTag("copy_upgrade_${action.id}")
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (copied) "Copied as Markdown" else "Copy as Markdown", fontSize = 12.sp)
+                    }
+                }
             }
 
             // Programs: preview in the sandbox before deciding. Nothing is saved by previewing.
@@ -317,7 +411,7 @@ fun ActionProposalCard(
                                 .testTag("action_unavailable_${action.id}")
                         )
                     } else Button(
-                        onClick = { edited?.let(onApprove) },
+                        onClick = { edited?.let(approve) },
                         enabled = edited != null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.primary
@@ -377,15 +471,28 @@ private fun TodoCardExtras(
     onDue: (Long?) -> Unit,
     projects: List<ProjectEntity>,
     projectId: Long?,
-    onProject: (Long?) -> Unit
+    onProject: (Long?) -> Unit,
+    remindAt: Long? = null,
+    onRemindAt: (Long?) -> Unit = {}
 ) {
     var pickingDate by remember { mutableStateOf(false) }
+    // Reminder time: a date, then a time. Only future times are kept.
+    var reminderDay by remember { mutableStateOf<Long?>(null) }
+    var pickingReminderDate by remember { mutableStateOf(false) }
     var pickingProject by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton(onClick = { pickingDate = true }, modifier = Modifier.weight(1f).testTag("action_todo_due_$actionId")) {
             Text(due?.let { "Due ${com.example.data.model.TodoRules.formatDue(it)}" } ?: "No due date", fontSize = 13.sp)
         }
         if (due != null) TextButton(onClick = { onDue(null) }) { Text("Clear", fontSize = 13.sp) }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = { pickingReminderDate = true }, modifier = Modifier.weight(1f).testTag("action_todo_remind_$actionId")) {
+            Text(remindAt?.let { "Remind me ${com.example.reminders.ReminderPlan.timeLabel(it)}" } ?: "No reminder time", fontSize = 13.sp)
+        }
+        if (remindAt != null) TextButton(onClick = { onRemindAt(null) }, modifier = Modifier.testTag("action_todo_remind_clear_$actionId")) {
+            Text("Clear", fontSize = 13.sp)
+        }
     }
     Box {
         OutlinedButton(onClick = { pickingProject = true }, modifier = Modifier.fillMaxWidth().testTag("action_todo_project_$actionId")) {
@@ -409,7 +516,46 @@ private fun TodoCardExtras(
             dismissButton = { TextButton(onClick = { pickingDate = false }) { Text("Cancel") } }
         ) { androidx.compose.material3.DatePicker(state = state) }
     }
+    if (pickingReminderDate) {
+        val today = com.example.data.model.TodoRules.today()
+        val start = remindAt?.let { com.example.data.model.TodoRules.today(it) } ?: today
+        val state = androidx.compose.material3.rememberDatePickerState(initialSelectedDateMillis = start * 86_400_000L)
+        androidx.compose.material3.DatePickerDialog(
+            onDismissRequest = { pickingReminderDate = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    reminderDay = state.selectedDateMillis?.let { Math.floorDiv(it, 86_400_000L) }
+                    pickingReminderDate = false
+                }) { Text("Next") }
+            },
+            dismissButton = { TextButton(onClick = { pickingReminderDate = false }) { Text("Cancel") } }
+        ) { androidx.compose.material3.DatePicker(state = state) }
+    }
+    reminderDay?.let { day ->
+        val zone = java.util.TimeZone.getDefault()
+        val current = remindAt?.let { java.util.Calendar.getInstance(zone).apply { timeInMillis = it } }
+        val state = androidx.compose.material3.rememberTimePickerState(
+            initialHour = current?.get(java.util.Calendar.HOUR_OF_DAY) ?: 9,
+            initialMinute = current?.get(java.util.Calendar.MINUTE) ?: 0
+        )
+        val chosen = com.example.reminders.ReminderPlan.localAt(day, state.hour * 60 + state.minute, zone)
+        val inFuture = chosen > System.currentTimeMillis()
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { reminderDay = null },
+            title = { Text("Reminder time") },
+            text = {
+                Column {
+                    androidx.compose.material3.TimePicker(state = state)
+                    if (!inFuture) Text("Pick a time in the future.", color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onRemindAt(chosen); reminderDay = null }, enabled = inFuture) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { reminderDay = null }) { Text("Cancel") } }
+        )
+    }
 }
 
 /** Titles that only name the kind of change (the badge already does). */
-private val GENERIC_TITLES = setOf("Save memory", "Create project", "Add milestone", "Add to-do", "Save program")
+private val GENERIC_TITLES = setOf("Save memory", "Create project", "Add milestone", "Add to-do", "Save program", "Upgrade idea", "Mark done", "Change to-do")

@@ -23,6 +23,8 @@ object AuraPrompt {
         proposalsEnabled: Boolean = false,
         /** The user's local date (YYYY-MM-DD), so "tomorrow" becomes the right due date. */
         today: String? = null,
+        /** The user's local time (HH:mm), so "at 3pm" or "in an hour" becomes the right reminder time. */
+        localTime: String? = null,
         /** Open to-dos the user chose to share (titles and due dates). */
         openTodos: List<CloudTodo> = emptyList(),
         /** Total open to-dos; more than [openTodos].size means the list was cut short. */
@@ -65,12 +67,28 @@ object AuraPrompt {
                     "reply. First write one short sentence saying you've suggested it and that they can approve or " +
                     "dismiss it below. A proposal does nothing until the user approves it, so never say anything was " +
                     "saved, created, scheduled or done. Notes in brackets starting \"[Aura:\" tell you what happened " +
-                    "to your earlier proposals; trust them over your own assumptions. You cannot edit or delete " +
-                    "anything, cannot set reminders or alarms (a to-do's due date is only a date), and cannot see the user's " +
+                    "to your earlier proposals; trust them over your own assumptions. " +
+                    (if (openTodos.any { it.id != null })
+                        "For an open to-do in the list below, you can also propose marking it done (propose_complete_todo) " +
+                            "or changing its title, notes or due date (propose_edit_todo), using its id and title exactly as " +
+                            "listed; never guess an id, and never say a to-do was finished or changed before the user approves. "
+                    else "") +
+                    "You cannot delete anything, cannot set alarms, and cannot see the user's " +
                     (if (openTodos.isEmpty()) "existing to-dos or projects" else "projects, finished to-dos, or to-do notes") +
                     (if (sharedProject != null) ", except the one project shown below." else ".")
             )
             if (today != null) appendLine("Today's date for the user is $today; use it to turn words like \"tomorrow\" into a due date.")
+            if (localTime != null) appendLine("The user's local time is $localTime.")
+            appendLine(
+                "A to-do's due date is only a date. If the user asks to be reminded at a time, add remind_at (their local " +
+                    "time, in the future) to the to-do you propose. Say you suggested a reminder; it's set on their phone only if " +
+                    "they approve the card, so never say a reminder is set."
+            )
+            appendLine(
+                "You can also draft an upgrade for yourself (Starai, inside the Aura app) with propose_upgrade, when the user " +
+                    "asks how you or the app could be better, or hits something you can't do. It is only a GitHub issue draft " +
+                    "the user reviews and may copy; nothing is filed. Never say an issue was created or submitted."
+            )
         } else if (programs) {
             appendLine(
                 "Apart from programs (below), you cannot create, edit or delete anything in the app, and you cannot see the " +
@@ -114,7 +132,9 @@ object AuraPrompt {
             appendLine(
                 "When the user asks you to make, draw or generate a picture, use the generate_image tool; for a video clip, use " +
                     "generate_video. Write a detailed description in English. It goes to OpenAI's image or video model, so leave out the " +
-                    "user's personal details unless the picture is meant to show them. In your text, say briefly what you're creating. " +
+                    "user's personal details unless the picture is meant to show them. Call the tool in the same reply, and only then say " +
+                    "briefly what you're creating; never say you're making one without calling the tool. If you don't have the tool, " +
+                    "say that creating pictures isn't available right now. " +
                     "To change a picture the user attached to this message (restyle it, add or remove something), set " +
                     "from_attached_image; for a video that starts from their picture, set it on generate_video. For a sticker, set sticker. " +
                     "Images are made right away; a video is made only after the user confirms. Never claim it is already finished. " +
@@ -182,7 +202,9 @@ object AuraPrompt {
                 val n = openTodos.size
                 appendLine("This is the user's complete list of open to-dos ($n). Don't suggest there may be other open ones.")
             }
-            openTodos.forEach { appendLine("- ${it.title}" + (it.dueDate?.let { d -> " (due $d)" } ?: "")) }
+            openTodos.forEach {
+                appendLine("- " + (it.id?.let { id -> "[id $id] " } ?: "") + it.title + (it.dueDate?.let { d -> " (due $d)" } ?: ""))
+            }
         }
 
         if (sharedProject != null) {

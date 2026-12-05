@@ -12,7 +12,13 @@ enum class ActionType(val title: String) {
     GENERATE_SUMMARY("Project summary"),
     UPDATE_PREFERENCE("Preference"),
     CREATE_PROGRAM("Program"),
-    UPDATE_PROGRAM("Program change")
+    UPDATE_PROGRAM("Program change"),
+    /** Mark an existing open to-do as done. */
+    COMPLETE_TODO("Finish to-do"),
+    /** Change an existing open to-do's title, notes or due date. */
+    EDIT_TODO("To-do change"),
+    /** An improvement Starai suggests for itself, drafted as a GitHub issue (see [UpgradeDraft]). */
+    PROPOSE_UPGRADE("Upgrade idea")
 }
 
 // Stored by name (TEXT column), so adding values needs no schema migration.

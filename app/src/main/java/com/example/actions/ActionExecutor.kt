@@ -15,6 +15,8 @@ import com.example.data.model.TaskActionEntity
 import com.example.data.model.TodoSource
 import com.example.data.model.TodoRules
 import com.example.data.model.TodoEntity
+import com.example.data.model.edited
+import com.example.data.model.toggledDone
 import com.example.data.model.ProgramEntity
 import com.example.data.model.Programs
 import kotlinx.coroutines.CancellationException
@@ -145,11 +147,14 @@ class ActionExecutor(
                 if (projectId != null) {
                     requireNotNull(projectDao.getProjectById(projectId)) { "Project $projectId no longer exists." }
                 }
+                // A reminder time that has passed while the card waited is dropped; the to-do is still added.
+                val remindAt = if (payload.has("remindAt") && !payload.isNull("remindAt")) payload.optLong("remindAt").takeIf { it > clock() } else null
                 todoDao.insert(
                     TodoEntity(
                         title = title,
                         notes = notes,
                         dueEpochDay = due,
+                        remindAt = remindAt,
                         projectId = projectId,
                         source = if (payload.optString("origin") == "claude") TodoSource.CHAT_APPROVED else TodoSource.ON_PHONE_RULE,
                         createdAt = clock()
@@ -184,6 +189,40 @@ class ActionExecutor(
                 require(html.isNotBlank() && html.length <= Programs.MAX_CHARS) { "The new version is empty or too large." }
                 programDao.update(current.copy(html = html, previousHtml = current.html, updatedAt = clock()))
             }
+            ActionType.COMPLETE_TODO, ActionType.EDIT_TODO -> {
+                // The to-do must still be the open one Starai was shown, with the same title; otherwise
+                // nothing changes and the card says why.
+                val todo = todoDao.getById(payload.optLong("todoId", -1))
+                    ?: error("That to-do no longer exists, so nothing was changed.")
+                check(todo.deletedAt == null && !todo.done) { "That to-do was already finished or deleted, so nothing was changed." }
+                check(todo.title.trim().equals(payload.optString("title").trim(), ignoreCase = true)) {
+                    "That to-do was changed since Starai suggested this, so nothing was changed."
+                }
+                if (action.actionType == ActionType.COMPLETE_TODO) {
+                    todoDao.update(todo.toggledDone(clock()))
+                } else {
+                    val due = when {
+                        payload.optBoolean("clearDue", false) -> null
+                        payload.has("newDue") -> TodoRules.parseDue(payload.optString("newDue"))
+                        else -> todo.dueEpochDay
+                    }
+                    val updated = requireNotNull(
+                        todo.edited(
+                            title = if (payload.has("newTitle")) payload.optString("newTitle") else todo.title,
+                            notes = if (payload.has("newNotes")) payload.optString("newNotes") else todo.notes,
+                            dueEpochDay = due,
+                            projectId = todo.projectId,
+                            now = clock()
+                        )
+                    ) { "The new title or notes are empty or too long." }
+                    todoDao.update(updated)
+                }
+            }
+            ActionType.PROPOSE_UPGRADE -> {
+                // Approving only records the decision: nothing is written or sent anywhere. The approved
+                // draft stays on the card, where it can be copied as Markdown for a GitHub issue.
+                requireNotNull(com.example.data.model.UpgradeDraft.fromJson(action.payloadJson)) { "The upgrade draft can't be read." }
+            }
             else -> error("${action.actionType.title} is not available yet.")
         }
     }
@@ -193,7 +232,8 @@ class ActionExecutor(
 
         private val SUPPORTED = setOf(
             ActionType.SAVE_MEMORY, ActionType.CREATE_PROJECT, ActionType.ADD_MILESTONE, ActionType.CREATE_TODO,
-            ActionType.CREATE_PROGRAM, ActionType.UPDATE_PROGRAM
+            ActionType.CREATE_PROGRAM, ActionType.UPDATE_PROGRAM, ActionType.PROPOSE_UPGRADE,
+            ActionType.COMPLETE_TODO, ActionType.EDIT_TODO
         )
 
         /** Whether approving this type can actually do anything. The UI hides Approve otherwise. */

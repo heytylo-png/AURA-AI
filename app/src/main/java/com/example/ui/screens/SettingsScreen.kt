@@ -303,6 +303,39 @@ fun SettingsScreen(
                 }
             }
 
+            // Starai's mascot in the chat header (on the phone only).
+            val mascotEnabled by viewModel.mascotEnabled.collectAsState()
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Show Starai in the chat", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "A small Starai at the top of the chat. Her expression follows what happens: thinking while she " +
+                                    "replies, proud when you finish a to-do, pleased when you approve a suggestion, asleep late at night.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = mascotEnabled,
+                            onCheckedChange = viewModel::setMascotEnabled,
+                            colors = auraSwitchColors(),
+                            modifier = Modifier.testTag("mascot_switch")
+                        )
+                    }
+                }
+            }
+
             com.example.ui.components.BackupCard(viewModel)
 
             // Due-date reminders: on the phone only; nothing is sent anywhere.

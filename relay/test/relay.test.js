@@ -1,7 +1,8 @@
 // Run with: node --test relay/test/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHandler, createKeyStore, validateChatBody, RelayError, PROPOSAL_TOOLS, MEMORY_CATEGORIES, UNKNOWN_KEY_REFETCH_MS, withinDailyLimit, webSearchTool, webFetchTool, LIBRARY_TOOL, PROGRAM_TOOLS, PROGRAM_MAX_OUTPUT_TOKENS, MAX_PROGRAM_CHARS, MAX_IMAGE_BASE64_CHARS, MAX_IMAGES, MAX_TOTAL_IMAGE_BASE64_CHARS } from "../src/index.js";
+import { createHandler, createKeyStore, validateChatBody, RelayError, PROPOSAL_TOOLS, MEMORY_CATEGORIES, UNKNOWN_KEY_REFETCH_MS, withinDailyLimit, webSearchTool, webFetchTool, LIBRARY_TOOL, PROGRAM_TOOLS, PROGRAM_MAX_OUTPUT_TOKENS, MAX_PROGRAM_CHARS, MAX_IMAGE_BASE64_CHARS, MAX_IMAGES, MAX_TOTAL_IMAGE_BASE64_CHARS, MEDIA_UNAVAILABLE_NOTE } from "../src/index.js";
+import { keyWarning, keyRejectedMessage, guessProvider } from "../src/keys.js";
 
 const PROJECT = "aura-test-project";
 const NOW = Date.UTC(2026, 10, 5, 12, 0, 0);
@@ -151,10 +152,18 @@ test("Claude API errors are passed back with their message; a bad relay key beco
   assert.equal(res.status, 429);
   assert.match((await res.json()).error.message, /Rate limited/);
 
-  ({ handle, env } = setup({ upstream: bad(401, "invalid x-api-key") }));
+  ({ handle, env } = setup({ upstream: bad(401, "invalid x-api-key: sk-ant-abc...xyz") }));
   res = await post(handle, env, { token: await makeToken() });
   assert.equal(res.status, 502);
-  assert.match((await res.json()).error.message, /invalid x-api-key/);
+  const rejected = (await res.json()).error;
+  assert.equal(rejected.type, "relay_key_rejected");
+  assert.match(rejected.message, /ANTHROPIC_API_KEY secret/);
+  assert.doesNotMatch(rejected.message, /sk-ant|x-api-key/, "never echoes the provider's message, which quotes the key");
+
+  ({ handle, env } = setup({ upstream: bad(403, "Your key lacks permission") }));
+  res = await post(handle, env, { token: await makeToken() });
+  assert.equal(res.status, 502);
+  assert.match((await res.json()).error.message, /lacks permission/);
 });
 
 test("signing keys are fetched once and cached", async () => {
@@ -218,7 +227,8 @@ test("proposal tools are added only when the app asks, and only the relay's own"
   assert.equal(plain.tools, undefined, "no tools unless asked");
   assert.deepEqual(
     withActions.tools.map((t) => t.name),
-    ["propose_save_memory", "propose_create_project", "propose_add_milestone", "propose_add_todo"]
+    ["propose_save_memory", "propose_create_project", "propose_add_milestone", "propose_add_todo",
+      "propose_complete_todo", "propose_edit_todo", "propose_upgrade"]
   );
   assert.deepEqual(withActions.tool_choice, { type: "auto", disable_parallel_tool_use: true });
   assert.equal(sneaky.tools, undefined, "tools sent by the app are ignored");
@@ -232,6 +242,26 @@ test("proposal tools are tightly bounded", () => {
       if (prop.type === "string" && !prop.enum) assert.ok(prop.maxLength > 0, `${tool.name}.${name} needs a maxLength`);
     }
   }
+  // To-do reminder times: a fixed local format, nothing longer.
+  const todo = PROPOSAL_TOOLS.find((t) => t.name === "propose_add_todo");
+  assert.equal(todo.input_schema.properties.remind_at.maxLength, 16);
+  const remindAt = new RegExp(todo.input_schema.properties.remind_at.pattern);
+  assert.ok(remindAt.test("2026-12-05T15:30"));
+  for (const bad of ["2026-12-05 15:30", "2026-12-05T15:30:00", "tomorrow at 3", "2026-12-05T15:30Z"]) assert.ok(!remindAt.test(bad), bad);
+  assert.ok(!todo.input_schema.required.includes("remind_at"));
+  // Completing and editing to-dos: they point at a listed to-do by id and title, and take nothing else.
+  for (const name of ["propose_complete_todo", "propose_edit_todo"]) {
+    const tool = PROPOSAL_TOOLS.find((t) => t.name === name);
+    assert.deepEqual(tool.input_schema.properties.todo_id, { type: "integer", minimum: 1, description: "The id shown before the to-do, as [id N]." });
+    assert.ok(tool.input_schema.required.includes("todo_title"));
+    assert.equal(tool.input_schema.additionalProperties, false);
+  }
+  // Upgrade drafts: lists are bounded too, and nothing beyond the draft's own fields is accepted.
+  const upgrade = PROPOSAL_TOOLS.find((t) => t.name === "propose_upgrade");
+  assert.equal(upgrade.input_schema.properties.acceptance_criteria.maxItems, 8);
+  assert.equal(upgrade.input_schema.properties.acceptance_criteria.items.maxLength, 200);
+  assert.equal(upgrade.input_schema.properties.labels.maxItems, 5);
+  assert.equal(upgrade.input_schema.additionalProperties, false);
   const memory = PROPOSAL_TOOLS.find((t) => t.name === "propose_save_memory");
   assert.deepEqual(memory.input_schema.properties.category.enum, MEMORY_CATEGORIES);
   assert.deepEqual(memory.input_schema.properties.importance, { type: "integer", minimum: 1, maximum: 5 });
@@ -278,6 +308,9 @@ test("speech: ElevenLabs errors come back readable; a bad key becomes 502", asyn
   ({ handle, env } = setup({ speechUpstream: () => new Response(JSON.stringify({ detail: "Invalid API key" }), { status: 401 }) }));
   res = await speak(handle, speakEnv(env), { token: await makeToken() });
   assert.equal(res.status, 502);
+  const speechKey = (await res.json()).error;
+  assert.equal(speechKey.type, "relay_key_rejected");
+  assert.match(speechKey.message, /ElevenLabs key was rejected.*ELEVENLABS_API_KEY secret/);
 });
 
 // A fake Cloudflare rate limiter: allows `max` calls per key.
@@ -636,8 +669,16 @@ test("media: bad image requests are refused before OpenAI is called; OpenAI's er
   });
   assert.equal(blocked.res.status, 400);
   assert.match((await blocked.res.json()).error.message, /safety system/);
-  const badKey = await media("/v1/image", { body: { prompt: "x" }, openai: () => new Response("{}", { status: 401 }) });
+  const badKey = await media("/v1/image", {
+    body: { prompt: "x", sticker: true },
+    openai: () => new Response(JSON.stringify({ error: { message: "Incorrect API key provided: xai-abc*****xyz." } }), { status: 401 }),
+  });
   assert.equal(badKey.res.status, 502, "a bad OpenAI key is the relay's problem");
+  const keyError = (await badKey.res.json()).error;
+  assert.equal(keyError.type, "relay_key_rejected");
+  assert.equal(keyError.message, keyRejectedMessage("OPENAI_API_KEY"));
+  assert.match(keyError.message, /OpenAI key was rejected, so pictures, stickers and videos won't work.*OPENAI_API_KEY secret.*re-run the relay deployment/);
+  assert.doesNotMatch(keyError.message, /xai-|Incorrect API key/, "never echoes OpenAI's message, which quotes part of the key");
 });
 
 test("media: images have their own daily cap", async () => {
@@ -720,13 +761,21 @@ test("media: videos have their own daily cap; checking on one doesn't count", as
 });
 
 test("media: Claude gets the creation tools only when the app asks and the relay has a key", async () => {
-  const off = await chatWith({ media: true });
+  const off = await chatWith({ media: true, system: "You are Starai." });
   assert.equal(off.sent.tools, undefined, "no OpenAI key: no tools");
+  // ...and Claude is told so, so it says pictures aren't available instead of claiming to make one.
+  assert.equal(off.sent.system, `You are Starai.\n\n${MEDIA_UNAVAILABLE_NOTE}`);
+  assert.match(off.sent.system, /Never say you are making one/);
+  assert.equal((await chatWith({ media: true })).sent.system, MEDIA_UNAVAILABLE_NOTE);
+  assert.equal((await chatWith({ media: true, system: "S" }, { OPENAI_API_KEY: "not-set" })).sent.system, `S\n\n${MEDIA_UNAVAILABLE_NOTE}`);
   const on = await chatWith({ media: true }, { OPENAI_API_KEY: "k" });
   assert.deepEqual(on.sent.tools.map((t) => t.name), ["generate_image", "generate_video"]);
   assert.deepEqual(on.sent.tool_choice, { type: "auto", disable_parallel_tool_use: true });
   const notAsked = await chatWith({}, { OPENAI_API_KEY: "k" });
   assert.equal(notAsked.sent.tools, undefined);
+  // With a key, or when the app didn't ask, the system prompt is passed through untouched.
+  assert.equal((await chatWith({ media: true, system: "S" }, { OPENAI_API_KEY: "k" })).sent.system, "S");
+  assert.equal((await chatWith({ system: "S" })).sent.system, "S");
   const withWeb = await chatWith({ media: true, web: true }, { OPENAI_API_KEY: "k" });
   assert.equal(withWeb.sent.tool_choice, undefined);
   assert.equal((await chatWith({ media: "yes" }, { OPENAI_API_KEY: "k" })).res.status, 400);
@@ -822,7 +871,7 @@ test("program tools: offered only when the switch is on, with a larger output ca
 
   // With proposals too, both sets are offered; the program cap still applies.
   const both = await chatWith({ programs: true, actions: true });
-  assert.equal(both.sent.tools.length, 6);
+  assert.equal(both.sent.tools.length, 9);
   assert.equal(both.sent.max_tokens, PROGRAM_MAX_OUTPUT_TOKENS);
 
   // A larger configured cap is kept, never lowered.
@@ -839,4 +888,29 @@ test("program tools: fixed in the relay, page size capped, no extra fields", () 
     assert.match(tool.input_schema.properties.html.description, /no network requests/);
   }
   assert.ok(MAX_PROGRAM_CHARS <= 60_000);
+});
+
+test("keys: a key that looks like another provider's gets a warning naming both, valid keys get none", () => {
+  assert.equal(
+    keyWarning("OPENAI_API_KEY", "xai-AbC123secret"),
+    "OPENAI_API_KEY looks like an xAI key, but it is for OpenAI (OpenAI keys start with sk-)."
+  );
+  assert.match(keyWarning("OPENAI_API_KEY", "sk-ant-api03-x"), /looks like an Anthropic key/);
+  assert.match(keyWarning("ANTHROPIC_API_KEY", "sk-proj-x"), /looks like an OpenAI key, but it is for Anthropic \(Anthropic keys start with sk-ant-\)/);
+  assert.match(keyWarning("ANTHROPIC_API_KEY", "xai-x"), /looks like an xAI key/);
+  assert.match(keyWarning("ELEVENLABS_API_KEY", "sk-proj-x"), /looks like an OpenAI key, but it is for ElevenLabs\.$/);
+  // Valid keys, unset keys, placeholders and formats we don't know: no warning.
+  for (const [secret, key] of [
+    ["OPENAI_API_KEY", "sk-proj-abc"], ["OPENAI_API_KEY", "sk-abc"], ["OPENAI_API_KEY", "  sk-abc  "],
+    ["ANTHROPIC_API_KEY", "sk-ant-api03-abc"], ["ELEVENLABS_API_KEY", "sk_abc"], ["ELEVENLABS_API_KEY", "0123abcd"],
+    ["OPENAI_API_KEY", ""], ["OPENAI_API_KEY", undefined], ["OPENAI_API_KEY", "not-set"], ["OPENAI_API_KEY", "newformat-123"],
+  ]) {
+    assert.equal(keyWarning(secret, key), null, `${secret}=${key}`);
+  }
+  // A warning never contains the key.
+  assert.doesNotMatch(keyWarning("OPENAI_API_KEY", "xai-AbC123secret"), /AbC123secret/);
+  assert.equal(guessProvider("sk-ant-x"), "Anthropic");
+  assert.equal(guessProvider("sk-x"), "OpenAI");
+  assert.equal(guessProvider("xai-x"), "xAI");
+  assert.equal(guessProvider("abc"), null);
 });

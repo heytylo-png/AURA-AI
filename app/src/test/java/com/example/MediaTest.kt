@@ -120,6 +120,9 @@ class MediaTest {
             val off = JSONObject(server.takeRequest().body.readUtf8())
             assertEquals(true, on.getBoolean("media"))
             assertTrue(on.getString("system").contains("generate_image"))
+            // Starai only says she's making a picture when she actually calls the tool.
+            assertTrue(on.getString("system").contains("never say you're making one without calling the tool"))
+            assertTrue(on.getString("system").contains("creating pictures isn't available right now"))
             assertFalse(off.has("media"))
             assertTrue(off.getString("system").contains("can't create images or videos"))
         } finally {
@@ -160,6 +163,10 @@ class MediaTest {
             // The relay's reason is passed on as it is.
             server.enqueue(MockResponse().setResponseCode(503).setBody("""{"error":{"type":"media_not_configured","message":"The relay has no OpenAI key yet."}}"""))
             assertEquals("The relay has no OpenAI key yet.", media.generateImage("x", "square").exceptionOrNull()?.message)
+            // A rejected key: the relay names the secret to fix, and the app shows that, not OpenAI's raw error.
+            val rejected = "The relay's OpenAI key was rejected, so pictures, stickers and videos won't work. Fix the OPENAI_API_KEY secret in the GitHub repository's settings (Secrets and variables, Actions), then re-run the relay deployment."
+            server.enqueue(MockResponse().setResponseCode(502).setBody(JSONObject().put("error", JSONObject().put("type", "relay_key_rejected").put("message", rejected)).toString()))
+            assertEquals(rejected, media.generateImage("a sticker", "square", sticker = true).exceptionOrNull()?.message)
         } finally {
             server.shutdown()
         }

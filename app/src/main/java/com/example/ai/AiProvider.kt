@@ -47,8 +47,11 @@ data class AiProviderRequest(
     val sharedProject: CloudProject? = null
 )
 
-/** What Claude may see of one open to-do. Notes, project and history never leave the phone. */
-data class CloudTodo(val title: String, val dueDate: String?)
+/**
+ * What Claude may see of one open to-do. Notes, project and history never leave the phone. [id] lets
+ * Claude point at it when proposing to finish or change it.
+ */
+data class CloudTodo(val title: String, val dueDate: String?, val id: Long? = null)
 
 object CloudTodos {
     const val MAX = 30
@@ -61,7 +64,7 @@ object CloudTodos {
         .filter { !it.done && it.deletedAt == null }
         .sortedWith(com.example.data.model.TodoRules.openOrder)
         .take(MAX)
-        .map { CloudTodo(it.title, it.dueEpochDay?.let { d -> com.example.data.model.TodoRules.formatDue(d) }) }
+        .map { CloudTodo(it.title, it.dueEpochDay?.let { d -> com.example.data.model.TodoRules.formatDue(d) }, it.id) }
 }
 
 /** A library picture the user's message mentions by name ("my dog"), sent so Claude knows what they mean. */

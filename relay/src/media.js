@@ -24,6 +24,7 @@
 //   DAILY_IMAGE_LIMIT    var, default 20 images per user per day (needs USAGE)
 //   DAILY_VIDEO_LIMIT    var, default 3 videos per user per day (needs USAGE)
 
+import { keyRejectedMessage } from "./keys.js";
 export const OPENAI_URL = "https://api.openai.com/v1";
 export const DEFAULT_IMAGE_MODEL = "gpt-image-2";
 export const DEFAULT_IMAGE_QUALITY = "medium";
@@ -171,13 +172,15 @@ export async function safetyIdentifier(uid) {
 }
 
 async function upstreamError(res, what) {
+  // A rejected key: say which secret to fix. OpenAI's own message is dropped, since it quotes part of the key.
+  if (res.status === 401) return new MediaError(502, "relay_key_rejected", keyRejectedMessage("OPENAI_API_KEY"));
   let detail = `OpenAI returned HTTP ${res.status} for the ${what}.`;
   try {
     const e = await res.json();
     if (e?.error?.message) detail = `OpenAI: ${e.error.message}`;
   } catch {}
-  // A bad or unpaid key is the relay's problem, not the user's.
-  const status = res.status === 401 || res.status === 403 ? 502 : res.status;
+  // An unpaid or unverified account is the relay's problem, not the user's.
+  const status = res.status === 403 ? 502 : res.status;
   return new MediaError(status, "media_upstream_error", detail);
 }
 

@@ -400,6 +400,7 @@ class AuraViewModel @JvmOverloads constructor(
                         if (sticker) "Here's your sticker. It's also saved in your library." else "Here's the $what.",
                         details, name
                     )
+                    reactMascot(com.example.ui.components.StaraiMood.CHEER)
                 }
                 .onFailure { e ->
                     if (e is kotlinx.coroutines.CancellationException) throw e
@@ -439,7 +440,10 @@ class AuraViewModel @JvmOverloads constructor(
                     }
                 }
             }
-            result.onSuccess { name -> insertMediaMessage(sessionId, projectId, "Here's the video.", details, name) }
+            result.onSuccess { name ->
+                insertMediaMessage(sessionId, projectId, "Here's the video.", details, name)
+                reactMascot(com.example.ui.components.StaraiMood.CHEER)
+            }
                 .onFailure { e ->
                     if (e is kotlinx.coroutines.CancellationException) {
                         insertMediaMessage(sessionId, projectId, "Stopped waiting for the video.", details)
@@ -821,6 +825,43 @@ class AuraViewModel @JvmOverloads constructor(
     private val _isGenerating = MutableStateFlow(false)
     val isGenerating: StateFlow<Boolean> = _isGenerating.asStateFlow()
 
+    // ---- Starai's mascot: her expression follows what happens (see Mascot). ----
+
+    private val _mascotEnabled = MutableStateFlow(privacyPrefs.getBoolean("mascot_enabled", true))
+    val mascotEnabled: StateFlow<Boolean> = _mascotEnabled.asStateFlow()
+
+    fun setMascotEnabled(enabled: Boolean) {
+        privacyPrefs.edit().putBoolean("mascot_enabled", enabled).apply()
+        _mascotEnabled.value = enabled
+    }
+
+    /** The latest reaction, shown for [com.example.ui.components.Mascot.MOMENT_MS]; null when none. */
+    private val _mascotMoment = MutableStateFlow<com.example.ui.components.StaraiMood?>(null)
+    private var mascotMomentJob: kotlinx.coroutines.Job? = null
+
+    /** The hour of day, refreshed every few minutes, so she falls asleep (and wakes) on time. */
+    private val mascotHour = kotlinx.coroutines.flow.flow {
+        while (true) {
+            emit(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
+            kotlinx.coroutines.delay(5 * 60_000L)
+        }
+    }
+
+    val staraiMood: StateFlow<com.example.ui.components.StaraiMood> =
+        kotlinx.coroutines.flow.combine(_isGenerating, _mascotMoment, mascotHour) { generating, moment, hour ->
+            com.example.ui.components.Mascot.moodFor(generating, moment, hour)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.ui.components.StaraiMood.CONTENT)
+
+    /** Shows a reaction for a few seconds; a newer one replaces it. */
+    fun reactMascot(mood: com.example.ui.components.StaraiMood) {
+        mascotMomentJob?.cancel()
+        _mascotMoment.value = mood
+        mascotMomentJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(com.example.ui.components.Mascot.MOMENT_MS)
+            _mascotMoment.value = null
+        }
+    }
+
     private val _currentStreamingText = MutableStateFlow<String?>(null)
     val currentStreamingText: StateFlow<String?> = _currentStreamingText.asStateFlow()
 
@@ -1002,7 +1043,10 @@ class AuraViewModel @JvmOverloads constructor(
 
     /** Ticks a to-do off, or reopens a finished one. */
     fun toggleTodoDone(todo: TodoEntity) {
-        viewModelScope.launch { todoDao.update(todo.toggledDone(System.currentTimeMillis())) }
+        viewModelScope.launch {
+            todoDao.update(todo.toggledDone(System.currentTimeMillis()))
+            if (!todo.done) reactMascot(com.example.ui.components.Mascot.forTodoDone(todoDao.getOpen().size))
+        }
     }
 
     /** Moves a to-do to Recently deleted (restorable for 30 days). */
@@ -1319,6 +1363,7 @@ class AuraViewModel @JvmOverloads constructor(
                             }
                         }
                         is HybridAiState.Error -> {
+                            reactMascot(com.example.ui.components.StaraiMood.ANNOYED)
                             _isGenerating.value = false
                             _currentStreamingText.value = null
                             _streamingActivity.value = null
@@ -1409,6 +1454,9 @@ class AuraViewModel @JvmOverloads constructor(
             val result = actionExecutor.execute(action.id)
             if (result is com.example.actions.ActionResult.Failed) {
                 _actionFailures.value = _actionFailures.value + (action.id to result.reason)
+                reactMascot(com.example.ui.components.StaraiMood.ANNOYED)
+            } else if (result is com.example.actions.ActionResult.Succeeded) {
+                reactMascot(com.example.ui.components.Mascot.forApproval(action.actionType, todoDao.getOpen().size))
             }
         }
     }

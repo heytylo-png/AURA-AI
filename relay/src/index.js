@@ -26,6 +26,7 @@
 //   OPENAI_API_KEY and the other media settings: see media.js
 
 import { MEDIA_TOOLS, MEDIA_PATHS, MediaError, handleMedia, mediaConfigured } from "./media.js";
+import { keyRejectedMessage } from "./keys.js";
 
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
@@ -113,17 +114,92 @@ export const PROPOSAL_TOOLS = [
     name: "propose_add_todo",
     description:
       "Suggest adding a to-do to the user's list. You cannot see their existing to-dos or projects; use the " +
-      "project name the user gave, if any. Due dates are dates only (no reminders). The user approves it in the app.",
+      "project name the user gave, if any. A due date is a date only. Add remind_at only when the user asks to be " +
+      "reminded at a time; the reminder is set on their phone only if they approve it in the app.",
     input_schema: {
       type: "object",
       properties: {
         title: { type: "string", minLength: 1, maxLength: 200 },
         notes: { type: "string", maxLength: 2000 },
         due_date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", maxLength: 10, description: "YYYY-MM-DD, only if the user gave a date." },
+        remind_at: {
+          type: "string",
+          pattern: "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$",
+          maxLength: 16,
+          description: "YYYY-MM-DDTHH:MM in the user's local time, only if they asked to be reminded at a time. Must be in the future.",
+        },
         project_title: { type: "string", maxLength: 80 },
         reason: REASON,
       },
       required: ["title", "reason"],
+    },
+  },
+  {
+    name: "propose_complete_todo",
+    description:
+      "Suggest marking one of the user's open to-dos as done, when they say they did it. Only for a to-do in the " +
+      "open to-do list you were shown; use its id and title exactly as listed. The user approves it in the app.",
+    input_schema: {
+      type: "object",
+      properties: {
+        todo_id: { type: "integer", minimum: 1, description: "The id shown before the to-do, as [id N]." },
+        todo_title: { type: "string", minLength: 1, maxLength: 200, description: "The to-do's title exactly as listed." },
+        reason: REASON,
+      },
+      required: ["todo_id", "todo_title", "reason"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "propose_edit_todo",
+    description:
+      "Suggest changing one of the user's open to-dos: its title, notes or due date. Only for a to-do in the open " +
+      "to-do list you were shown; use its id and title exactly as listed. Give only the fields that change. You can't " +
+      "see a to-do's notes, so new notes replace them. The user sees the before and after and approves it in the app.",
+    input_schema: {
+      type: "object",
+      properties: {
+        todo_id: { type: "integer", minimum: 1, description: "The id shown before the to-do, as [id N]." },
+        todo_title: { type: "string", minLength: 1, maxLength: 200, description: "The to-do's current title exactly as listed." },
+        new_title: { type: "string", minLength: 1, maxLength: 200 },
+        new_notes: { type: "string", maxLength: 2000 },
+        new_due_date: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", maxLength: 10, description: "YYYY-MM-DD." },
+        clear_due_date: { type: "boolean", description: "True to remove the due date." },
+        reason: REASON,
+      },
+      required: ["todo_id", "todo_title", "reason"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "propose_upgrade",
+    description:
+      "Draft an improvement to yourself (Starai, inside the Aura app) as a GitHub issue. Use it when the user asks how " +
+      "you or the app could be better, or hits something you can't do. It is only a draft: the user reads it in the " +
+      "app, approves or dismisses it, and may copy it. Nothing is filed on GitHub.",
+    input_schema: {
+      type: "object",
+      properties: {
+        title: { type: "string", minLength: 1, maxLength: 100, description: "A short issue title." },
+        what: { type: "string", minLength: 1, maxLength: 1500, description: "What should change, from the user's side." },
+        reason: { type: "string", minLength: 1, maxLength: 1500, description: "Why it helps: the problem it solves." },
+        approach: { type: "string", minLength: 1, maxLength: 2000, description: "A suggested way to build it." },
+        acceptance_criteria: {
+          type: "array",
+          minItems: 1,
+          maxItems: 8,
+          items: { type: "string", minLength: 1, maxLength: 200 },
+          description: "Checks that show it's done, one per item.",
+        },
+        labels: {
+          type: "array",
+          maxItems: 5,
+          items: { type: "string", minLength: 1, maxLength: 30 },
+          description: "Suggested GitHub labels, lower case (for example enhancement, ui, voice, privacy).",
+        },
+      },
+      required: ["title", "what", "reason", "approach", "acceptance_criteria"],
+      additionalProperties: false,
     },
   },
 ];
@@ -186,6 +262,12 @@ export const PROGRAM_TOOLS = [
 // so the app can't pick another voice or send long texts that burn credits.
 const ELEVENLABS_URL = "https://api.elevenlabs.io/v1/text-to-speech";
 export const MAX_SPEECH_CHARS = 1500;
+
+/** Added to the system prompt when the app allows pictures and videos but the relay has no OpenAI key. */
+export const MEDIA_UNAVAILABLE_NOTE =
+  "Creating pictures, stickers and videos isn't set up on Aura's relay yet (it has no OpenAI key), so you have no " +
+  "generate_image or generate_video tool. If the user asks for one, say plainly that it isn't available yet and that the " +
+  "OPENAI_API_KEY secret needs to be added to the relay. Never say you are making one.";
 const DEFAULT_TTS_MODEL = "eleven_flash_v2_5";
 
 /**
@@ -547,6 +629,10 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
             body: JSON.stringify({ text, model_id: env.ELEVENLABS_MODEL || DEFAULT_TTS_MODEL }),
           }
         );
+        if (upstream.status === 401) {
+          // ElevenLabs' own message is dropped: it can quote part of the key.
+          throw new RelayError(502, "relay_key_rejected", keyRejectedMessage("ELEVENLABS_API_KEY"));
+        }
         if (!upstream.ok) {
           let detail = `ElevenLabs returned HTTP ${upstream.status}.`;
           try {
@@ -554,9 +640,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
             const msg = e?.detail?.message || e?.detail?.status || (typeof e?.detail === "string" ? e.detail : null);
             if (msg) detail = `ElevenLabs: ${msg}`;
           } catch {}
-          // A bad key is the relay's problem, not the user's.
-          const status = upstream.status === 401 ? 502 : upstream.status;
-          throw new RelayError(status, "tts_upstream_error", detail);
+          throw new RelayError(upstream.status, "tts_upstream_error", detail);
         }
         return new Response(upstream.body, {
           status: 200,
@@ -591,6 +675,11 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
           );
         }
       }
+      // The app asked for pictures and videos, but this relay has no OpenAI key: Claude gets no tools for them, and is
+      // told so, so it says they aren't available instead of claiming to make one.
+      const system = chat.media && !mediaConfigured(env)
+        ? [chat.system, MEDIA_UNAVAILABLE_NOTE].filter(Boolean).join("\n\n")
+        : chat.system;
       const tools = [
         ...(chat.actions ? PROPOSAL_TOOLS : []),
         ...(chat.web ? [webSearchTool(env)] : []),
@@ -613,7 +702,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         body: JSON.stringify({
           model: env.ANTHROPIC_MODEL || DEFAULT_MODEL,
           max_tokens: chat.programs ? Math.max(baseMaxTokens, PROGRAM_MAX_OUTPUT_TOKENS) : baseMaxTokens,
-          ...(chat.system ? { system: chat.system } : {}),
+          ...(system ? { system } : {}),
           messages: chat.messages,
           ...(tools.length ? { tools } : {}),
           // At most one proposal or creation per reply. The Claude API refuses disable_parallel_tool_use together
@@ -624,14 +713,18 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         }),
       });
 
+      if (upstream.status === 401) {
+        // Anthropic's own message is dropped: it can quote part of the key.
+        throw new RelayError(502, "relay_key_rejected", keyRejectedMessage("ANTHROPIC_API_KEY"));
+      }
       if (!upstream.ok) {
         let detail = `Claude API returned HTTP ${upstream.status}.`;
         try {
           const e = await upstream.json();
           if (e?.error?.message) detail = `Claude API: ${e.error.message}`;
         } catch {}
-        // 401/403 from Anthropic mean the relay's key is wrong; report as a relay problem, not the user's.
-        const status = upstream.status === 401 || upstream.status === 403 ? 502 : upstream.status;
+        // 403 from Anthropic means the relay's key lacks permission: a relay problem, not the user's.
+        const status = upstream.status === 403 ? 502 : upstream.status;
         throw new RelayError(status, "upstream_error", detail);
       }
 
