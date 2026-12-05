@@ -255,14 +255,20 @@ class AuraViewModel @JvmOverloads constructor(
     private val relayMedia by lazy { com.example.ai.RelayMedia(BuildConfig.AURA_RELAY_URL, relayAuth) }
 
     /** Claude asked for an image or video; [attached] is the first picture sent with that message, if any. */
-    private fun onMediaRequested(request: com.example.ai.MediaRequest, sessionId: Long, projectId: Long?, attached: ByteArray?) {
+    private fun onMediaRequested(
+        request: com.example.ai.MediaRequest,
+        sessionId: Long,
+        projectId: Long?,
+        attached: ByteArray?,
+        references: List<com.example.ai.ReferenceImage> = emptyList()
+    ) {
         when (request) {
             is com.example.ai.MediaRequest.Image -> {
                 val source = attached?.takeIf { request.fromAttachedImage }
                 if (request.fromAttachedImage && source == null) {
                     voiceNotice("Claude wanted to edit an attached picture, but none was attached, so it starts from scratch.")
                 }
-                createImage(request.prompt, request.shape, request.sticker, source, sessionId, projectId)
+                createImage(request.prompt, request.shape, request.sticker, source, sessionId, projectId, references)
             }
             is com.example.ai.MediaRequest.Video -> {
                 val frame = attached?.takeIf { request.fromAttachedImage }?.let { firstFrameFor(it, request.shape) }
@@ -365,7 +371,15 @@ class AuraViewModel @JvmOverloads constructor(
         )
     }
 
-    private fun createImage(prompt: String, shape: String, sticker: Boolean, source: ByteArray?, sessionId: Long, projectId: Long?) {
+    private fun createImage(
+        prompt: String, shape: String, sticker: Boolean, source: ByteArray?, sessionId: Long, projectId: Long?,
+        references: List<com.example.ai.ReferenceImage> = emptyList()
+    ) {
+        // Saved references the message named (e.g. "starai") go to the image model too, so the character stays the same.
+        val refs = references.take(com.example.data.model.MediaLibrary.MAX_REFERENCES_PER_MESSAGE)
+        val names = refs.map { it.label }.distinct()
+        val refNote = if (refs.isEmpty()) "" else
+            "\n\n" + com.example.ai.MediaPrompts.referenceNote(names, editing = source != null)
         startMediaJob {
             _mediaStatus.value = when {
                 sticker -> "Making a sticker with OpenAI\u2026"
@@ -375,8 +389,13 @@ class AuraViewModel @JvmOverloads constructor(
             val what = if (sticker) "sticker" else "image"
             val details = "Made by OpenAI's image model through your Aura relay" +
                 (if (source != null) ", from a picture you chose" else "") +
+                (if (names.isNotEmpty()) ", using your saved reference ${names.joinToString { "\u201c$it\u201d" }}" else "") +
                 ", following: \u201c$prompt\u201d"
-            val result = if (source != null) relayMedia.editImage(prompt, source, sticker) else relayMedia.generateImage(prompt, shape, sticker)
+            val result = when {
+                source != null -> relayMedia.editImage(prompt + refNote, source, sticker, refs.map { it.bytes }, shape)
+                refs.isNotEmpty() -> relayMedia.editImage(prompt + refNote, refs.first().bytes, sticker, refs.drop(1).map { it.bytes }, shape)
+                else -> relayMedia.generateImage(prompt, shape, sticker)
+            }
             result
                 .mapCatching { made ->
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1354,7 +1373,7 @@ class AuraViewModel @JvmOverloads constructor(
                             if (state.sentMemoryIds.isNotEmpty()) {
                                 db.memoryDao().markSent(state.sentMemoryIds, System.currentTimeMillis())
                             }
-                            state.mediaRequest?.let { onMediaRequested(it, currentSessionId, currentProj?.id, images.firstOrNull()?.jpeg) }
+                            state.mediaRequest?.let { onMediaRequested(it, currentSessionId, currentProj?.id, images.firstOrNull()?.jpeg, references) }
                             state.librarySave?.let { saveAttachmentsToLibrary(imageNames, it) }
 
                             // If auto-speak enabled, speak the answer

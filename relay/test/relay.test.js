@@ -961,3 +961,27 @@ test("keys: a key that looks like another provider's gets a warning naming both,
   assert.equal(guessProvider("xai-x"), "xAI");
   assert.equal(guessProvider("abc"), null);
 });
+
+test("media: saved reference pictures go along with an edit as image[]", async () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]).toString("base64");
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]).toString("base64");
+  const done = await media("/v1/image/edit", {
+    body: { prompt: "starai waving", image: png, imageType: "image/png", references: [{ image: jpeg, imageType: "image/jpeg" }], shape: "portrait" },
+    openai: () => new Response(JSON.stringify({ data: [{ b64_json: "AAAA" }] })),
+  });
+  assert.equal(done.res.status, 200);
+  const form = done.sent[0].init.body;
+  assert.equal(form.get("image"), null);
+  const all = form.getAll("image[]");
+  assert.equal(all.length, 2);
+  assert.equal(all[0].type, "image/png");
+  assert.equal(all[1].type, "image/jpeg");
+  assert.equal(form.get("size"), "1024x1536");
+
+  const tooMany = await media("/v1/image/edit", {
+    body: { prompt: "x", image: jpeg, imageType: "image/jpeg", references: Array(4).fill({ image: jpeg, imageType: "image/jpeg" }) },
+  });
+  assert.equal(tooMany.res.status, 400);
+  const badShape = await media("/v1/image/edit", { body: { prompt: "x", image: jpeg, imageType: "image/jpeg", shape: "huge" } });
+  assert.equal(badShape.res.status, 400);
+});
