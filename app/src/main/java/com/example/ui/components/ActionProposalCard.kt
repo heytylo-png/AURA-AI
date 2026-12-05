@@ -41,6 +41,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -322,6 +323,25 @@ fun ActionProposalCard(
                 }
             }
 
+            // Pictures: show what would be saved.
+            val pictureName = remember(action.id, action.payloadJson) { CloudProposals.picturePage(action) }
+            if (pictureName != null) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                val thumb = remember(pictureName) {
+                    com.example.data.model.ChatImages.file(context, pictureName)?.let { com.example.data.model.ChatImages.thumbnail(it, 480) }
+                }
+                Spacer(Modifier.height(8.dp))
+                if (thumb != null) {
+                    androidx.compose.foundation.Image(
+                        bitmap = thumb.asImageBitmap(),
+                        contentDescription = "The picture to save",
+                        modifier = Modifier.size(120.dp).clip(RoundedCornerShape(10.dp)).testTag("save_picture_thumb_${action.id}")
+                    )
+                } else {
+                    Text("That picture is no longer on this phone.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                }
+            }
+
             // Programs: preview in the sandbox before deciding. Nothing is saved by previewing.
             val programPage = remember(action.id, action.payloadJson) { CloudProposals.programPage(action) }
             if (programPage != null && isPending) {
@@ -432,7 +452,7 @@ fun ActionProposalCard(
     }
 }
 
-private val EDITABLE_TYPES = setOf(ActionType.SAVE_MEMORY, ActionType.CREATE_PROJECT, ActionType.ADD_MILESTONE, ActionType.CREATE_TODO, ActionType.CREATE_PROGRAM)
+private val EDITABLE_TYPES = setOf(ActionType.SAVE_MEMORY, ActionType.CREATE_PROJECT, ActionType.ADD_MILESTONE, ActionType.CREATE_TODO, ActionType.CREATE_PROGRAM, ActionType.SAVE_PICTURE)
 
 private fun primaryLabel(type: ActionType): String = when (type) {
     ActionType.SAVE_MEMORY -> "Memory"
@@ -440,6 +460,7 @@ private fun primaryLabel(type: ActionType): String = when (type) {
     ActionType.ADD_MILESTONE -> "Milestone"
     ActionType.CREATE_TODO -> "To-do"
     ActionType.CREATE_PROGRAM -> "Program name"
+    ActionType.SAVE_PICTURE -> "Name in your library"
     else -> "Text"
 }
 
@@ -558,4 +579,4 @@ private fun TodoCardExtras(
 }
 
 /** Titles that only name the kind of change (the badge already does). */
-private val GENERIC_TITLES = setOf("Save memory", "Create project", "Add milestone", "Add to-do", "Save program", "Upgrade idea", "Mark done", "Change to-do")
+private val GENERIC_TITLES = setOf("Save memory", "Create project", "Add milestone", "Add to-do", "Save program", "Upgrade idea", "Mark done", "Change to-do", "Save picture")

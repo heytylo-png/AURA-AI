@@ -75,7 +75,14 @@ class AuraViewModel @JvmOverloads constructor(
     private val db = AppDatabase.getInstance(application)
     private val taskActionDao = db.taskActionDao()
     private val todoDao = db.todoDao()
-    private val actionExecutor = ActionExecutor(db)
+    private val actionExecutor = ActionExecutor(db, copyToLibrary = { name ->
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val source = com.example.data.model.MediaLibrary.find(app, name)
+                ?: throw IllegalStateException("That picture is no longer on this phone.")
+            com.example.data.model.MediaLibrary.copyIn(app, source)
+        }
+    })
     private val userSettingsDao = db.userSettingsDao()
 
     val userSettings: StateFlow<UserSettingsEntity> = userSettingsDao.getUserSettings()
@@ -1334,7 +1341,12 @@ class AuraViewModel @JvmOverloads constructor(
                     references = references,
                     allowPrograms = programsEnabled.value && cloudChatEnabled.value,
                     programs = programDao.getAll(),
-                    programAttached = program != null
+                    programAttached = program != null,
+                    // The newest picture Starai made in this chat, so it can offer to save it (with approval).
+                    newestPicture = earlier.lastOrNull {
+                        it.sender == Sender.AI && it.modelUsed == AiModelUsed.MEDIA && it.imageName != null &&
+                            com.example.data.model.ChatImages.isValidName(it.imageName)
+                    }?.imageName
                 ).collect { state ->
                     when (state) {
                         is HybridAiState.Starting -> {}

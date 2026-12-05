@@ -13,6 +13,7 @@ enum class ActionType(val title: String) {
     UPDATE_PREFERENCE("Preference"),
     CREATE_PROGRAM("Program"),
     UPDATE_PROGRAM("Program change"),
+    SAVE_PICTURE("Picture"),
     /** Mark an existing open to-do as done. */
     COMPLETE_TODO("Finish to-do"),
     /** Change an existing open to-do's title, notes or due date. */
