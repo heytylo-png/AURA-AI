@@ -73,7 +73,8 @@ export const SAVE_PICTURE_TOOL = {
     "Suggest saving the newest picture or sticker YOU made in this chat to the user's library, under a name (for " +
     "example \"starai\" for a character). Use it when the user asks to save or keep a picture you made. With reference " +
     "true, Aura shows that picture (and its description) again when the user mentions the name, to keep a character consistent. The user " +
-    "approves it on a card; it is not saved until then. For pictures the user attached, use save_to_library instead.",
+    "approves it on a card; it is not saved until then. For pictures the user attached, use save_to_library instead. " +
+    "Name a folder (for example \"Starai stickers\") when the user asks for one or the picture belongs with a set they keep there.",
   input_schema: {
     type: "object",
     properties: {
@@ -85,6 +86,13 @@ export const SAVE_PICTURE_TOOL = {
         description:
           "Optional: a short plain-text description of what's in the picture (key traits, colours, style), sent with the " +
           "reference whenever the name is mentioned. The user can edit it on the card.",
+      },
+      folder: {
+        type: "string",
+        maxLength: 40,
+        description:
+          "Optional: the library folder to keep it in, e.g. \"Starai stickers\". Created if it doesn't exist (names ignore case). " +
+          "Leave it out to save it unsorted. The user can change it on the card.",
       },
     },
     required: ["label", "reference"],

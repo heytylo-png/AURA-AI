@@ -79,9 +79,11 @@ fun ActionProposalCard(
     var projectId by remember(action.id) { mutableStateOf(action.associatedProjectId) }
     var dueDay by remember(action.id) { mutableStateOf(CloudProposals.dueOf(action)) }
     var remindAt by remember(action.id) { mutableStateOf(CloudProposals.remindAtOf(action)) }
+    var folder by remember(action.id) { mutableStateOf(CloudProposals.folderOf(action)) }
     val edited = if (editable) CloudProposals.withEdits(action, primary, secondary, projectId)
         ?.let { CloudProposals.withDue(it, dueDay) }
-        ?.let { CloudProposals.withRemindAt(it, remindAt) } else null
+        ?.let { CloudProposals.withRemindAt(it, remindAt) }
+        ?.let { CloudProposals.withFolder(it, folder) } else null
 
     // A to-do with a reminder time asks for the notification permission when it's approved (Android 13+),
     // not before. Whatever the answer, the to-do is saved; without permission the reminder just can't show.
@@ -230,6 +232,18 @@ fun ActionProposalCard(
                         modifier = Modifier.fillMaxWidth().testTag("action_edit_secondary_${action.id}")
                     )
                 }
+                if (action.actionType == ActionType.SAVE_PICTURE) {
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = folder,
+                        onValueChange = { folder = it.take(com.example.data.model.LibraryFolders.MAX_NAME + 10) },
+                        label = { Text("Folder (optional)") },
+                        placeholder = { Text(com.example.data.model.LibraryFolders.UNSORTED) },
+                        singleLine = true,
+                        supportingText = { Text("Leave empty to keep it in Unsorted. A new name makes a new folder.") },
+                        modifier = Modifier.fillMaxWidth().testTag("action_edit_folder_${action.id}")
+                    )
+                }
                 if (action.actionType == ActionType.ADD_MILESTONE) {
                     Spacer(Modifier.height(6.dp))
                     ProjectPicker(projects = projects, selectedId = projectId, onPick = { projectId = it }, actionId = action.id)
@@ -263,6 +277,17 @@ fun ActionProposalCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            if (!editable && action.actionType == ActionType.SAVE_PICTURE) {
+                val savedFolder = remember(action.id, action.payloadJson) { CloudProposals.folderOf(action) }
+                if (savedFolder.isNotBlank()) {
+                    Text(
+                        text = "Folder: $savedFolder",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("action_folder_${action.id}")
+                    )
+                }
             }
 
             // Finishing or changing an existing to-do: which one, and exactly what changes.

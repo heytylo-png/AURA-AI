@@ -247,10 +247,12 @@ object CloudProposals {
                 val label = input.optString("label").trim()
                 val reference = input.optBoolean("reference", false)
                 val description = com.example.data.model.MediaLibrary.cleanDescription(input.optString("description"))
+                val folder = com.example.data.model.LibraryFolders.clean(input.optString("folder"))
                 when {
                     newestPicture == null -> Result.Dropped("there's no picture Starai made in this chat to save")
                     label.isEmpty() -> Result.Dropped("it didn't give the picture a name")
                     label.length > com.example.data.model.MediaLibrary.MAX_LABEL -> Result.Dropped("the name was too long")
+                    folder.length > com.example.data.model.LibraryFolders.MAX_NAME -> Result.Dropped("the folder name was too long")
                     else -> Result.Card(
                         TaskActionEntity(
                             title = "Save picture",
@@ -258,7 +260,7 @@ object CloudProposals {
                             actionType = ActionType.SAVE_PICTURE,
                             reasoning = if (reference) "Saved as a reference: Starai sees it again when you mention \u201c$label\u201d." else "",
                             payloadJson = JSONObject().put("imageName", newestPicture).put("label", label).put("reference", reference)
-                                .put("description", description).toString(),
+                                .put("description", description).put("folder", folder).toString(),
                             status = ActionStatus.PROPOSED,
                             createdAt = now
                         )
@@ -335,6 +337,21 @@ object CloudProposals {
     fun picturePage(action: TaskActionEntity): String? =
         if (action.actionType != ActionType.SAVE_PICTURE) null
         else runCatching { JSONObject(action.payloadJson).optString("imageName") }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    /** The library folder a "Save picture" card saves into ("" = Unsorted). */
+    fun folderOf(action: TaskActionEntity): String =
+        if (action.actionType != ActionType.SAVE_PICTURE) ""
+        else runCatching { JSONObject(action.payloadJson).optString("folder") }.getOrDefault("")
+
+    /** A "Save picture" card with the folder the user chose; null when the name can't be a folder. */
+    fun withFolder(action: TaskActionEntity, folder: String): TaskActionEntity? {
+        if (action.actionType != ActionType.SAVE_PICTURE) return action
+        val clean = com.example.data.model.LibraryFolders.clean(folder)
+        if (clean.length > com.example.data.model.LibraryFolders.MAX_NAME ||
+            clean.equals(com.example.data.model.LibraryFolders.UNSORTED, ignoreCase = true)) return null
+        val payload = runCatching { JSONObject(action.payloadJson) }.getOrElse { JSONObject() }.put("folder", clean)
+        return action.copy(payloadJson = payload.toString())
+    }
 
     /** The page a program card would save or change to, for its preview. */
     fun programPage(action: TaskActionEntity): String? =

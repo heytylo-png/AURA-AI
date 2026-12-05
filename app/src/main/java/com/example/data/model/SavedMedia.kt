@@ -3,6 +3,7 @@ package com.example.data.model
 import android.content.Context
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.io.File
 import java.util.UUID
@@ -32,9 +33,42 @@ data class SavedMediaEntity(
      * reference whenever its [label] is mentioned, so Starai can describe it and write image prompts.
      */
     @ColumnInfo(defaultValue = "''")
-    val description: String = ""
+    val description: String = "",
+    /** The [MediaFolderEntity] it is in; null = Unsorted. Folders don't change how references are found. */
+    val folderId: Long? = null
 ) {
     val isVideo get() = kind == MediaLibrary.KIND_VIDEO
+}
+
+/** A named group in the library, e.g. "Starai stickers". Names are unique, ignoring case. */
+@Entity(tableName = "media_folders", indices = [Index(value = ["name"], unique = true)])
+data class MediaFolderEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    @ColumnInfo(collate = ColumnInfo.NOCASE)
+    val name: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+/** Rules for folder names, shared by the Library, the save card and Starai's proposals. */
+object LibraryFolders {
+    const val MAX_NAME = 40
+    const val UNSORTED = "Unsorted"
+
+    /** A name as stored: trimmed, inner spaces collapsed. */
+    fun clean(name: String): String = name.trim().replace(Regex("\\s+"), " ")
+
+    /** Why [name] can't be used for a folder (other than [exceptId]), or null when it can. */
+    fun problem(name: String, folders: List<MediaFolderEntity>, exceptId: Long? = null): String? {
+        val clean = clean(name)
+        return when {
+            clean.isEmpty() -> "Give the folder a name."
+            clean.length > MAX_NAME -> "Folder names can be up to $MAX_NAME characters."
+            clean.equals(UNSORTED, ignoreCase = true) -> "\u201c$UNSORTED\u201d is for pictures without a folder."
+            folders.any { it.id != exceptId && it.name.equals(clean, ignoreCase = true) } -> "There's already a folder with that name."
+            else -> null
+        }
+    }
 }
 
 /** The files behind Aura's library. Everything here stays on the phone. */

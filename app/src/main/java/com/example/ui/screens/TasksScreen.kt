@@ -76,6 +76,7 @@ fun TasksScreen(viewModel: AuraViewModel) {
     var viewingPicture by remember { mutableStateOf<String?>(null) }
     var pickingFromPhoneFor by remember { mutableStateOf<TodoEntity?>(null) }
     val libraryItems by viewModel.library.collectAsState()
+    val libraryFolders by viewModel.libraryFolders.collectAsState()
     val pickFromPhone = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
     ) { uri ->
@@ -132,7 +133,8 @@ fun TasksScreen(viewModel: AuraViewModel) {
             onDelete = viewModel::deleteLibraryItem,
             onPick = { item -> viewModel.setTodoImage(todo, item); pickingFromLibrary = null },
             picturesOnly = true,
-            title = "Choose a picture"
+            title = "Choose a picture",
+            folders = libraryFolders
         )
     }
     viewingPicture?.let { name -> com.example.ui.components.MediaViewer(name, onClose = { viewingPicture = null }) }

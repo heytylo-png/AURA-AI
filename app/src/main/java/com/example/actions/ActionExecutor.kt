@@ -3,6 +3,7 @@ package com.example.actions
 import android.util.Log
 import androidx.room.withTransaction
 import com.example.data.local.AppDatabase
+import com.example.data.local.folderIdFor
 import com.example.data.model.ActionStatus
 import com.example.data.model.ActionType
 import com.example.data.model.MemoryCategory
@@ -230,6 +231,8 @@ class ActionExecutor(
                 val label = payload.optString("label").ifBlank { action.description }.trim()
                 require(label.isNotEmpty() && label.length <= com.example.data.model.MediaLibrary.MAX_LABEL) { "The picture's name is empty or too long." }
                 val copier = requireNotNull(copyToLibrary) { "Saving pictures isn't available here." }
+                // Found by name (ignoring case) or created; in the same transaction as the save.
+                val folderId = db.savedMediaDao().folderIdFor(payload.optString("folder"))
                 val copy = copier(name)
                 db.savedMediaDao().insert(
                     com.example.data.model.SavedMediaEntity(
@@ -237,7 +240,8 @@ class ActionExecutor(
                         kind = com.example.data.model.MediaLibrary.kindFor(copy, sticker = copy.endsWith(".png")),
                         label = label,
                         isReference = payload.optBoolean("reference", false),
-                        description = com.example.data.model.MediaLibrary.cleanDescription(payload.optString("description"))
+                        description = com.example.data.model.MediaLibrary.cleanDescription(payload.optString("description")),
+                        folderId = folderId
                     )
                 )
             }
