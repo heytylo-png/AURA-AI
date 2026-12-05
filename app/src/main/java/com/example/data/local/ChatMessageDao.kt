@@ -25,6 +25,10 @@ interface ChatMessageDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: ChatMessageEntity): Long
 
+    /** Records what happened to the tool call made in reply [id] (see ToolStatus). */
+    @Query("UPDATE chat_messages SET toolStatus = :note WHERE id = :id")
+    suspend fun setToolStatus(id: Long, note: String?)
+
     @Query("DELETE FROM chat_messages WHERE associatedProjectId IS NULL")
     suspend fun clearGlobalChat()
 

@@ -159,6 +159,13 @@ object AuraPrompt {
             )
         }
 
+        appendLine(
+            "Your earlier replies may end with notes in brackets starting \"[Aura:\". Aura adds them; they say what really " +
+                "happened to the tools you used (ok, error, still running, pending approval, dismissed). Trust them over your own " +
+                "assumptions: never say something was made, saved or done unless its note says ok; if it says error, tell the user " +
+                "it didn't work and why. Never write such notes yourself."
+        )
+
         if (imagesAttached > 0) {
             val what = if (imagesAttached == 1) "an image" else "$imagesAttached images, in the order they picked them"
             appendLine(
