@@ -791,6 +791,8 @@ test("media: a sticker is a transparent PNG; plain images stay JPEG", async () =
   const sent = JSON.parse(done.sent[0].init.body);
   assert.equal(sent.output_format, "png");
   assert.equal(sent.background, "transparent");
+  // gpt-image-2 refuses transparent backgrounds; stickers go to a model that supports them.
+  assert.equal(sent.model, "gpt-image-1.5");
   assert.equal(sent.size, "1024x1024");
   assert.match(sent.prompt, /^a happy cactus\n\n.*die-cut sticker/s);
   assert.equal(sent.output_compression, undefined);
@@ -803,7 +805,7 @@ test("media: when the model can't make transparent stickers, it's asked for a gr
       ? new Response(JSON.stringify({ error: { message: "Transparent background is not supported for this model." } }), { status: 400 })
       : new Response(JSON.stringify({ data: [{ b64_json: "iVBO" }] }));
   };
-  const envExtra = { OPENAI_API_KEY: "sk-openai", OPENAI_IMAGE_MODEL: "model-without-transparency" };
+  const envExtra = { OPENAI_API_KEY: "sk-openai", OPENAI_STICKER_MODEL: "model-without-transparency" };
   const first = await media("/v1/image", { body: { prompt: "Starai making heart-hands", sticker: true }, envExtra, openai: noTransparency });
   assert.equal(first.res.status, 200);
   assert.deepEqual(await first.res.json(), { image: "iVBO", mediaType: "image/png", keyColor: STICKER_KEY_COLOR });
@@ -812,6 +814,7 @@ test("media: when the model can't make transparent stickers, it's asked for a gr
   assert.equal(retry.background, undefined);
   assert.equal(retry.output_format, "png");
   assert.equal(retry.prompt, `Starai making heart-hands\n\n${STICKER_KEYED_STYLE}`);
+  assert.equal(retry.model, "model-without-transparency", "the retry stays on the sticker model");
 
   // The relay remembers: the next sticker goes straight to the key color.
   const next = await media("/v1/image", { body: { prompt: "a cat", sticker: true }, envExtra, openai: noTransparency });
@@ -822,7 +825,7 @@ test("media: when the model can't make transparent stickers, it's asked for a gr
   const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]).toString("base64");
   const edited = await media("/v1/image/edit", {
     body: { prompt: "my dog", image: jpeg, imageType: "image/jpeg", sticker: true },
-    envExtra: { OPENAI_API_KEY: "sk-openai", OPENAI_IMAGE_MODEL: "another-model-without-transparency" }, openai: noTransparency,
+    envExtra: { OPENAI_API_KEY: "sk-openai", OPENAI_STICKER_MODEL: "another-model-without-transparency" }, openai: noTransparency,
   });
   assert.equal(edited.sent.length, 2);
   assert.equal(edited.sent[1].init.body.get("background"), null);
@@ -830,7 +833,7 @@ test("media: when the model can't make transparent stickers, it's asked for a gr
 
   // Other 400s are passed on, without a retry; plain images never retry.
   const blocked = await media("/v1/image", {
-    body: { prompt: "x", sticker: true }, envExtra: { OPENAI_API_KEY: "sk-openai", OPENAI_IMAGE_MODEL: "fine-model" },
+    body: { prompt: "x", sticker: true }, envExtra: { OPENAI_API_KEY: "sk-openai", OPENAI_STICKER_MODEL: "fine-model" },
     openai: () => new Response(JSON.stringify({ error: { message: "Your request was rejected by the safety system." } }), { status: 400 }),
   });
   assert.equal(blocked.res.status, 400);
@@ -861,6 +864,7 @@ test("media: an image is edited from the user's picture; bad pictures are refuse
   });
   assert.equal((await sticker.res.json()).mediaType, "image/png");
   assert.equal(sticker.sent[0].init.body.get("background"), "transparent");
+  assert.equal(sticker.sent[0].init.body.get("model"), "gpt-image-1.5");
 
   for (const body of [
     { prompt: "x" },
