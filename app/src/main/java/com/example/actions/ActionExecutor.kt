@@ -236,7 +236,8 @@ class ActionExecutor(
                         fileName = copy,
                         kind = com.example.data.model.MediaLibrary.kindFor(copy, sticker = copy.endsWith(".png")),
                         label = label,
-                        isReference = payload.optBoolean("reference", false)
+                        isReference = payload.optBoolean("reference", false),
+                        description = com.example.data.model.MediaLibrary.cleanDescription(payload.optString("description"))
                     )
                 )
             }

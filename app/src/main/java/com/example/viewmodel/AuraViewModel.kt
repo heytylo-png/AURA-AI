@@ -399,10 +399,15 @@ class AuraViewModel @JvmOverloads constructor(
         references: List<com.example.ai.ReferenceImage> = emptyList()
     ) {
         // Saved references the message named (e.g. "starai") go to the image model too, so the character stays the same.
-        val refs = references.take(com.example.data.model.MediaLibrary.MAX_REFERENCES_PER_MESSAGE)
+        val mentioned = references.take(com.example.data.model.MediaLibrary.MAX_REFERENCES_PER_MESSAGE)
+        val refs = mentioned.filter { it.bytes != null }
         val names = refs.map { it.label }.distinct()
-        val refNote = if (refs.isEmpty()) "" else
-            "\n\n" + com.example.ai.MediaPrompts.referenceNote(names, editing = source != null)
+        val descriptions = mentioned.filter { it.description.isNotBlank() }.associate { it.label to it.description }
+        val refNote = when {
+            refs.isNotEmpty() -> "\n\n" + com.example.ai.MediaPrompts.referenceNote(names, editing = source != null, descriptions = descriptions)
+            descriptions.isNotEmpty() -> "\n\n" + descriptions.entries.joinToString(" ") { (n, d) -> "\"$n\": $d." }
+            else -> ""
+        }
         val started = startMediaJob {
             _mediaStatus.value = when {
                 sticker -> "Making a sticker with OpenAI\u2026"
@@ -413,11 +418,12 @@ class AuraViewModel @JvmOverloads constructor(
             val details = "Made by OpenAI's image model through your Aura relay" +
                 (if (source != null) ", from a picture you chose" else "") +
                 (if (names.isNotEmpty()) ", using your saved reference ${names.joinToString { "\u201c$it\u201d" }}" else "") +
+                (if (descriptions.isNotEmpty()) ", with your saved description of ${descriptions.keys.joinToString { "\u201c$it\u201d" }}" else "") +
                 ", following: \u201c$prompt\u201d"
             val result = when {
-                source != null -> relayMedia.editImage(prompt + refNote, source, sticker, refs.map { it.bytes }, shape)
-                refs.isNotEmpty() -> relayMedia.editImage(prompt + refNote, refs.first().bytes, sticker, refs.drop(1).map { it.bytes }, shape)
-                else -> relayMedia.generateImage(prompt, shape, sticker)
+                source != null -> relayMedia.editImage(prompt + refNote, source, sticker, refs.mapNotNull { it.bytes }, shape)
+                refs.isNotEmpty() -> relayMedia.editImage(prompt + refNote, refs.first().bytes!!, sticker, refs.drop(1).mapNotNull { it.bytes }, shape)
+                else -> relayMedia.generateImage(prompt + refNote, shape, sticker)
             }
             result
                 .mapCatching { made ->
@@ -593,6 +599,7 @@ class AuraViewModel @JvmOverloads constructor(
             db.savedMediaDao().update(
                 item.copy(
                     label = item.label.trim().take(com.example.data.model.MediaLibrary.MAX_LABEL),
+                    description = com.example.data.model.MediaLibrary.cleanDescription(item.description),
                     isReference = item.isReference && !item.isVideo && item.label.isNotBlank()
                 )
             )
@@ -658,8 +665,10 @@ class AuraViewModel @JvmOverloads constructor(
             runCatching {
                 val app = getApplication<Application>()
                 com.example.data.model.MediaLibrary.referencesIn(text, db.savedMediaDao().getReferences()).mapNotNull { item ->
-                    val file = com.example.data.model.MediaLibrary.file(app, item.fileName) ?: return@mapNotNull null
-                    com.example.ai.ReferenceImage(item.label, file.readBytes())
+                    val file = com.example.data.model.MediaLibrary.file(app, item.fileName)
+                    // A missing picture still sends its description, if it has one.
+                    if (file == null && item.description.isBlank()) return@mapNotNull null
+                    com.example.ai.ReferenceImage(item.label, file?.readBytes(), item.description)
                 }
             }.getOrDefault(emptyList())
         }

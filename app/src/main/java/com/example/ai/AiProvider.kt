@@ -69,8 +69,11 @@ object CloudTodos {
         .map { CloudTodo(it.title, it.dueEpochDay?.let { d -> com.example.data.model.TodoRules.formatDue(d) }, it.id) }
 }
 
-/** A library picture the user's message mentions by name ("my dog"), sent so Claude knows what they mean. */
-class ReferenceImage(val label: String, val bytes: ByteArray)
+/**
+ * A library picture the user's message mentions by name ("my dog"), sent so Claude knows what they mean.
+ * [bytes] is null when the picture's file is gone; its [description] is still sent.
+ */
+class ReferenceImage(val label: String, val bytes: ByteArray?, val description: String = "")
 
 /** A web page Claude cited in its reply. */
 data class WebSource(val url: String, val title: String)

@@ -993,5 +993,7 @@ test("save-picture tool: offered only when the chat has a picture Starai made", 
   assert.deepEqual(on.sent.tools.map((t) => t.name), ["propose_save_picture"]);
   assert.deepEqual(on.sent.tool_choice, { type: "auto", disable_parallel_tool_use: true });
   assert.equal(SAVE_PICTURE_TOOL.input_schema.additionalProperties, false);
+  assert.equal(SAVE_PICTURE_TOOL.input_schema.properties.description.maxLength, 500);
+  assert.ok(!SAVE_PICTURE_TOOL.input_schema.required.includes("description"));
   assert.equal((await chatWith({ madePicture: "yes" })).res.status, 400);
 });

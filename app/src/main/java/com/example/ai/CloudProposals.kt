@@ -246,6 +246,7 @@ object CloudProposals {
             "propose_save_picture" -> {
                 val label = input.optString("label").trim()
                 val reference = input.optBoolean("reference", false)
+                val description = com.example.data.model.MediaLibrary.cleanDescription(input.optString("description"))
                 when {
                     newestPicture == null -> Result.Dropped("there's no picture Starai made in this chat to save")
                     label.isEmpty() -> Result.Dropped("it didn't give the picture a name")
@@ -256,7 +257,8 @@ object CloudProposals {
                             description = label,
                             actionType = ActionType.SAVE_PICTURE,
                             reasoning = if (reference) "Saved as a reference: Starai sees it again when you mention \u201c$label\u201d." else "",
-                            payloadJson = JSONObject().put("imageName", newestPicture).put("label", label).put("reference", reference).toString(),
+                            payloadJson = JSONObject().put("imageName", newestPicture).put("label", label).put("reference", reference)
+                                .put("description", description).toString(),
                             status = ActionStatus.PROPOSED,
                             createdAt = now
                         )
@@ -373,7 +375,8 @@ object CloudProposals {
             ActionType.UPDATE_PROGRAM -> action
             ActionType.SAVE_PICTURE -> {
                 if (main.isEmpty() || main.length > com.example.data.model.MediaLibrary.MAX_LABEL) return null
-                action.copy(description = main, payloadJson = JSONObject(old.toString()).put("label", main).toString())
+                if (extra.length > com.example.data.model.MediaLibrary.MAX_DESCRIPTION) return null
+                action.copy(description = main, payloadJson = JSONObject(old.toString()).put("label", main).put("description", extra).toString())
             }
             // A draft is approved as written; its Markdown is what gets copied.
             ActionType.PROPOSE_UPGRADE -> action
@@ -398,7 +401,7 @@ object CloudProposals {
             ActionType.ADD_MILESTONE -> p.optString("title", action.description) to p.optString("projectTitle")
             ActionType.CREATE_TODO -> p.optString("title", action.description) to p.optString("notes")
             ActionType.CREATE_PROGRAM -> p.optString("title", action.description) to ""
-            ActionType.SAVE_PICTURE -> p.optString("label", action.description) to ""
+            ActionType.SAVE_PICTURE -> p.optString("label", action.description) to p.optString("description")
             else -> action.description to ""
         }
     }
