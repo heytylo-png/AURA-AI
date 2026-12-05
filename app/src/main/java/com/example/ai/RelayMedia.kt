@@ -51,7 +51,9 @@ sealed interface MediaRequest {
         val VIDEO_SECONDS = setOf(4, 8, 12)
         /** The video sizes the relay asks for, by shape (a first frame must match exactly). */
         val VIDEO_SIZES = mapOf("portrait" to (720 to 1280), "landscape" to (1280 to 720))
-        val TOOL_NAMES = setOf("generate_image", "generate_video")
+        const val IMAGE_TOOL = "generate_image"
+        const val VIDEO_TOOL = "generate_video"
+        val TOOL_NAMES = setOf(IMAGE_TOOL, VIDEO_TOOL)
 
         /** Reads Claude's tool call; null if it isn't one of these tools or its fields are wrong. */
         fun fromToolCall(call: ToolCall): MediaRequest? {
@@ -91,6 +93,10 @@ class RelayMedia(
         .callTimeout(4, TimeUnit.MINUTES)
         .build()
 ) {
+    companion object {
+        const val CONNECTION_PROBLEM = "couldn't reach Aura's relay; check your connection and try again"
+    }
+
     /** A video being made: [ticket] proves to the relay that it is this user's. */
     data class VideoJob(val id: String, val ticket: String)
 
@@ -171,6 +177,9 @@ class RelayMedia(
             throw e
         } catch (e: MediaError) {
             Result.failure(e)
+        } catch (e: java.io.IOException) {
+            // Network details (addresses, ports) stay out of the message, which Claude may see later.
+            Result.failure(MediaError(CONNECTION_PROBLEM))
         } catch (e: Exception) {
             Result.failure(MediaError(e.message ?: e.javaClass.simpleName))
         }

@@ -37,7 +37,9 @@ sealed interface HybridAiState {
         /** Claude asked to keep this message's attachments in the library. */
         val librarySave: LibrarySave? = null,
         /** Ids of the memories that went to Claude with this request (shown under the reply). */
-        val sentMemoryIds: List<Long> = emptyList()
+        val sentMemoryIds: List<Long> = emptyList(),
+        /** A tool call that already failed before anything ran (see [ToolStatus]); stored on the reply. */
+        val toolStatus: String? = null
     ) : HybridAiState
     data class Error(val message: String) : HybridAiState
 }
@@ -328,6 +330,7 @@ class HybridAiEngine(
                         proposedAction = card,
                         mediaRequest = media,
                         librarySave = save,
+                        toolStatus = mediaCall?.takeIf { media == null }?.let { ToolStatus.unreadable(it.name) },
                         sentMemoryIds = providerRequest.activeMemories.map { it.id }
                     )
                 )
