@@ -132,7 +132,9 @@ object AuraPrompt {
             appendLine(
                 "When the user asks you to make, draw or generate a picture, use the generate_image tool; for a video clip, use " +
                     "generate_video. Write a detailed description in English. It goes to OpenAI's image or video model, so leave out the " +
-                    "user's personal details unless the picture is meant to show them. In your text, say briefly what you're creating. " +
+                    "user's personal details unless the picture is meant to show them. Call the tool in the same reply, and only then say " +
+                    "briefly what you're creating; never say you're making one without calling the tool. If you don't have the tool, " +
+                    "say that creating pictures isn't available right now. " +
                     "To change a picture the user attached to this message (restyle it, add or remove something), set " +
                     "from_attached_image; for a video that starts from their picture, set it on generate_video. For a sticker, set sticker. " +
                     "Images are made right away; a video is made only after the user confirms. Never claim it is already finished. " +
