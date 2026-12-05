@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHandler, createKeyStore, validateChatBody, RelayError, PROPOSAL_TOOLS, MEMORY_CATEGORIES, UNKNOWN_KEY_REFETCH_MS, withinDailyLimit, webSearchTool, webFetchTool, LIBRARY_TOOL, PROGRAM_TOOLS, PROGRAM_MAX_OUTPUT_TOKENS, MAX_PROGRAM_CHARS, MAX_IMAGE_BASE64_CHARS, MAX_IMAGES, MAX_TOTAL_IMAGE_BASE64_CHARS, MEDIA_UNAVAILABLE_NOTE } from "../src/index.js";
 import { keyWarning, keyRejectedMessage, guessProvider } from "../src/keys.js";
+import { STICKER_KEY_COLOR, STICKER_KEYED_STYLE } from "../src/media.js";
 
 const PROJECT = "aura-test-project";
 const NOW = Date.UTC(2026, 10, 5, 12, 0, 0);
@@ -795,6 +796,49 @@ test("media: a sticker is a transparent PNG; plain images stay JPEG", async () =
   assert.equal(sent.size, "1024x1024");
   assert.match(sent.prompt, /^a happy cactus\n\n.*die-cut sticker/s);
   assert.equal(sent.output_compression, undefined);
+});
+
+test("media: when the model can't make transparent stickers, it's asked for a green background to cut out", async () => {
+  const noTransparency = (url, init) => {
+    const body = url.endsWith("/edits") ? Object.fromEntries(init.body.entries()) : JSON.parse(init.body);
+    return body.background === "transparent"
+      ? new Response(JSON.stringify({ error: { message: "Transparent background is not supported for this model." } }), { status: 400 })
+      : new Response(JSON.stringify({ data: [{ b64_json: "iVBO" }] }));
+  };
+  const envExtra = { OPENAI_API_KEY: "sk-openai", OPENAI_STICKER_MODEL: "model-without-transparency" };
+  const first = await media("/v1/image", { body: { prompt: "Starai making heart-hands", sticker: true }, envExtra, openai: noTransparency });
+  assert.equal(first.res.status, 200);
+  assert.deepEqual(await first.res.json(), { image: "iVBO", mediaType: "image/png", keyColor: STICKER_KEY_COLOR });
+  assert.equal(first.sent.length, 2, "one try with transparency, then one on the key color");
+  const retry = JSON.parse(first.sent[1].init.body);
+  assert.equal(retry.background, undefined);
+  assert.equal(retry.output_format, "png");
+  assert.equal(retry.prompt, `Starai making heart-hands\n\n${STICKER_KEYED_STYLE}`);
+  assert.equal(retry.model, "model-without-transparency", "the retry stays on the sticker model");
+
+  // The relay remembers: the next sticker goes straight to the key color.
+  const next = await media("/v1/image", { body: { prompt: "a cat", sticker: true }, envExtra, openai: noTransparency });
+  assert.equal(next.sent.length, 1);
+  assert.equal((await next.res.json()).keyColor, STICKER_KEY_COLOR);
+
+  // Edits fall back the same way.
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]).toString("base64");
+  const edited = await media("/v1/image/edit", {
+    body: { prompt: "my dog", image: jpeg, imageType: "image/jpeg", sticker: true },
+    envExtra: { OPENAI_API_KEY: "sk-openai", OPENAI_STICKER_MODEL: "another-model-without-transparency" }, openai: noTransparency,
+  });
+  assert.equal(edited.sent.length, 2);
+  assert.equal(edited.sent[1].init.body.get("background"), null);
+  assert.equal((await edited.res.json()).keyColor, STICKER_KEY_COLOR);
+
+  // Other 400s are passed on, without a retry; plain images never retry.
+  const blocked = await media("/v1/image", {
+    body: { prompt: "x", sticker: true }, envExtra: { OPENAI_API_KEY: "sk-openai", OPENAI_STICKER_MODEL: "fine-model" },
+    openai: () => new Response(JSON.stringify({ error: { message: "Your request was rejected by the safety system." } }), { status: 400 }),
+  });
+  assert.equal(blocked.res.status, 400);
+  assert.equal(blocked.sent.length, 1);
+  assert.match((await blocked.res.json()).error.message, /safety system/);
 });
 
 test("media: an image is edited from the user's picture; bad pictures are refused first", async () => {
