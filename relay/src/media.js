@@ -18,6 +18,7 @@
 // Environment (all optional except the key):
 //   OPENAI_API_KEY       secret; without it these endpoints answer "not configured"
 //   OPENAI_IMAGE_MODEL   var, default gpt-image-2
+//   OPENAI_STICKER_MODEL var, default gpt-image-1.5 (must support transparent backgrounds)
 //   OPENAI_IMAGE_QUALITY var, default medium (low, medium or high)
 //   OPENAI_VIDEO_MODEL   var, default sora-2
 //   VIDEO_MAX_SECONDS    var, default 8 (4, 8 or 12)
@@ -27,6 +28,10 @@
 import { keyRejectedMessage } from "./keys.js";
 export const OPENAI_URL = "https://api.openai.com/v1";
 export const DEFAULT_IMAGE_MODEL = "gpt-image-2";
+// gpt-image-2 refuses transparent backgrounds (OpenAI ended that preview on 2026-09-30:
+// "Transparent background is not supported for this model."), so stickers use a model that
+// supports them. Override with the OPENAI_STICKER_MODEL var.
+export const DEFAULT_STICKER_MODEL = "gpt-image-1.5";
 export const DEFAULT_IMAGE_QUALITY = "medium";
 export const DEFAULT_VIDEO_MODEL = "sora-2";
 export const DEFAULT_VIDEO_MAX_SECONDS = 8;
@@ -215,7 +220,7 @@ export async function handleMedia({ request, url, env, uid, fetchImpl, limit }) 
       method: "POST",
       headers: { ...auth, "content-type": "application/json" },
       body: JSON.stringify({
-        model: env.OPENAI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL,
+        model: imageModel(env, sticker),
         prompt: sticker ? `${prompt}\n\n${STICKER_STYLE}` : prompt,
         n: 1,
         size: sticker ? IMAGE_SIZES.square : size,
@@ -236,7 +241,7 @@ export async function handleMedia({ request, url, env, uid, fetchImpl, limit }) 
     const form = new FormData();
     form.append("image", image.blob, image.fileName);
     form.append("prompt", sticker ? `${prompt}\n\n${STICKER_STYLE}` : prompt);
-    form.append("model", env.OPENAI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL);
+    form.append("model", imageModel(env, sticker));
     form.append("n", "1");
     form.append("quality", imageQuality(env));
     for (const [k, v] of Object.entries(outputFormat(sticker))) form.append(k, String(v));
@@ -289,6 +294,11 @@ export async function handleMedia({ request, url, env, uid, fetchImpl, limit }) 
   }
 
   throw new MediaError(405, "method_not_allowed", "Wrong method for this endpoint.");
+}
+
+/** Stickers need a model that can make transparent backgrounds; other pictures use the main model. */
+export function imageModel(env, sticker) {
+  return sticker ? env.OPENAI_STICKER_MODEL || DEFAULT_STICKER_MODEL : env.OPENAI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
 }
 
 function imageQuality(env) {
