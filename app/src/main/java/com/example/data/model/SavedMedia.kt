@@ -1,6 +1,7 @@
 package com.example.data.model
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import java.io.File
@@ -25,7 +26,13 @@ data class SavedMediaEntity(
      * Claude with that message (only images and stickers can be references).
      */
     val isReference: Boolean = false,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /**
+     * A short plain-text description (e.g. "teal fur, star-shaped ear tuft, round glasses"). Sent with a
+     * reference whenever its [label] is mentioned, so Starai can describe it and write image prompts.
+     */
+    @ColumnInfo(defaultValue = "''")
+    val description: String = ""
 ) {
     val isVideo get() = kind == MediaLibrary.KIND_VIDEO
 }
@@ -36,6 +43,8 @@ object MediaLibrary {
     const val KIND_STICKER = "STICKER"
     const val KIND_VIDEO = "VIDEO"
     const val MAX_LABEL = 60
+    /** Longest description kept with a saved picture. */
+    const val MAX_DESCRIPTION = 500
     /** Most reference images sent with one message. */
     const val MAX_REFERENCES_PER_MESSAGE = 3
     private const val DIR = "library"
@@ -120,6 +129,9 @@ object MediaLibrary {
         val pattern = words.joinToString("\\s+") { Regex.escape(it) }
         return Regex("(?<![\\p{L}\\p{N}])$pattern(?![\\p{L}\\p{N}])").containsMatchIn(text.lowercase())
     }
+
+    /** A description as stored: trimmed, at most [MAX_DESCRIPTION] characters. */
+    fun cleanDescription(text: String): String = text.trim().take(MAX_DESCRIPTION).trim()
 
     /** The references a message mentions, at most [MAX_REFERENCES_PER_MESSAGE], longest label first. */
     fun referencesIn(text: String, items: List<SavedMediaEntity>): List<SavedMediaEntity> =

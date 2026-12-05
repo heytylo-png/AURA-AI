@@ -72,13 +72,20 @@ export const SAVE_PICTURE_TOOL = {
   description:
     "Suggest saving the newest picture or sticker YOU made in this chat to the user's library, under a name (for " +
     "example \"starai\" for a character). Use it when the user asks to save or keep a picture you made. With reference " +
-    "true, Aura shows that picture again when the user mentions the name, to keep a character consistent. The user " +
+    "true, Aura shows that picture (and its description) again when the user mentions the name, to keep a character consistent. The user " +
     "approves it on a card; it is not saved until then. For pictures the user attached, use save_to_library instead.",
   input_schema: {
     type: "object",
     properties: {
       label: { type: "string", minLength: 1, maxLength: 60, description: "The name to save it under, as the user said it." },
       reference: { type: "boolean", description: "True to use it as a reference for that name later (usually what they want for a character)." },
+      description: {
+        type: "string",
+        maxLength: 500,
+        description:
+          "Optional: a short plain-text description of what's in the picture (key traits, colours, style), sent with the " +
+          "reference whenever the name is mentioned. The user can edit it on the card.",
+      },
     },
     required: ["label", "reference"],
     additionalProperties: false,

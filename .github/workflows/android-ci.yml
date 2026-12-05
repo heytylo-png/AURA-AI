@@ -54,7 +54,9 @@ jobs:
       # Room regenerates app/schemas/ during the build. If the generated schema differs from
       # the committed one (or is not committed), the database changed without its schema
       # being recorded, so a migration may be missing. Fail instead of letting that merge.
+      # Runs even when tests fail, so a new schema file (and its identity hash) is printed for committing.
       - name: Check Room schema files are committed and current
+        if: success() || failure()
         run: |
           changes="$(git status --porcelain --untracked-files=all -- app/schemas)"
           if [ -n "$changes" ]; then

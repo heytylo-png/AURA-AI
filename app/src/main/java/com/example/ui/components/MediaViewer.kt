@@ -154,7 +154,7 @@ fun MediaViewer(name: String, onClose: () -> Unit, topStart: (@Composable () -> 
     if (actions != null) when (dialog) {
         "library" -> AddToLibraryDialog(
             onDismiss = { dialog = null },
-            onSave = { label, reference -> actions.addToLibrary(name, label, reference); dialog = null }
+            onSave = { label, reference, _ -> actions.addToLibrary(name, label, reference); dialog = null }
         )
         "edit" -> PromptDialog(
             title = "Edit this image",
@@ -214,11 +214,14 @@ fun AddToLibraryDialog(
     initialLabel: String = "",
     initialReference: Boolean = false,
     title: String = "Save to your library",
+    /** Shows the description box (editing a saved picture). */
+    initialDescription: String? = null,
     onDismiss: () -> Unit,
-    onSave: (label: String, reference: Boolean) -> Unit
+    onSave: (label: String, reference: Boolean, description: String) -> Unit
 ) {
     var label by remember { mutableStateOf(initialLabel) }
     var reference by remember { mutableStateOf(initialReference) }
+    var description by remember { mutableStateOf(initialDescription.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -251,10 +254,24 @@ fun AddToLibraryDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (initialDescription != null) {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { description = it.take(MediaLibrary.MAX_DESCRIPTION) },
+                        label = { Text("Description (optional)") },
+                        placeholder = { Text("e.g. teal fur, star-shaped ear tuft, round glasses") },
+                        minLines = 2,
+                        supportingText = {
+                            Text("${description.length}/${MediaLibrary.MAX_DESCRIPTION}. Goes to Claude with the picture when you mention its name.")
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("library_description")
+                    )
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(label.trim(), reference && label.isNotBlank()) }, modifier = Modifier.testTag("library_save")) { Text("Save") }
+            TextButton(onClick = { onSave(label.trim(), reference && label.isNotBlank(), description.trim()) }, modifier = Modifier.testTag("library_save")) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

@@ -211,12 +211,22 @@ fun ActionProposalCard(
                     label = { Text(primaryLabel(action.actionType)) },
                     modifier = Modifier.fillMaxWidth().testTag("action_edit_primary_${action.id}")
                 )
-                if (action.actionType == ActionType.CREATE_PROJECT || action.actionType == ActionType.CREATE_TODO) {
+                if (action.actionType == ActionType.CREATE_PROJECT || action.actionType == ActionType.CREATE_TODO ||
+                    action.actionType == ActionType.SAVE_PICTURE
+                ) {
                     Spacer(Modifier.height(6.dp))
                     OutlinedTextField(
                         value = secondary,
                         onValueChange = { secondary = it },
-                        label = { Text(if (action.actionType == ActionType.CREATE_TODO) "Notes (optional)" else "Description") },
+                        label = {
+                            Text(
+                                when (action.actionType) {
+                                    ActionType.CREATE_TODO -> "Notes (optional)"
+                                    ActionType.SAVE_PICTURE -> "Description (optional)"
+                                    else -> "Description"
+                                }
+                            )
+                        },
                         modifier = Modifier.fillMaxWidth().testTag("action_edit_secondary_${action.id}")
                     )
                 }

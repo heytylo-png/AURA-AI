@@ -231,9 +231,9 @@ class HybridAiEngine(
             allowLibrarySave = allowLibrarySave,
             allowPrograms = allowPrograms,
             allowSavePicture = newestPicture != null,
-            images = references.map { it.bytes } + images,
+            images = references.mapNotNull { it.bytes } + images,
             videoFrames = videoFrames,
-            referenceLabels = references.map { it.label },
+            referenceLabels = references.filter { it.bytes != null }.map { it.label },
             attachmentNote = listOfNotNull(referenceNote(references), attachmentNote).joinToString("\n\n").ifEmpty { null }
         ).forCloud(sharePersonalContext).copy(
             openTodos = sharedTodos.take(CloudTodos.MAX),
@@ -441,13 +441,27 @@ class HybridAiEngine(
         return " Claude searched the web ${if (queries.size == 1) "once" else "${queries.size} times"}: $shown$more."
     }
 
-    /** Tells Claude which of the first images are the user's saved references, and what they're called. */
+    /**
+     * Tells Claude which of the first images are the user's saved references, what they're called, and the
+     * description the user keeps with each.
+     */
     internal fun referenceNote(references: List<ReferenceImage>): String? {
         if (references.isEmpty()) return null
-        val names = references.mapIndexed { i, r -> "${i + 1}. \u201c${r.label}\u201d" }.joinToString(", ")
-        val which = if (references.size == 1) "The first image is a picture" else "The first ${references.size} images are pictures"
-        return "[$which the user saved in Aura and named: $names. It's shown because the message mentions that name; " +
-            "use it to know what they mean.]"
+        val parts = mutableListOf<String>()
+        val shown = references.filter { it.bytes != null }
+        if (shown.isNotEmpty()) {
+            val names = shown.mapIndexed { i, r -> "${i + 1}. \u201c${r.label}\u201d" }.joinToString(", ")
+            val which = if (shown.size == 1) "The first image is a picture" else "The first ${shown.size} images are pictures"
+            parts += "$which the user saved in Aura and named: $names. It's shown because the message mentions that name; " +
+                "use it to know what they mean."
+        }
+        val described = references.filter { it.description.isNotBlank() }
+        if (described.isNotEmpty()) {
+            parts += "The user's saved description" + (if (described.size == 1) "" else "s") + ": " +
+                described.joinToString("; ") { "\u201c${it.label}\u201d: ${it.description}" } +
+                ". Use it to describe them and in any image prompt for them."
+        }
+        return parts.joinToString(" ", prefix = "[", postfix = "]")
     }
 
     /** Says which links Claude opened: the page's site was asked for it, through Anthropic. */

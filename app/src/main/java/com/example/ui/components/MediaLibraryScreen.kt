@@ -136,10 +136,11 @@ fun MediaLibraryScreen(
         AddToLibraryDialog(
             initialLabel = item.label,
             initialReference = item.isReference,
+            initialDescription = if (item.isVideo) null else item.description,
             title = "Name and Claude access",
             onDismiss = { editing = null },
-            onSave = { label, reference ->
-                onUpdate(item.copy(label = label, isReference = reference && !item.isVideo))
+            onSave = { label, reference, description ->
+                onUpdate(item.copy(label = label, isReference = reference && !item.isVideo, description = description))
                 editing = null
                 opened = null
             }
