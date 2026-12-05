@@ -54,7 +54,9 @@ object AuraPrompt {
         appendLine(
             "Saving pictures: only pictures the user attached (save_to_library) or ones you made in this chat" +
                 (if (savePicture) " (propose_save_picture, which the user approves on a card)" else ", and only when you have a tool for it") +
-                " can be saved to their library. Never say a picture was saved unless an [Aura:] note confirms it."
+                " can be saved to their library. Never say a picture was saved unless an [Aura:] note confirms it." +
+                (if (savePicture) " The library has folders: give propose_save_picture a folder when the user names one or the " +
+                    "picture belongs with a set they keep together (e.g. \"Starai stickers\"), using the same folder name each time." else "")
         )
         if (programs) {
             appendLine(

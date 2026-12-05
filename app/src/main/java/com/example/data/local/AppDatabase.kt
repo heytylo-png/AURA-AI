@@ -25,7 +25,7 @@ import com.example.data.model.ProgramEntity
  *  2. the new schema file committed under app/schemas/ (written by the build),
  * DatabaseUpgradeTest fails until both exist.
  */
-const val DATABASE_VERSION = 14
+const val DATABASE_VERSION = 15
 
 @Database(
     entities = [
@@ -39,6 +39,7 @@ const val DATABASE_VERSION = 14
         UserSettingsEntity::class,
         TodoEntity::class,
         SavedMediaEntity::class,
+        com.example.data.model.MediaFolderEntity::class,
         ProgramEntity::class
     ],
     version = DATABASE_VERSION,
@@ -184,8 +185,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 14 -> 15: library folders. Everything saved before stays in Unsorted (no folder). */
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `media_folders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`name` TEXT NOT NULL COLLATE NOCASE, `createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_media_folders_name` ON `media_folders` (`name`)")
+                db.execSQL("ALTER TABLE saved_media ADD COLUMN folderId INTEGER")
+            }
+        }
+
         /** Every schema upgrade, in order. */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
 
         @Volatile
         private var INSTANCE: AppDatabase? = null

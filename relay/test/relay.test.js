@@ -995,5 +995,7 @@ test("save-picture tool: offered only when the chat has a picture Starai made", 
   assert.equal(SAVE_PICTURE_TOOL.input_schema.additionalProperties, false);
   assert.equal(SAVE_PICTURE_TOOL.input_schema.properties.description.maxLength, 500);
   assert.ok(!SAVE_PICTURE_TOOL.input_schema.required.includes("description"));
+  assert.equal(SAVE_PICTURE_TOOL.input_schema.properties.folder.maxLength, 40);
+  assert.ok(!SAVE_PICTURE_TOOL.input_schema.required.includes("folder"));
   assert.equal((await chatWith({ madePicture: "yes" })).res.status, 400);
 });

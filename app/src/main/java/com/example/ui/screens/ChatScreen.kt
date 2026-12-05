@@ -210,12 +210,18 @@ fun ChatScreen(viewModel: AuraViewModel) {
     var libraryOpen by remember { mutableStateOf(false) }
     var libraryPicking by remember { mutableStateOf(false) }
     val libraryItems by viewModel.library.collectAsState()
+    val libraryFolders by viewModel.libraryFolders.collectAsState()
     if (libraryOpen || libraryPicking) {
         com.example.ui.components.MediaLibraryScreen(
             items = libraryItems,
             onDismiss = { libraryOpen = false; libraryPicking = false },
             onUpdate = viewModel::updateLibraryItem,
             onDelete = viewModel::deleteLibraryItem,
+            folders = libraryFolders,
+            onCreateFolder = viewModel::createLibraryFolder,
+            onRenameFolder = viewModel::renameLibraryFolder,
+            onDeleteFolder = viewModel::deleteLibraryFolder,
+            onMove = viewModel::moveLibraryItem,
             onPick = if (libraryPicking) { item ->
                 libraryPicking = false
                 when {

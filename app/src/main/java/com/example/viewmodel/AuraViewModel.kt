@@ -1,5 +1,7 @@
 package com.example.viewmodel
 
+import androidx.room.withTransaction
+import com.example.data.local.folderIdFor
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -603,6 +605,52 @@ class AuraViewModel @JvmOverloads constructor(
                     isReference = item.isReference && !item.isVideo && item.label.isNotBlank()
                 )
             )
+        }
+    }
+
+    val libraryFolders: StateFlow<List<com.example.data.model.MediaFolderEntity>> = db.savedMediaDao().observeFolders()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun createLibraryFolder(name: String) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val dao = db.savedMediaDao()
+            val clean = com.example.data.model.LibraryFolders.clean(name)
+            val problem = com.example.data.model.LibraryFolders.problem(clean, dao.getFolders())
+            if (problem != null) { voiceNotice(problem); return@launch }
+            runCatching { dao.insertFolder(com.example.data.model.MediaFolderEntity(name = clean)) }
+                .onFailure { voiceNotice("Couldn't make the folder: ${it.message}") }
+        }
+    }
+
+    fun renameLibraryFolder(folder: com.example.data.model.MediaFolderEntity, name: String) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val dao = db.savedMediaDao()
+            val clean = com.example.data.model.LibraryFolders.clean(name)
+            val problem = com.example.data.model.LibraryFolders.problem(clean, dao.getFolders(), exceptId = folder.id)
+            if (problem != null) { voiceNotice(problem); return@launch }
+            runCatching { dao.renameFolder(folder.id, clean) }
+                .onFailure { voiceNotice("Couldn't rename the folder: ${it.message}") }
+        }
+    }
+
+    /** Deletes a folder. Its items go to Unsorted, unless [withItems] (the user confirmed deleting them too). */
+    fun deleteLibraryFolder(folder: com.example.data.model.MediaFolderEntity, withItems: Boolean) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val dao = db.savedMediaDao()
+            db.withTransaction {
+                if (withItems) dao.deleteItemsInFolder(folder.id) else dao.unsortFolder(folder.id)
+                dao.deleteFolder(folder.id)
+            }
+            if (withItems) deleteUnusedLibraryFiles()
+        }
+    }
+
+    /** Moves an item into the folder called [folderName] (made if new); null or blank = Unsorted. */
+    fun moveLibraryItem(item: com.example.data.model.SavedMediaEntity, folderName: String?) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val dao = db.savedMediaDao()
+            runCatching { db.withTransaction { dao.moveToFolder(item.id, dao.folderIdFor(folderName)) } }
+                .onFailure { voiceNotice("Couldn't move it: ${it.message}") }
         }
     }
 
