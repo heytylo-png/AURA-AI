@@ -70,16 +70,16 @@ class PictureDescriptionTest {
         val sent = send(listOf(ReferenceImage("starai", byteArrayOf(7), look)))
         assertEquals(listOf(7.toByte()), sent.images.map { it.single() })
         assertEquals(listOf("starai"), sent.referenceLabels)
-        assertTrue(sent.attachmentNote!!.contains("The first image is a picture the user saved in Aura and named: 1. “starai”"))
-        assertTrue(sent.attachmentNote!!.contains("“starai”: $look"))
+        assertTrue(sent.attachmentNote.orEmpty().contains("The first image is a picture the user saved in Aura and named: 1. “starai”"))
+        assertTrue(sent.attachmentNote.orEmpty().contains("“starai”: $look"))
     }
 
     @Test fun descriptionStillGoesWhenThePictureFileIsGone() {
         val sent = send(listOf(ReferenceImage("starai", null, look)))
         assertTrue(sent.images.isEmpty())
         assertTrue(sent.referenceLabels.isEmpty())
-        assertFalse(sent.attachmentNote!!.contains("first image"))
-        assertTrue(sent.attachmentNote!!.contains("“starai”: $look"))
+        assertFalse(sent.attachmentNote.orEmpty().contains("first image"))
+        assertTrue(sent.attachmentNote.orEmpty().contains("“starai”: $look"))
     }
 
     @Test fun noDescriptionMeansTheOldNote() {
