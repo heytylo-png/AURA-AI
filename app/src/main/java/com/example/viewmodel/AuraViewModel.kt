@@ -664,7 +664,7 @@ class AuraViewModel @JvmOverloads constructor(
     /** Library files no item or to-do uses any more are deleted. */
     private suspend fun deleteUnusedLibraryFiles() {
         runCatching {
-            val inUse = db.savedMediaDao().fileNamesInUse().toSet() + db.todoDao().imageNamesInUse().toSet()
+            val inUse = db.savedMediaDao().fileNamesInUse().toSet() + db.todoDao().imageNamesInUse().toSet() + undoableFiles
             com.example.data.model.MediaLibrary.deleteUnused(getApplication(), inUse)
         }
     }
@@ -1435,7 +1435,12 @@ class AuraViewModel @JvmOverloads constructor(
                     newestPicture = earlier.lastOrNull {
                         it.sender == Sender.AI && it.modelUsed == AiModelUsed.MEDIA && it.imageName != null &&
                             com.example.data.model.ChatImages.isValidName(it.imageName)
-                    }?.imageName
+                    }?.imageName,
+                    // Named library items and programs, so Claude can propose tidying them (both switches needed).
+                    ownItems = if (claudeProposals.value && sharePersonalContext.value) {
+                        val dao = db.savedMediaDao()
+                        com.example.ai.CloudItems.from(dao.getAll(), dao.getFolders(), programDao.getAll())
+                    } else null
                 ).collect { state ->
                     when (state) {
                         is HybridAiState.Starting -> {}
@@ -1584,8 +1589,37 @@ class AuraViewModel @JvmOverloads constructor(
                 _actionFailures.value = _actionFailures.value + (action.id to result.reason)
                 reactMascot(com.example.ui.components.StaraiMood.ANNOYED)
             } else if (result is com.example.actions.ActionResult.Succeeded) {
+                holdFileForUndo(action)
                 reactMascot(com.example.ui.components.Mascot.forApproval(action.actionType, todoDao.getOpen().size))
             }
+        }
+    }
+
+    /** Library files of removals that can still be undone; kept on disk until the undo window has passed. */
+    private val undoableFiles = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    /** Puts back what an approved removal took away (within 30 seconds of approving it). */
+    fun undoRemoval(action: TaskActionEntity) {
+        viewModelScope.launch {
+            val result = actionExecutor.undoRemoval(action.id)
+            voiceNotice(
+                when (result) {
+                    is com.example.actions.ActionResult.Failed -> "Couldn't undo: ${result.reason}"
+                    else -> "Undone: it's back."
+                }
+            )
+        }
+    }
+
+    /** After an approved picture removal, its file is deleted only once Undo is no longer offered. */
+    private fun holdFileForUndo(action: TaskActionEntity) {
+        if (action.actionType != com.example.data.model.ActionType.DELETE_PICTURE) return
+        val file = runCatching { org.json.JSONObject(action.payloadJson).optString("fileName") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return
+        undoableFiles += file
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            kotlinx.coroutines.delay(com.example.data.model.ItemRemoval.UNDO_MS + 2_000)
+            undoableFiles -= file
+            deleteUnusedLibraryFiles()
         }
     }
 

@@ -9,6 +9,7 @@ import com.example.data.model.ActionType
 import com.example.data.model.MemoryCategory
 import com.example.data.model.MemoryEntity
 import com.example.data.model.MemorySource
+import com.example.data.model.ItemRemoval
 import com.example.data.model.MilestoneEntity
 import com.example.data.model.ProjectEntity
 import com.example.data.model.ProjectStatus
@@ -245,7 +246,89 @@ class ActionExecutor(
                     )
                 )
             }
+            ActionType.EDIT_PICTURE -> {
+                val dao = db.savedMediaDao()
+                val item = dao.getById(payload.optLong("itemId", -1)) ?: error("That item is no longer in your library, so nothing was changed.")
+                check(ItemRemoval.same(item.label, payload.optString("oldName"))) {
+                    "That item was renamed since Starai suggested this, so nothing was changed."
+                }
+                val label = if (payload.has("newName")) payload.optString("newName").trim() else item.label
+                require(label.isNotEmpty() && label.length <= com.example.data.model.MediaLibrary.MAX_LABEL) { "The new name is empty or too long." }
+                val description = if (payload.has("newDescription")) com.example.data.model.MediaLibrary.cleanDescription(payload.optString("newDescription")) else item.description
+                val reference = if (payload.has("newReference")) payload.optBoolean("newReference") else item.isReference
+                dao.update(item.copy(label = label, description = description, isReference = reference && !item.isVideo))
+            }
+            ActionType.EDIT_MEMORY -> {
+                val memory = memoryDao.getMemoryByIdSnapshot(payload.optLong("memoryId", -1))
+                    ?: error("That memory no longer exists, so nothing was changed.")
+                check(ItemRemoval.same(memory.content, payload.optString("oldText"))) {
+                    "That memory was changed since Starai suggested this, so nothing was changed."
+                }
+                val updated = requireNotNull(memory.edited(payload.optString("newText"), memory.category, memory.importance, clock())) {
+                    "The new memory text is empty."
+                }
+                memoryDao.updateMemory(updated)
+            }
+            ActionType.DELETE_PICTURE, ActionType.DELETE_MEMORY, ActionType.DELETE_PROGRAM -> {
+                val id = payload.optLong("itemId", -1)
+                val name = payload.optString("name")
+                val snapshot = when (action.actionType) {
+                    ActionType.DELETE_PICTURE -> {
+                        val item = db.savedMediaDao().getById(id) ?: error("That item is no longer in your library.")
+                        check(ItemRemoval.same(item.label, name)) { "That item was renamed since Starai suggested this, so nothing was removed." }
+                        // The file stays until the undo window has passed (the app cleans unused files later).
+                        db.savedMediaDao().delete(id)
+                        ItemRemoval.picture(item)
+                    }
+                    ActionType.DELETE_MEMORY -> {
+                        val memory = memoryDao.getMemoryByIdSnapshot(id) ?: error("That memory no longer exists.")
+                        check(ItemRemoval.same(memory.content, name)) { "That memory was changed since Starai suggested this, so nothing was removed." }
+                        memoryDao.deleteMemoryById(id)
+                        ItemRemoval.memory(memory)
+                    }
+                    else -> {
+                        val program = programDao.getById(id) ?: error("That program no longer exists.")
+                        check(ItemRemoval.same(program.title, name)) { "That program was renamed since Starai suggested this, so nothing was removed." }
+                        programDao.delete(id)
+                        ItemRemoval.program(program)
+                    }
+                }
+                // Kept on the card so the removal can be undone for a short time.
+                taskActionDao.setPayload(action.id, payload.put("snapshot", snapshot).toString())
+            }
             else -> error("${action.actionType.title} is not available yet.")
+        }
+    }
+
+    /**
+     * Puts back what an approved removal took away, within [ItemRemoval.UNDO_MS]. The card then records that it was
+     * undone, so Starai's next [Aura:] note says nothing was removed.
+     */
+    suspend fun undoRemoval(actionId: Long): ActionResult {
+        val action = taskActionDao.getActionById(actionId) ?: return ActionResult.Failed("That card no longer exists.")
+        if (!ItemRemoval.canUndo(action, clock())) return ActionResult.Failed("It's too late to undo this.")
+        return try {
+            db.withTransaction {
+                val payload = JSONObject(action.payloadJson)
+                val snapshot = payload.getJSONObject("snapshot")
+                when (action.actionType) {
+                    ActionType.DELETE_PICTURE -> {
+                        val item = ItemRemoval.pictureFrom(snapshot)
+                        // Its folder may have been deleted meanwhile; then it comes back unsorted.
+                        val folder = item.folderId?.takeIf { id -> db.savedMediaDao().getFolders().any { it.id == id } }
+                        db.savedMediaDao().insert(item.copy(folderId = folder))
+                    }
+                    ActionType.DELETE_MEMORY -> memoryDao.insertMemory(ItemRemoval.memoryFrom(snapshot))
+                    else -> programDao.insert(ItemRemoval.programFrom(snapshot))
+                }
+                taskActionDao.setPayload(actionId, payload.put("undone", true).toString())
+            }
+            ActionResult.Succeeded
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Undo of action $actionId failed", e)
+            ActionResult.Failed(e.message ?: e.javaClass.simpleName)
         }
     }
 
@@ -255,7 +338,9 @@ class ActionExecutor(
         private val SUPPORTED = setOf(
             ActionType.SAVE_MEMORY, ActionType.CREATE_PROJECT, ActionType.ADD_MILESTONE, ActionType.CREATE_TODO,
             ActionType.CREATE_PROGRAM, ActionType.UPDATE_PROGRAM, ActionType.PROPOSE_UPGRADE,
-            ActionType.COMPLETE_TODO, ActionType.EDIT_TODO, ActionType.SAVE_PICTURE
+            ActionType.COMPLETE_TODO, ActionType.EDIT_TODO, ActionType.SAVE_PICTURE,
+            ActionType.EDIT_PICTURE, ActionType.EDIT_MEMORY,
+            ActionType.DELETE_PICTURE, ActionType.DELETE_MEMORY, ActionType.DELETE_PROGRAM
         )
 
         /** Whether approving this type can actually do anything. The UI hides Approve otherwise. */

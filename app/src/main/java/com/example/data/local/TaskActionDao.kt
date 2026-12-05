@@ -37,6 +37,9 @@ interface TaskActionDao {
     suspend fun updateActionStatus(id: Long, status: ActionStatus, executedAt: Long? = null)
 
     /** Claims a PROPOSED action for execution. Returns 0 if it was not PROPOSED (so it must not run). */
+    @Query("UPDATE task_actions SET payloadJson = :payloadJson WHERE id = :id")
+    suspend fun setPayload(id: Long, payloadJson: String)
+
     @Query("UPDATE task_actions SET status = 'EXECUTING' WHERE id = :id AND status = 'PROPOSED'")
     suspend fun claimForExecution(id: Long): Int
 

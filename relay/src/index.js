@@ -207,6 +207,60 @@ export const PROPOSAL_TOOLS = [
     },
   },
   {
+    name: "propose_edit_picture",
+    description:
+      "Suggest changing one of the user's library pictures, stickers or videos: its name, its description, or whether " +
+      "you're shown it when its name is mentioned. Only for an item listed as [picture id N]; use its id and name exactly as " +
+      "listed. Give only what changes. The user sees the before and after and approves it in the app.",
+    input_schema: {
+      type: "object",
+      properties: {
+        picture_id: { type: "integer", minimum: 1, description: "The id shown as [picture id N]." },
+        picture_name: { type: "string", minLength: 1, maxLength: 60, description: "Its current name exactly as listed." },
+        new_name: { type: "string", minLength: 1, maxLength: 60 },
+        new_description: { type: "string", maxLength: 500, description: "Replaces the whole description; empty removes it." },
+        reference: { type: "boolean", description: "True to be shown it when its name is mentioned, false to stop. Pictures only." },
+        reason: REASON,
+      },
+      required: ["picture_id", "picture_name", "reason"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "propose_edit_memory",
+    description:
+      "Suggest new text for one of the user's memories marked [memory id N] (memories saved from chat). Use it to fix " +
+      "or update what it says. The user sees the before and after and approves it in the app.",
+    input_schema: {
+      type: "object",
+      properties: {
+        memory_id: { type: "integer", minimum: 1, description: "The id shown as [memory id N]." },
+        new_text: { type: "string", minLength: 1, maxLength: 500, description: "The whole new memory text." },
+        reason: REASON,
+      },
+      required: ["memory_id", "new_text", "reason"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "propose_delete_item",
+    description:
+      "Suggest removing one listed item: a library picture ([picture id N]), a memory ([memory id N]) or a program " +
+      "([program id N]), e.g. an old version the user replaced. Use its id and name exactly as listed (for a memory, its " +
+      "text or at least its start). Nothing is removed unless the user approves; they can undo it for 30 seconds.",
+    input_schema: {
+      type: "object",
+      properties: {
+        kind: { type: "string", enum: ["picture", "memory", "program"] },
+        item_id: { type: "integer", minimum: 1, description: "The id shown in the list." },
+        item_name: { type: "string", minLength: 1, maxLength: 500, description: "Its name (or a memory's text) exactly as listed." },
+        reason: REASON,
+      },
+      required: ["kind", "item_id", "item_name", "reason"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "propose_upgrade",
     description:
       "Draft an improvement to yourself (Starai, inside the Aura app) as a GitHub issue. Use it when the user asks how " +
