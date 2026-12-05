@@ -120,6 +120,9 @@ class MediaTest {
             val off = JSONObject(server.takeRequest().body.readUtf8())
             assertEquals(true, on.getBoolean("media"))
             assertTrue(on.getString("system").contains("generate_image"))
+            // Starai only says she's making a picture when she actually calls the tool.
+            assertTrue(on.getString("system").contains("never say you're making one without calling the tool"))
+            assertTrue(on.getString("system").contains("creating pictures isn't available right now"))
             assertFalse(off.has("media"))
             assertTrue(off.getString("system").contains("can't create images or videos"))
         } finally {

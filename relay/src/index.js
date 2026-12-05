@@ -262,6 +262,12 @@ export const PROGRAM_TOOLS = [
 // so the app can't pick another voice or send long texts that burn credits.
 const ELEVENLABS_URL = "https://api.elevenlabs.io/v1/text-to-speech";
 export const MAX_SPEECH_CHARS = 1500;
+
+/** Added to the system prompt when the app allows pictures and videos but the relay has no OpenAI key. */
+export const MEDIA_UNAVAILABLE_NOTE =
+  "Creating pictures, stickers and videos isn't set up on Aura's relay yet (it has no OpenAI key), so you have no " +
+  "generate_image or generate_video tool. If the user asks for one, say plainly that it isn't available yet and that the " +
+  "OPENAI_API_KEY secret needs to be added to the relay. Never say you are making one.";
 const DEFAULT_TTS_MODEL = "eleven_flash_v2_5";
 
 /**
@@ -669,6 +675,11 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
           );
         }
       }
+      // The app asked for pictures and videos, but this relay has no OpenAI key: Claude gets no tools for them, and is
+      // told so, so it says they aren't available instead of claiming to make one.
+      const system = chat.media && !mediaConfigured(env)
+        ? [chat.system, MEDIA_UNAVAILABLE_NOTE].filter(Boolean).join("\n\n")
+        : chat.system;
       const tools = [
         ...(chat.actions ? PROPOSAL_TOOLS : []),
         ...(chat.web ? [webSearchTool(env)] : []),
@@ -691,7 +702,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         body: JSON.stringify({
           model: env.ANTHROPIC_MODEL || DEFAULT_MODEL,
           max_tokens: chat.programs ? Math.max(baseMaxTokens, PROGRAM_MAX_OUTPUT_TOKENS) : baseMaxTokens,
-          ...(chat.system ? { system: chat.system } : {}),
+          ...(system ? { system } : {}),
           messages: chat.messages,
           ...(tools.length ? { tools } : {}),
           // At most one proposal or creation per reply. The Claude API refuses disable_parallel_tool_use together

@@ -1,7 +1,7 @@
 // Run with: node --test relay/test/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHandler, createKeyStore, validateChatBody, RelayError, PROPOSAL_TOOLS, MEMORY_CATEGORIES, UNKNOWN_KEY_REFETCH_MS, withinDailyLimit, webSearchTool, webFetchTool, LIBRARY_TOOL, PROGRAM_TOOLS, PROGRAM_MAX_OUTPUT_TOKENS, MAX_PROGRAM_CHARS, MAX_IMAGE_BASE64_CHARS, MAX_IMAGES, MAX_TOTAL_IMAGE_BASE64_CHARS } from "../src/index.js";
+import { createHandler, createKeyStore, validateChatBody, RelayError, PROPOSAL_TOOLS, MEMORY_CATEGORIES, UNKNOWN_KEY_REFETCH_MS, withinDailyLimit, webSearchTool, webFetchTool, LIBRARY_TOOL, PROGRAM_TOOLS, PROGRAM_MAX_OUTPUT_TOKENS, MAX_PROGRAM_CHARS, MAX_IMAGE_BASE64_CHARS, MAX_IMAGES, MAX_TOTAL_IMAGE_BASE64_CHARS, MEDIA_UNAVAILABLE_NOTE } from "../src/index.js";
 import { keyWarning, keyRejectedMessage, guessProvider } from "../src/keys.js";
 
 const PROJECT = "aura-test-project";
@@ -761,13 +761,21 @@ test("media: videos have their own daily cap; checking on one doesn't count", as
 });
 
 test("media: Claude gets the creation tools only when the app asks and the relay has a key", async () => {
-  const off = await chatWith({ media: true });
+  const off = await chatWith({ media: true, system: "You are Starai." });
   assert.equal(off.sent.tools, undefined, "no OpenAI key: no tools");
+  // ...and Claude is told so, so it says pictures aren't available instead of claiming to make one.
+  assert.equal(off.sent.system, `You are Starai.\n\n${MEDIA_UNAVAILABLE_NOTE}`);
+  assert.match(off.sent.system, /Never say you are making one/);
+  assert.equal((await chatWith({ media: true })).sent.system, MEDIA_UNAVAILABLE_NOTE);
+  assert.equal((await chatWith({ media: true, system: "S" }, { OPENAI_API_KEY: "not-set" })).sent.system, `S\n\n${MEDIA_UNAVAILABLE_NOTE}`);
   const on = await chatWith({ media: true }, { OPENAI_API_KEY: "k" });
   assert.deepEqual(on.sent.tools.map((t) => t.name), ["generate_image", "generate_video"]);
   assert.deepEqual(on.sent.tool_choice, { type: "auto", disable_parallel_tool_use: true });
   const notAsked = await chatWith({}, { OPENAI_API_KEY: "k" });
   assert.equal(notAsked.sent.tools, undefined);
+  // With a key, or when the app didn't ask, the system prompt is passed through untouched.
+  assert.equal((await chatWith({ media: true, system: "S" }, { OPENAI_API_KEY: "k" })).sent.system, "S");
+  assert.equal((await chatWith({ system: "S" })).sent.system, "S");
   const withWeb = await chatWith({ media: true, web: true }, { OPENAI_API_KEY: "k" });
   assert.equal(withWeb.sent.tool_choice, undefined);
   assert.equal((await chatWith({ media: "yes" }, { OPENAI_API_KEY: "k" })).res.status, 400);
