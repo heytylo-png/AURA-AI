@@ -790,6 +790,8 @@ test("media: a sticker is a transparent PNG; plain images stay JPEG", async () =
   const sent = JSON.parse(done.sent[0].init.body);
   assert.equal(sent.output_format, "png");
   assert.equal(sent.background, "transparent");
+  // gpt-image-2 refuses transparent backgrounds; stickers go to a model that supports them.
+  assert.equal(sent.model, "gpt-image-1.5");
   assert.equal(sent.size, "1024x1024");
   assert.match(sent.prompt, /^a happy cactus\n\n.*die-cut sticker/s);
   assert.equal(sent.output_compression, undefined);
@@ -818,6 +820,7 @@ test("media: an image is edited from the user's picture; bad pictures are refuse
   });
   assert.equal((await sticker.res.json()).mediaType, "image/png");
   assert.equal(sticker.sent[0].init.body.get("background"), "transparent");
+  assert.equal(sticker.sent[0].init.body.get("model"), "gpt-image-1.5");
 
   for (const body of [
     { prompt: "x" },
