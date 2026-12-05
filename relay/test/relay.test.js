@@ -984,6 +984,7 @@ test("media: saved reference pictures go along with an edit as image[]", async (
   assert.equal(tooMany.res.status, 400);
   const badShape = await media("/v1/image/edit", { body: { prompt: "x", image: jpeg, imageType: "image/jpeg", shape: "huge" } });
   assert.equal(badShape.res.status, 400);
+});
 
 test("save-picture tool: offered only when the chat has a picture Starai made", async () => {
   const off = await chatWith({});
