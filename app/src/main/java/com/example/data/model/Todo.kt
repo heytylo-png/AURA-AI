@@ -28,7 +28,9 @@ data class TodoEntity(
      * A reminder at this exact time (epoch millis), instead of the usual one at the Settings hour on
      * the due day. Set only by an approved card; null when none.
      */
-    val remindAt: Long? = null
+    val remindAt: Long? = null,
+    /** The to-do folder it's in ([ItemFolderEntity], kind TODO); null = Unsorted. */
+    val folderId: Long? = null
 )
 
 enum class TodoSource(val label: String) {

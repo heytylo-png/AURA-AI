@@ -25,7 +25,7 @@ import com.example.data.model.ProgramEntity
  *  2. the new schema file committed under app/schemas/ (written by the build),
  * DatabaseUpgradeTest fails until both exist.
  */
-const val DATABASE_VERSION = 15
+const val DATABASE_VERSION = 16
 
 @Database(
     entities = [
@@ -40,6 +40,7 @@ const val DATABASE_VERSION = 15
         TodoEntity::class,
         SavedMediaEntity::class,
         com.example.data.model.MediaFolderEntity::class,
+        com.example.data.model.ItemFolderEntity::class,
         ProgramEntity::class
     ],
     version = DATABASE_VERSION,
@@ -57,6 +58,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun todoDao(): TodoDao
     abstract fun savedMediaDao(): SavedMediaDao
     abstract fun programDao(): ProgramDao
+    abstract fun itemFolderDao(): ItemFolderDao
 
     /**
      * Data Access Object for persisting projects, milestones, and knowledge artifacts.
@@ -197,8 +199,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 15 -> 16: folders for to-dos and projects. Everything existing stays in Unsorted (no folder). */
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `item_folders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`kind` TEXT NOT NULL, `name` TEXT NOT NULL COLLATE NOCASE, `createdAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_item_folders_kind_name` ON `item_folders` (`kind`, `name`)")
+                db.execSQL("ALTER TABLE todos ADD COLUMN folderId INTEGER")
+                db.execSQL("ALTER TABLE projects ADD COLUMN folderId INTEGER")
+            }
+        }
+
         /** Every schema upgrade, in order. */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
 
         @Volatile
         private var INSTANCE: AppDatabase? = null

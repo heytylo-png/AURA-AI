@@ -25,7 +25,8 @@ import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import com.example.data.model.ProjectArtifactEntity
 import androidx.compose.material3.AlertDialog
@@ -46,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import com.example.data.local.isCollapsed
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,7 +73,13 @@ fun ProjectsScreen(
     onNavigateToChat: () -> Unit
 ) {
     val projects by viewModel.allProjects.collectAsState()
+    val folders by viewModel.projectFolders.collectAsState()
+    val collapsed by viewModel.collapsedSections.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
+    var newFolder by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<com.example.data.model.ItemFolderEntity?>(null) }
+    var deletingFolder by remember { mutableStateOf<com.example.data.model.ItemFolderEntity?>(null) }
+    var moving by remember { mutableStateOf<ProjectEntity?>(null) }
 
     Box(
         modifier = Modifier
@@ -106,17 +114,19 @@ fun ProjectsScreen(
                         )
                     }
 
-                    Icon(
-                        imageVector = Icons.Default.Folder,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp)
-                    )
+                    IconButton(onClick = { newFolder = true }, modifier = Modifier.testTag("project_new_folder")) {
+                        Icon(
+                            imageVector = Icons.Default.CreateNewFolder,
+                            contentDescription = "New folder",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
                 }
             }
 
             // Project cards list
-            if (projects.isEmpty()) {
+            if (projects.isEmpty() && folders.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -143,16 +153,32 @@ fun ProjectsScreen(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    items(projects, key = { it.id }) { project ->
-                        ProjectCard(
-                            project = project,
-                            viewModel = viewModel,
-                            onChatWithProject = {
-                                viewModel.setActiveProject(project)
-                                onNavigateToChat()
-                            },
-                            onDelete = { viewModel.deleteProject(project) }
-                        )
+                    com.example.data.model.ItemFolders.group(projects, folders) { it.folderId }.forEach { group ->
+                        val key = group.key(com.example.data.model.FolderKind.PROJECT)
+                        // Without folders the list looks as before: no Unsorted header.
+                        val closed = folders.isNotEmpty() && collapsed.isCollapsed(key)
+                        if (folders.isNotEmpty()) item(key = key) {
+                            val folder = group.folder
+                            com.example.ui.components.CollapsibleHeader(
+                                group.name, if (group.items.isEmpty()) "empty" else "${group.items.size}", closed,
+                                { viewModel.toggleSection(key) }, Modifier.animateItem(),
+                                tag = "project_folder_${folder?.id ?: 0}", folder = true,
+                                onRename = folder?.let { { renaming = it } }, onDelete = folder?.let { { deletingFolder = it } }
+                            )
+                        }
+                        if (!closed) items(group.items, key = { it.id }) { project ->
+                            ProjectCard(
+                                project = project,
+                                viewModel = viewModel,
+                                onChatWithProject = {
+                                    viewModel.setActiveProject(project)
+                                    onNavigateToChat()
+                                },
+                                onDelete = { viewModel.deleteProject(project) },
+                                onMove = { moving = project },
+                                modifier = Modifier.animateItem()
+                            )
+                        }
                     }
                 }
             }
@@ -169,6 +195,27 @@ fun ProjectsScreen(
         ) {
             Icon(Icons.Default.Add, contentDescription = "New Project", tint = MaterialTheme.colorScheme.onPrimary)
         }
+    }
+
+    if (newFolder) {
+        com.example.ui.components.ItemFolderNameDialog(
+            "New project folder", "", folders, null, onDismiss = { newFolder = false }
+        ) { viewModel.createItemFolder(com.example.data.model.FolderKind.PROJECT, it); newFolder = false }
+    }
+    renaming?.let { folder ->
+        com.example.ui.components.ItemFolderNameDialog(
+            "Rename folder", folder.name, folders, folder.id, onDismiss = { renaming = null }
+        ) { viewModel.renameItemFolder(folder, it); renaming = null }
+    }
+    deletingFolder?.let { folder ->
+        com.example.ui.components.DeleteItemFolderDialog(folder, "projects", onDismiss = { deletingFolder = null }) {
+            viewModel.deleteItemFolder(folder)
+        }
+    }
+    moving?.let { project ->
+        com.example.ui.components.ItemFolderMoveDialog(
+            project.title, folders, project.folderId, onDismiss = { moving = null }
+        ) { viewModel.moveProjectToFolder(project, it) }
     }
 
     if (showAddDialog) {
@@ -199,7 +246,10 @@ fun ProjectCard(
     project: ProjectEntity,
     viewModel: AuraViewModel,
     onChatWithProject: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    /** Move it to another folder. */
+    onMove: () -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     val milestones by viewModel.getMilestonesFlow(project.id).collectAsState(initial = emptyList())
     val artifacts by viewModel.getArtifactsFlow(project.id).collectAsState(initial = emptyList())
@@ -236,9 +286,12 @@ fun ProjectCard(
     val cloudChatEnabled by viewModel.cloudChatEnabled.collectAsState()
     val projectShared = project.id in sharedProjectIds
     var statusMenuExpanded by remember { mutableStateOf(false) }
+    val collapsed by viewModel.collapsedSections.collectAsState()
+    val todosKey = com.example.data.model.Sections.projectTodos(project.id)
+    val todosClosed = collapsed.isCollapsed(todosKey)
 
     Card(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("project_card_${project.id}"),
         shape = RoundedCornerShape(16.dp),
@@ -299,6 +352,18 @@ fun ProjectCard(
                     }
 
                     Spacer(Modifier.width(4.dp))
+
+                    IconButton(
+                        onClick = onMove,
+                        modifier = Modifier.size(28.dp).testTag("project_move_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DriveFileMove,
+                            contentDescription = "Move to folder",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
 
                     IconButton(
                         onClick = { confirmDelete = true },
@@ -493,12 +558,13 @@ fun ProjectCard(
 
             // Open to-dos for this project (managed in the Tasks tab).
             if (projectTodos.isNotEmpty()) {
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "To-dos (${projectTodos.size} open)",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Spacer(Modifier.height(6.dp))
+                com.example.ui.components.CollapsibleHeader(
+                    "To-dos", "${projectTodos.size} open", todosClosed, { viewModel.toggleSection(todosKey) },
+                    tag = "project_todos_toggle_${project.id}"
                 )
+                androidx.compose.animation.AnimatedVisibility(visible = !todosClosed) {
+                Column {
                 projectTodos.take(5).forEach { todo ->
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -522,6 +588,8 @@ fun ProjectCard(
                 }
                 if (projectTodos.size > 5) {
                     Text("+${projectTodos.size - 5} more in Tasks", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                }
                 }
             }
 

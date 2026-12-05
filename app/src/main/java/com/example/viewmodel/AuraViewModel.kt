@@ -1038,6 +1038,72 @@ class AuraViewModel @JvmOverloads constructor(
     val openTodoCount: StateFlow<Int> = todoDao.observeOpenCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
+    // ---- Folders and collapsible sections (to-dos and projects) ----
+    private val sectionPrefs = com.example.data.local.SectionPrefs(application)
+    /** Sections the user opened or closed; read with `isCollapsed(key)`. */
+    val collapsedSections: StateFlow<Map<String, Boolean>> = sectionPrefs.collapsed
+    fun toggleSection(key: String) = sectionPrefs.toggle(key)
+
+    private val itemFolderDao = db.itemFolderDao()
+    val todoFolders: StateFlow<List<com.example.data.model.ItemFolderEntity>> =
+        itemFolderDao.observe(com.example.data.model.FolderKind.TODO)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val projectFolders: StateFlow<List<com.example.data.model.ItemFolderEntity>> =
+        itemFolderDao.observe(com.example.data.model.FolderKind.PROJECT)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun createItemFolder(kind: com.example.data.model.FolderKind, name: String) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val clean = com.example.data.model.LibraryFolders.clean(name)
+            val problem = com.example.data.model.ItemFolders.problem(clean, itemFolderDao.get(kind))
+            if (problem != null) { voiceNotice(problem); return@launch }
+            runCatching { itemFolderDao.insert(com.example.data.model.ItemFolderEntity(kind = kind, name = clean)) }
+                .onFailure { voiceNotice("Couldn't make the folder: ${it.message}") }
+        }
+    }
+
+    fun renameItemFolder(folder: com.example.data.model.ItemFolderEntity, name: String) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val clean = com.example.data.model.LibraryFolders.clean(name)
+            val problem = com.example.data.model.ItemFolders.problem(clean, itemFolderDao.get(folder.kind), exceptId = folder.id)
+            if (problem != null) { voiceNotice(problem); return@launch }
+            runCatching { itemFolderDao.rename(folder.id, clean) }
+                .onFailure { voiceNotice("Couldn't rename the folder: ${it.message}") }
+        }
+    }
+
+    /** Deletes the folder only: its to-dos or projects move to Unsorted. */
+    fun deleteItemFolder(folder: com.example.data.model.ItemFolderEntity) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { itemFolderDao.delete(folder) }
+                .onSuccess { sectionPrefs.forget(com.example.data.model.Sections.folder(folder.kind, folder.id)) }
+                .onFailure { voiceNotice("Couldn't delete the folder: ${it.message}") }
+        }
+    }
+
+    /** Moves a to-do into the folder called [folderName] (made if new); null or blank = Unsorted. */
+    fun moveTodoToFolder(todo: TodoEntity, folderName: String?) = moveToFolder(folderName, com.example.data.model.FolderKind.TODO) {
+        itemFolderDao.moveTodo(todo.id, it)
+    }
+
+    /** Moves a project into the folder called [folderName] (made if new); null or blank = Unsorted. */
+    fun moveProjectToFolder(project: ProjectEntity, folderName: String?) = moveToFolder(folderName, com.example.data.model.FolderKind.PROJECT) {
+        itemFolderDao.moveProject(project.id, it)
+    }
+
+    private fun moveToFolder(folderName: String?, kind: com.example.data.model.FolderKind, move: suspend (Long?) -> Unit) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val problem = folderName?.takeIf { it.isNotBlank() }?.let { name ->
+                val existing = itemFolderDao.get(kind)
+                if (existing.any { it.name.equals(com.example.data.model.LibraryFolders.clean(name), ignoreCase = true) }) null
+                else com.example.data.model.ItemFolders.problem(name, existing)
+            }
+            if (problem != null) { voiceNotice(problem); return@launch }
+            runCatching { db.withTransaction { move(itemFolderDao.folderIdFor(kind, folderName)) } }
+                .onFailure { voiceNotice("Couldn't move it: ${it.message}") }
+        }
+    }
+
     // Due-date reminders: one notification at the chosen hour on the due day. Rescheduled
     // whenever to-dos change (added, edited, finished, deleted, restored, approved from chat).
     private val reminderPrefs = com.example.reminders.ReminderPrefs(application)
@@ -1745,6 +1811,7 @@ class AuraViewModel @JvmOverloads constructor(
             }
             // Its to-dos stay, just without a project.
             todoDao.clearProject(project.id)
+            sectionPrefs.forget(com.example.data.model.Sections.projectTodos(project.id))
             programDao.clearProject(project.id)
             // A later project could reuse the ID; it must not inherit sharing.
             setProjectShared(project.id, false)
