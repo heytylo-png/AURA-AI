@@ -119,7 +119,10 @@ class RelayMedia(
     private fun made(res: Response): Made = res.use {
         val json = JSONObject(it.body?.string().orEmpty())
         val b64 = json.optString("image").takeIf { s -> s.isNotEmpty() } ?: throw MediaError("no image came back")
-        Made(android.util.Base64.decode(b64, android.util.Base64.DEFAULT), json.optString("mediaType") == "image/png")
+        val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+        // A sticker on a green background (the model can't make transparent ones): cut the green out here.
+        if (json.optString("keyColor").isNotEmpty()) Made(StickerCutout.cut(bytes), png = true)
+        else Made(bytes, json.optString("mediaType") == "image/png")
     }
 
     private fun withImage(body: JSONObject, image: ByteArray): JSONObject = body

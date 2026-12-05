@@ -2,7 +2,8 @@
 // Anthropic key; the app only ever talks to the relay.
 //
 // POST /v1/image                 body: { "prompt": "...", "shape": "square" | "landscape" | "portrait", "sticker": false }
-//                                response: { "image": "<base64>", "mediaType": "image/jpeg" | "image/png" }
+//                                response: { "image": "<base64>", "mediaType": "image/jpeg" | "image/png",
+//                                            "keyColor": "00ff00" when a sticker's background is that color to cut out }
 // POST /v1/image/edit            body: { "prompt": "...", "image": "<base64>", "imageType": "image/jpeg" | "image/png", "sticker": false }
 //                                response: as /v1/image
 // POST /v1/video                 body: { "prompt": "...", "seconds": "4" | "8" | "12", "shape": "portrait" | "landscape",
@@ -45,6 +46,17 @@ const BASE64_DATA = /^[A-Za-z0-9+/]+={0,2}$/;
 // Added to every sticker request, so the result works as a sticker.
 export const STICKER_STYLE =
   "Make it a die-cut sticker: the subject alone, with a thick white outline, on a fully transparent background, no shadow or scenery.";
+
+// For image models that can't make transparent backgrounds: the sticker is drawn on a flat key color,
+// which the app then cuts out on the phone.
+export const STICKER_KEY_COLOR = "00ff00";
+export const STICKER_KEYED_STYLE =
+  "Make it a die-cut sticker: the subject alone, with a thick white outline, on a solid, flat, pure green (#00FF00) " +
+  "background that fills the whole image, including any gaps inside the subject. No shadow, gradient or scenery, " +
+  "and no green anywhere in the subject itself.";
+// Models OpenAI said can't make transparent backgrounds (kept while this relay instance runs).
+const NO_TRANSPARENCY = new Set();
+const TRANSPARENCY_UNSUPPORTED = /transparent background is not supported/i;
 
 // Tools Claude may use to ask for an image or a video. Defined here, never taken from the app. The
 // call only describes what to make: the app creates an image straight away and asks the user before
@@ -211,20 +223,22 @@ export async function handleMedia({ request, url, env, uid, fetchImpl, limit }) 
   if (path === "/v1/image" && request.method === "POST") {
     const { prompt, size, sticker } = validateImageBody(await readJson(request));
     await limit("image", Number(env.DAILY_IMAGE_LIMIT) || DEFAULT_DAILY_IMAGE_LIMIT);
-    const res = await fetchImpl(`${OPENAI_URL}/images/generations`, {
+    const model = env.OPENAI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
+    const safety = await safetyIdentifier(uid);
+    const generate = (keyed) => fetchImpl(`${OPENAI_URL}/images/generations`, {
       method: "POST",
       headers: { ...auth, "content-type": "application/json" },
       body: JSON.stringify({
-        model: env.OPENAI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL,
-        prompt: sticker ? `${prompt}\n\n${STICKER_STYLE}` : prompt,
+        model,
+        prompt: stickerPrompt(prompt, sticker, keyed),
         n: 1,
         size: sticker ? IMAGE_SIZES.square : size,
         quality: imageQuality(env),
-        ...outputFormat(sticker),
-        safety_identifier: await safetyIdentifier(uid),
+        ...outputFormat(sticker, keyed),
+        safety_identifier: safety,
       }),
     });
-    return imageResult(res, sticker);
+    return stickerOrImage(model, sticker, generate);
   }
 
   if (path === "/v1/image/edit" && request.method === "POST") {
@@ -233,16 +247,20 @@ export async function handleMedia({ request, url, env, uid, fetchImpl, limit }) 
     const image = inputImage(body, true);
     const sticker = body?.sticker === true;
     await limit("image", Number(env.DAILY_IMAGE_LIMIT) || DEFAULT_DAILY_IMAGE_LIMIT);
-    const form = new FormData();
-    form.append("image", image.blob, image.fileName);
-    form.append("prompt", sticker ? `${prompt}\n\n${STICKER_STYLE}` : prompt);
-    form.append("model", env.OPENAI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL);
-    form.append("n", "1");
-    form.append("quality", imageQuality(env));
-    for (const [k, v] of Object.entries(outputFormat(sticker))) form.append(k, String(v));
-    form.append("safety_identifier", await safetyIdentifier(uid));
-    const res = await fetchImpl(`${OPENAI_URL}/images/edits`, { method: "POST", headers: auth, body: form });
-    return imageResult(res, sticker);
+    const model = env.OPENAI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
+    const safety = await safetyIdentifier(uid);
+    const edit = (keyed) => {
+      const form = new FormData();
+      form.append("image", image.blob, image.fileName);
+      form.append("prompt", stickerPrompt(prompt, sticker, keyed));
+      form.append("model", model);
+      form.append("n", "1");
+      form.append("quality", imageQuality(env));
+      for (const [k, v] of Object.entries(outputFormat(sticker, keyed))) form.append(k, String(v));
+      form.append("safety_identifier", safety);
+      return fetchImpl(`${OPENAI_URL}/images/edits`, { method: "POST", headers: auth, body: form });
+    };
+    return stickerOrImage(model, sticker, edit);
   }
 
   if (path === "/v1/video" && request.method === "POST") {
@@ -295,17 +313,46 @@ function imageQuality(env) {
   return IMAGE_QUALITIES.includes(env.OPENAI_IMAGE_QUALITY) ? env.OPENAI_IMAGE_QUALITY : DEFAULT_IMAGE_QUALITY;
 }
 
-/** Photos come back as JPEG; stickers as PNG with a transparent background. */
-function outputFormat(sticker) {
-  return sticker ? { output_format: "png", background: "transparent" } : { output_format: "jpeg", output_compression: 90 };
+/** Photos come back as JPEG; stickers as PNG, transparent or (keyed) on the key color. */
+function outputFormat(sticker, keyed = false) {
+  if (!sticker) return { output_format: "jpeg", output_compression: 90 };
+  return keyed ? { output_format: "png" } : { output_format: "png", background: "transparent" };
 }
 
-async function imageResult(res, sticker) {
+function stickerPrompt(prompt, sticker, keyed) {
+  if (!sticker) return prompt;
+  return `${prompt}\n\n${keyed ? STICKER_KEYED_STYLE : STICKER_STYLE}`;
+}
+
+/**
+ * Sends a request made by [send] (keyed: whether to ask for the key-color background). A sticker asks for
+ * a transparent background unless the model is known not to support it; if OpenAI says it doesn't, the
+ * sticker is asked for again on the key color, which the app cuts out.
+ */
+async function stickerOrImage(model, sticker, send) {
+  let keyed = sticker && NO_TRANSPARENCY.has(model);
+  let res = await send(keyed);
+  if (sticker && !keyed && res.status === 400) {
+    const detail = await res.clone().json().catch(() => null);
+    if (TRANSPARENCY_UNSUPPORTED.test(detail?.error?.message ?? "")) {
+      NO_TRANSPARENCY.add(model);
+      keyed = true;
+      res = await send(true);
+    }
+  }
+  return imageResult(res, sticker, keyed);
+}
+
+async function imageResult(res, sticker, keyed = false) {
   if (!res.ok) throw await upstreamError(res, "image");
   const out = await res.json();
   const image = out?.data?.[0]?.b64_json;
   if (typeof image !== "string" || !image) throw new MediaError(502, "media_upstream_error", "OpenAI returned no image.");
-  return jsonResponse(200, { image, mediaType: sticker ? "image/png" : "image/jpeg" });
+  return jsonResponse(200, {
+    image,
+    mediaType: sticker ? "image/png" : "image/jpeg",
+    ...(keyed ? { keyColor: STICKER_KEY_COLOR } : {}),
+  });
 }
 
 async function readJson(request) {
