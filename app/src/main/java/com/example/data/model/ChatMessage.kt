@@ -32,7 +32,9 @@ data class ChatMessageEntity(
     /** Files the user attached, stored on the phone, as names separated by commas (see [Attachments]); null when none. */
     val imageName: String? = null,
     /** Memory ids sent to Claude with the request that produced this reply, comma-separated; null = none. */
-    val sentMemoryIds: String? = null
+    val sentMemoryIds: String? = null,
+    /** What happened to the image, video or library save Claude asked for in this reply, as an "[Aura: ...]" note. */
+    val toolStatus: String? = null
 ) {
     /**
      * Returns a human-readable timestamp, e.g. "10:45 AM" or "Yesterday, 3:15 PM" or "Oct 24, 10:45 AM".

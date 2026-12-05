@@ -248,7 +248,9 @@ class AuraViewModel @JvmOverloads constructor(
         val sessionId: Long,
         val projectId: Long?,
         /** The picture the video starts from, if any (already the video's exact size). */
-        val firstFrame: ByteArray? = null
+        val firstFrame: ByteArray? = null,
+        /** The reply that asked for it, which records what happened (see [com.example.ai.ToolStatus]). */
+        val replyId: Long? = null
     )
 
     private val _videoToConfirm = MutableStateFlow<VideoToConfirm?>(null)
@@ -261,12 +263,21 @@ class AuraViewModel @JvmOverloads constructor(
 
     private val relayMedia by lazy { com.example.ai.RelayMedia(BuildConfig.AURA_RELAY_URL, relayAuth) }
 
+    /** Records on reply [replyId] what happened to the tool call it made, for Claude's next turn. */
+    private suspend fun recordToolStatus(replyId: Long?, note: String) {
+        if (replyId == null) return
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            runCatching { db.chatMessageDao().setToolStatus(replyId, note) }
+        }
+    }
+
     /** Claude asked for an image or video; [attached] is the first picture sent with that message, if any. */
     private fun onMediaRequested(
         request: com.example.ai.MediaRequest,
         sessionId: Long,
         projectId: Long?,
         attached: ByteArray?,
+        replyId: Long? = null,
         references: List<com.example.ai.ReferenceImage> = emptyList()
     ) {
         when (request) {
@@ -275,11 +286,11 @@ class AuraViewModel @JvmOverloads constructor(
                 if (request.fromAttachedImage && source == null) {
                     voiceNotice("Claude wanted to edit an attached picture, but none was attached, so it starts from scratch.")
                 }
-                createImage(request.prompt, request.shape, request.sticker, source, sessionId, projectId, references)
+                createImage(request.prompt, request.shape, request.sticker, source, sessionId, projectId, replyId, references)
             }
             is com.example.ai.MediaRequest.Video -> {
                 val frame = attached?.takeIf { request.fromAttachedImage }?.let { firstFrameFor(it, request.shape) }
-                _videoToConfirm.value = VideoToConfirm(request, sessionId, projectId, frame)
+                _videoToConfirm.value = VideoToConfirm(request, sessionId, projectId, frame, replyId)
             }
         }
     }
@@ -290,13 +301,17 @@ class AuraViewModel @JvmOverloads constructor(
     }.getOrNull()
 
     fun declineVideo() {
+        val pending = _videoToConfirm.value
         _videoToConfirm.value = null
+        pending?.replyId?.let { id ->
+            viewModelScope.launch { recordToolStatus(id, com.example.ai.ToolStatus.video(com.example.ai.ToolStatus.Status.DISMISSED)) }
+        }
     }
 
     fun confirmVideo() {
         val pending = _videoToConfirm.value ?: return
         _videoToConfirm.value = null
-        createVideo(pending.request, pending.sessionId, pending.projectId, pending.firstFrame)
+        createVideo(pending.request, pending.sessionId, pending.projectId, pending.firstFrame, pending.replyId)
     }
 
     /** Reads a stored picture's bytes (chat image or library), for editing. */
@@ -380,6 +395,7 @@ class AuraViewModel @JvmOverloads constructor(
 
     private fun createImage(
         prompt: String, shape: String, sticker: Boolean, source: ByteArray?, sessionId: Long, projectId: Long?,
+        replyId: Long? = null,
         references: List<com.example.ai.ReferenceImage> = emptyList()
     ) {
         // Saved references the message named (e.g. "starai") go to the image model too, so the character stays the same.
@@ -387,7 +403,7 @@ class AuraViewModel @JvmOverloads constructor(
         val names = refs.map { it.label }.distinct()
         val refNote = if (refs.isEmpty()) "" else
             "\n\n" + com.example.ai.MediaPrompts.referenceNote(names, editing = source != null)
-        startMediaJob {
+        val started = startMediaJob {
             _mediaStatus.value = when {
                 sticker -> "Making a sticker with OpenAI\u2026"
                 source != null -> "Editing the picture with OpenAI\u2026"
@@ -427,16 +443,25 @@ class AuraViewModel @JvmOverloads constructor(
                         details, name
                     )
                     reactMascot(com.example.ui.components.StaraiMood.CHEER)
+                    recordToolStatus(replyId, com.example.ai.ToolStatus.image(sticker, com.example.ai.ToolStatus.Status.OK))
                 }
                 .onFailure { e ->
-                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    if (e is kotlinx.coroutines.CancellationException) {
+                        recordToolStatus(replyId, com.example.ai.ToolStatus.image(sticker, com.example.ai.ToolStatus.Status.ERROR, "it was stopped before it finished"))
+                        throw e
+                    }
                     insertMediaMessage(sessionId, projectId, "Couldn't create the $what: ${e.message}", details)
+                    recordToolStatus(replyId, com.example.ai.ToolStatus.image(sticker, com.example.ai.ToolStatus.Status.ERROR, e.message))
                 }
+        }
+        if (!started && replyId != null) viewModelScope.launch {
+            recordToolStatus(replyId, com.example.ai.ToolStatus.image(sticker, com.example.ai.ToolStatus.Status.ERROR, "something else was still being made"))
         }
     }
 
-    private fun createVideo(request: com.example.ai.MediaRequest.Video, sessionId: Long, projectId: Long?, firstFrame: ByteArray? = null) {
-        startMediaJob {
+    private fun createVideo(request: com.example.ai.MediaRequest.Video, sessionId: Long, projectId: Long?, firstFrame: ByteArray? = null, replyId: Long? = null) {
+        val started = startMediaJob {
+            recordToolStatus(replyId, com.example.ai.ToolStatus.video(com.example.ai.ToolStatus.Status.RUNNING))
             val details = "Made by OpenAI's video model through your Aura relay (${request.seconds} seconds, ${request.shape})" +
                 (if (firstFrame != null) ", starting from a picture you chose" else "") +
                 ", following: \u201c${request.prompt}\u201d"
@@ -469,14 +494,20 @@ class AuraViewModel @JvmOverloads constructor(
             result.onSuccess { name ->
                 insertMediaMessage(sessionId, projectId, "Here's the video.", details, name)
                 reactMascot(com.example.ui.components.StaraiMood.CHEER)
+                recordToolStatus(replyId, com.example.ai.ToolStatus.video(com.example.ai.ToolStatus.Status.OK))
             }
                 .onFailure { e ->
                     if (e is kotlinx.coroutines.CancellationException) {
                         insertMediaMessage(sessionId, projectId, "Stopped waiting for the video.", details)
+                        recordToolStatus(replyId, com.example.ai.ToolStatus.video(com.example.ai.ToolStatus.Status.ERROR, "the user stopped waiting for it"))
                         throw e
                     }
                     insertMediaMessage(sessionId, projectId, "Couldn't create the video: ${e.message}", details)
+                    recordToolStatus(replyId, com.example.ai.ToolStatus.video(com.example.ai.ToolStatus.Status.ERROR, e.message))
                 }
+        }
+        if (!started && replyId != null) viewModelScope.launch {
+            recordToolStatus(replyId, com.example.ai.ToolStatus.video(com.example.ai.ToolStatus.Status.ERROR, "something else was still being made"))
         }
     }
 
@@ -531,7 +562,7 @@ class AuraViewModel @JvmOverloads constructor(
     }
 
     /** Claude saved a message's attachments to the library (the user asked for it in that message). */
-    private fun saveAttachmentsToLibrary(names: List<String>, save: com.example.ai.LibrarySave) {
+    private fun saveAttachmentsToLibrary(names: List<String>, save: com.example.ai.LibrarySave, replyId: Long? = null) {
         viewModelScope.launch {
             val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 val app = getApplication<Application>()
@@ -549,6 +580,7 @@ class AuraViewModel @JvmOverloads constructor(
                     }.getOrNull()
                 }
             }
+            recordToolStatus(replyId, com.example.ai.ToolStatus.librarySave(save.label, saved.isNotEmpty()))
             voiceNotice(
                 if (saved.isEmpty()) "Nothing could be saved to your library."
                 else "Saved ${com.example.data.model.Attachments.describe(names)} to your library as \u201c${save.label}\u201d."
@@ -1379,14 +1411,22 @@ class AuraViewModel @JvmOverloads constructor(
                                 associatedProjectId = currentProj?.id,
                                 sessionId = currentSessionId,
                                 proposedActionId = actionId,
-                                sentMemoryIds = state.sentMemoryIds.takeIf { it.isNotEmpty() }?.joinToString(",")
+                                sentMemoryIds = state.sentMemoryIds.takeIf { it.isNotEmpty() }?.joinToString(","),
+                                // Until the tool runs: an image is being made, a video waits for the user's OK.
+                                toolStatus = state.toolStatus ?: when (val media = state.mediaRequest) {
+                                    is com.example.ai.MediaRequest.Image ->
+                                        com.example.ai.ToolStatus.image(media.sticker, com.example.ai.ToolStatus.Status.RUNNING)
+                                    is com.example.ai.MediaRequest.Video ->
+                                        com.example.ai.ToolStatus.video(com.example.ai.ToolStatus.Status.PENDING_APPROVAL)
+                                    null -> null
+                                }
                             )
-                            chatRepository.insertMessage(aiMsg)
+                            val replyId = chatRepository.insertMessage(aiMsg)
                             if (state.sentMemoryIds.isNotEmpty()) {
                                 db.memoryDao().markSent(state.sentMemoryIds, System.currentTimeMillis())
                             }
-                            state.mediaRequest?.let { onMediaRequested(it, currentSessionId, currentProj?.id, images.firstOrNull()?.jpeg, references) }
-                            state.librarySave?.let { saveAttachmentsToLibrary(imageNames, it) }
+                            state.mediaRequest?.let { onMediaRequested(it, currentSessionId, currentProj?.id, images.firstOrNull()?.jpeg, replyId, references) }
+                            state.librarySave?.let { saveAttachmentsToLibrary(imageNames, it, replyId) }
 
                             // If auto-speak enabled, speak the answer
                             if (_identity.value.autoSpeakResponses) {

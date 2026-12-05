@@ -55,7 +55,9 @@ object CloudHistory {
             if (user.sender == Sender.USER && (user.text.isNotBlank() || attached.isNotEmpty()) &&
                 reply.sender == Sender.AI && reply.modelUsed == AiModelUsed.CLOUD && reply.text.isNotBlank()
             ) {
-                val note = reply.proposedActionId?.let { actions[it] }?.let { outcomeNote(it) }
+                // What happened to a proposal, and to an image, video or library save, so Claude never guesses.
+                val note = listOfNotNull(reply.proposedActionId?.let { actions[it] }?.let { outcomeNote(it) }, reply.toolStatus)
+                    .joinToString("\n").ifEmpty { null }
                 // Images are sent once, with their own message; later requests only say one was there.
                 val userText = if (attached.isEmpty()) user.text else "${user.text.trim()}\n\n${notResent(attached)}".trim()
                 exchanges += userText to (if (note == null) reply.text else "${reply.text}\n\n$note")
