@@ -110,15 +110,32 @@ class RelayMedia(
     /** A made image: JPEG, or PNG for a sticker. */
     class Made(val bytes: ByteArray, val png: Boolean)
 
+    /** Same cap as the relay's MAX_REFERENCE_IMAGES. */
+    val MAX_REFERENCES = 3
+
     /** Makes an image (a transparent PNG with [sticker]). */
     suspend fun generateImage(prompt: String, shape: String, sticker: Boolean = false): Result<Made> = call {
         val body = JSONObject().put("prompt", prompt).put("shape", shape).apply { if (sticker) put("sticker", true) }
         made(execute(post("/v1/image", body)))
     }
 
-    /** Edits [image] (JPEG or PNG) as [prompt] says; with [sticker], cuts it out as a transparent sticker. */
-    suspend fun editImage(prompt: String, image: ByteArray, sticker: Boolean = false): Result<Made> = call {
-        val body = withImage(JSONObject().put("prompt", prompt), image).apply { if (sticker) put("sticker", true) }
+    /**
+     * Edits [image] (JPEG or PNG) as [prompt] says; with [sticker], cuts it out as a transparent sticker.
+     * [references] (saved pictures of a named character, at most 3) go along to keep it consistent.
+     */
+    suspend fun editImage(
+        prompt: String,
+        image: ByteArray,
+        sticker: Boolean = false,
+        references: List<ByteArray> = emptyList(),
+        shape: String? = null
+    ): Result<Made> = call {
+        val body = withImage(JSONObject().put("prompt", prompt), image)
+            .apply { if (sticker) put("sticker", true) }
+            .apply { if (shape != null) put("shape", shape) }
+            .apply {
+                if (references.isNotEmpty()) put("references", org.json.JSONArray(references.take(MAX_REFERENCES).map { withImage(JSONObject(), it) }))
+            }
         made(execute(post("/v1/image/edit", body)))
     }
 

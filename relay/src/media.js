@@ -48,6 +48,8 @@ export const VIDEO_SECONDS = ["4", "8", "12"];
 const VIDEO_ID = /^[A-Za-z0-9_-]{1,128}$/;
 // Images sent to be edited, or as a video's first frame. The app sends them already shrunk.
 export const MAX_INPUT_IMAGE_BASE64_CHARS = 8_000_000;
+// Saved reference pictures (a character the user named) sent along with an edit, to keep it consistent.
+export const MAX_REFERENCE_IMAGES = 3;
 const INPUT_IMAGE_TYPES = { "image/jpeg": "jpg", "image/png": "png" };
 const BASE64_DATA = /^[A-Za-z0-9+/]+={0,2}$/;
 // Added to every sticker request, so the result works as a sticker.
@@ -161,6 +163,16 @@ export function inputImage(body, required) {
   return { blob: new Blob([bytes], { type: body.imageType }), fileName: `image.${ext}` };
 }
 
+/** Optional saved reference pictures for an edit: [{ image, imageType }], at most MAX_REFERENCE_IMAGES. */
+export function referenceImages(body) {
+  const refs = body?.references;
+  if (refs === undefined) return [];
+  if (!Array.isArray(refs) || refs.length > MAX_REFERENCE_IMAGES) {
+    throw new MediaError(400, "invalid_request", `references must be a list of at most ${MAX_REFERENCE_IMAGES} pictures.`);
+  }
+  return refs.map((r) => inputImage(r, true));
+}
+
 export function validateVideoBody(body, maxSeconds) {
   const prompt = cleanPrompt(body);
   const shape = body?.shape ?? "portrait";
@@ -252,13 +264,19 @@ export async function handleMedia({ request, url, env, uid, fetchImpl, limit }) 
     const body = await readJson(request);
     const prompt = cleanPrompt(body);
     const image = inputImage(body, true);
+    const references = referenceImages(body);
     const sticker = body?.sticker === true;
+    const shape = body?.shape;
+    if (shape !== undefined && !(shape in IMAGE_SIZES)) throw new MediaError(400, "invalid_request", "shape must be square, landscape or portrait.");
     await limit("image", Number(env.DAILY_IMAGE_LIMIT) || DEFAULT_DAILY_IMAGE_LIMIT);
     const model = imageModel(env, sticker);
     const safety = await safetyIdentifier(uid);
     const edit = (keyed) => {
       const form = new FormData();
-      form.append("image", image.blob, image.fileName);
+      // With references, every picture goes as image[]: the first is the one to edit, the rest keep a character consistent.
+    form.append(references.length ? "image[]" : "image", image.blob, image.fileName);
+    references.forEach((r, i) => form.append("image[]", r.blob, `reference-${i + 1}.${r.fileName.split(".").pop()}`));
+    if (shape !== undefined) form.append("size", sticker ? IMAGE_SIZES.square : IMAGE_SIZES[shape]);
       form.append("prompt", stickerPrompt(prompt, sticker, keyed));
       form.append("model", model);
       form.append("n", "1");
