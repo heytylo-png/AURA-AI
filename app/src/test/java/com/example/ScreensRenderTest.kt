@@ -24,6 +24,7 @@ import com.example.ui.theme.AuraTheme
 import com.example.viewmodel.AuraViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -132,8 +133,13 @@ class ScreensRenderTest {
         rule.onNodeWithTag("drive_push_to_talk").assertExists()
         rule.onNodeWithTag("drive_status").assertTextEquals("Hold to talk")
 
-        rule.onNodeWithTag("end_drive").performClick()
+        rule.onNodeWithTag("end_drive").assertExists()
+        // End the drive and wait for its summary work, so the database isn't closed under it.
+        var ending: kotlinx.coroutines.Job? = null
+        rule.runOnUiThread { ending = viewModel.endDrive() }
+        runBlocking { ending?.join() }
         rule.waitForIdle()
         assertTrue(!viewModel.driveMode.value)
+        assertEquals(1, viewModel.selectedTab.value)
     }
 }
