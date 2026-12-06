@@ -83,7 +83,7 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
                 androidx.compose.material3.TextButton(onClick = {
                     viewModel.clearDriveSummary()
                     viewModel.setShowSettings(false)
-                    viewModel.setSelectedTab(1)
+                    viewModel.setSelectedTab(3)
                 }) { Text("Review") }
             },
             dismissButton = {

@@ -25,6 +25,8 @@ enum class ActionType(val title: String) {
     /** Change the text of a memory saved from chat. */
     EDIT_MEMORY("Memory change"),
     ADD_NOTEBOOK_ENTRY("Notebook entry"),
+    /** A song for the shared Spotify playlist, found by search when approved. */
+    ADD_SONG("Song"),
     EDIT_NOTEBOOK_ENTRY("Notebook change"),
     /** Remove a library item (undoable for a short time, see [ItemRemoval]). */
     DELETE_PICTURE("Remove picture"),

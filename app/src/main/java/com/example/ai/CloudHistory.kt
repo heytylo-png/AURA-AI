@@ -95,6 +95,7 @@ object CloudHistory {
                 removal && com.example.data.model.ItemRemoval.undone(action) -> "the user approved it, then undid it, so nothing was removed"
                 removal -> "the user approved it and it was removed"
                 change -> "the user approved it and it was changed"
+                action.actionType == com.example.data.model.ActionType.ADD_SONG -> "the user approved it and it was added to the playlist"
                 else -> "the user approved it and it was saved"
             }
             ActionStatus.FAILED ->

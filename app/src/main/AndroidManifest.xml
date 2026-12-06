@@ -34,6 +34,21 @@
             </intent-filter>
         </activity>
 
+        <!-- Spotify's sign-in answer comes back here (aura-spotify://callback). -->
+        <activity
+            android:name=".spotify.SpotifyCallbackActivity"
+            android:exported="true"
+            android:noHistory="true"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="aura-spotify" android:host="callback" />
+            </intent-filter>
+        </activity>
+
         <!-- Hands a picture or video to another app when the user taps Share. -->
         <provider
             android:name="androidx.core.content.FileProvider"

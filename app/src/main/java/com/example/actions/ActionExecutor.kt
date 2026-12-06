@@ -54,7 +54,9 @@ class ActionExecutor(
     private val db: AppDatabase,
     private val clock: () -> Long = System::currentTimeMillis,
     /** Copies a chat picture into the library and returns the library file name (needs the app's files). */
-    private val copyToLibrary: (suspend (String) -> String)? = null
+    private val copyToLibrary: (suspend (String) -> String)? = null,
+    /** Finds a song on Spotify and adds it to the shared playlist (title, artist); null when unavailable. */
+    private val addSong: (suspend (String, String) -> Unit)? = null
 ) {
     private val taskActionDao = db.taskActionDao()
     private val memoryDao = db.memoryDao()
@@ -74,6 +76,12 @@ class ActionExecutor(
         }
 
         return try {
+            // A network call never runs inside the database transaction.
+            if (action.actionType == ActionType.ADD_SONG) {
+                val payload = JSONObject(action.payloadJson)
+                val add = addSong ?: error("Spotify isn't available here.")
+                add(payload.optString("title"), payload.optString("artist"))
+            }
             db.withTransaction {
                 perform(action)
                 taskActionDao.updateActionStatus(actionId, ActionStatus.APPROVED_EXECUTED, clock())
@@ -269,6 +277,7 @@ class ActionExecutor(
                 }
                 memoryDao.updateMemory(updated)
             }
+            ActionType.ADD_SONG -> Unit // added to Spotify before the transaction (see [execute])
             ActionType.ADD_NOTEBOOK_ENTRY -> {
                 val clean = requireNotNull(
                     com.example.data.model.NotebookRules.clean(payload.optString("title"), payload.optString("body"), payload.optString("openQuestion"))
@@ -374,7 +383,7 @@ class ActionExecutor(
             ActionType.COMPLETE_TODO, ActionType.EDIT_TODO, ActionType.SAVE_PICTURE,
             ActionType.EDIT_PICTURE, ActionType.EDIT_MEMORY,
             ActionType.DELETE_PICTURE, ActionType.DELETE_MEMORY, ActionType.DELETE_PROGRAM,
-            ActionType.ADD_NOTEBOOK_ENTRY, ActionType.EDIT_NOTEBOOK_ENTRY
+            ActionType.ADD_NOTEBOOK_ENTRY, ActionType.EDIT_NOTEBOOK_ENTRY, ActionType.ADD_SONG
         )
 
         /** Whether approving this type can actually do anything. The UI hides Approve otherwise. */
