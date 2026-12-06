@@ -121,7 +121,9 @@ class HybridAiEngine(
         /** The newest picture Starai made in this chat (chat image name), so Claude may propose saving it. */
         newestPicture: String? = null,
         /** Library items and programs Claude may propose changing; sent only with proposals and sharing on. */
-        ownItems: CloudItems? = null
+        ownItems: CloudItems? = null,
+        /** The user's expression stickers switch. */
+        allowExpressions: Boolean = false
     ): Flow<HybridAiState> = flow {
         emit(HybridAiState.Starting)
         val online = isOnline()
@@ -237,7 +239,8 @@ class HybridAiEngine(
             videoFrames = videoFrames,
             referenceLabels = references.filter { it.bytes != null }.map { it.label },
             attachmentNote = listOfNotNull(referenceNote(references), attachmentNote).joinToString("\n\n").ifEmpty { null },
-            ownItems = ownItems
+            ownItems = ownItems,
+            allowExpressions = allowExpressions
         ).forCloud(sharePersonalContext).copy(
             openTodos = sharedTodos.take(CloudTodos.MAX),
             openTodosTotal = if (sharedTodos.isEmpty()) 0 else maxOf(sharedTodosTotal, sharedTodos.take(CloudTodos.MAX).size),

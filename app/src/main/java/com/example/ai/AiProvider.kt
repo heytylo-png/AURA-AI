@@ -48,7 +48,9 @@ data class AiProviderRequest(
     /** The project being chatted in, only if the user turned on sharing for it (see [CloudProjects]). */
     val sharedProject: CloudProject? = null,
     /** Library items and programs Claude may propose changing or removing (see [CloudItems]); personal context. */
-    val ownItems: CloudItems? = null
+    val ownItems: CloudItems? = null,
+    /** Starai may end the reply with a `<<mood:...>>` tag (the user's expression stickers switch). */
+    val allowExpressions: Boolean = false
 )
 
 /** A named library item Claude may propose changing or removing. [fileName] stays on the phone (card thumbnail). */

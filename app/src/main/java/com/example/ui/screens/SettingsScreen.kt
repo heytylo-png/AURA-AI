@@ -336,6 +336,8 @@ fun SettingsScreen(
                 }
             }
 
+            com.example.ui.components.ExpressionStickersCard(viewModel)
+
             com.example.ui.components.BackupCard(viewModel)
 
             // Due-date reminders: on the phone only; nothing is sent anywhere.
