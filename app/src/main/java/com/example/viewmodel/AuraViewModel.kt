@@ -1059,19 +1059,40 @@ class AuraViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Starts a drive in a new chat. Voice replies are always on while driving. */
+    private val drivePrefs = application.getSharedPreferences("aura_drive", android.content.Context.MODE_PRIVATE)
+    private var driveStartedAt = 0L
+
+    /**
+     * Starts a drive in the chat that's open, so Starai keeps the conversation (#115). With no chat
+     * open, it continues the last drive's chat, or makes one and remembers it. Voice replies are
+     * always on while driving. The Spotify opener runs on its own and never touches the chat.
+     */
     fun startDrive() {
         if (_driveMode.value) return
         stopVoice()
         _driveSummary.value = null
         driveNote = null
+        driveStartedAt = System.currentTimeMillis()
         startOpener()
         viewModelScope.launch {
-            val title = com.example.voice.DriveMode.sessionTitle(System.currentTimeMillis())
-            val id = chatRepository.createNewSession(title = title, projectId = null)
-            _activeProject.value = null
-            _activeSession.value = chatRepository.getSessionById(id) ?: ChatSessionEntity(id = id, title = title)
-            loadChatMessages()
+            val lastDrive = drivePrefs.getLong("last_session", -1L).takeIf { it > 0 }
+            val existing = com.example.voice.DriveMode.sessionToContinue(_activeSession.value?.id, lastDrive) { id ->
+                chatRepository.getSessionById(id) != null
+            }
+            val id = if (existing != null) {
+                if (_activeSession.value?.id != existing) {
+                    _activeSession.value = chatRepository.getSessionById(existing)
+                    loadChatMessages()
+                }
+                existing
+            } else {
+                val title = com.example.voice.DriveMode.sessionTitle(driveStartedAt)
+                val newId = chatRepository.createNewSession(title = title, projectId = _activeProject.value?.id)
+                _activeSession.value = chatRepository.getSessionById(newId) ?: ChatSessionEntity(id = newId, title = title)
+                loadChatMessages()
+                newId
+            }
+            drivePrefs.edit().putLong("last_session", id).apply()
             driveSessionId = id
             _driveMode.value = true
         }
@@ -1083,11 +1104,13 @@ class AuraViewModel @JvmOverloads constructor(
         cancelSend()
         stopVoice()
         _driveMode.value = false
+        // Back to the chat the drive was in, with its spoken turns.
+        _selectedTab.value = 1
         val session = driveSessionId ?: return
         driveSessionId = null
         viewModelScope.launch {
-            val actions = chatRepository.getMessagesForSession(session).first()
-                .mapNotNull { it.proposedActionId }.distinct().mapNotNull { taskActionDao.getActionById(it) }
+            val actions = com.example.voice.DriveMode.actionIdsSince(chatRepository.getMessagesForSession(session).first(), driveStartedAt)
+                .mapNotNull { taskActionDao.getActionById(it) }
             val waiting = com.example.voice.DriveMode.waiting(actions).size
             _driveSummary.value = listOfNotNull(
                 com.example.voice.DriveMode.summary(_identity.value.name, waiting).takeIf { waiting > 0 },

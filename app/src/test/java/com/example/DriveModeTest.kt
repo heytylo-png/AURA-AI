@@ -58,3 +58,24 @@ class DriveModeTest {
         assertEquals(3, DriveMode.MAX_MISSES)
     }
 }
+
+class DriveSessionTest {
+    @Test
+    fun aDriveContinuesTheOpenChatOrTheLastDriveChat() = kotlinx.coroutines.runBlocking {
+        val alive = setOf(7L)
+        assertEquals(3L, DriveMode.sessionToContinue(open = 3L, lastDrive = 7L) { it in alive })
+        assertEquals(7L, DriveMode.sessionToContinue(open = null, lastDrive = 7L) { it in alive })
+        // The last drive's chat was deleted, or there never was one: a new chat is made.
+        assertEquals(null, DriveMode.sessionToContinue(open = null, lastDrive = 9L) { it in alive })
+        assertEquals(null, DriveMode.sessionToContinue(open = null, lastDrive = null) { it in alive })
+    }
+
+    @Test
+    fun onlySuggestionsFromThisDriveAreCounted() {
+        fun msg(at: Long, action: Long?) = com.example.data.model.ChatMessageEntity(
+            sessionId = 1, sender = com.example.data.model.Sender.AI, text = "t", timestamp = at, proposedActionId = action
+        )
+        val messages = listOf(msg(100, 1), msg(200, null), msg(300, 2), msg(400, 2), msg(500, 3))
+        assertEquals(listOf(2L, 3L), DriveMode.actionIdsSince(messages, since = 250))
+    }
+}
