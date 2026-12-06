@@ -125,7 +125,9 @@ class HybridAiEngine(
         /** The user's expression stickers switch. */
         allowExpressions: Boolean = false,
         /** The Notebook entries to send (the user's notebook switch); null = none. */
-        notebook: CloudNotebook? = null
+        notebook: CloudNotebook? = null,
+        /** Drive mode is on. */
+        drive: Boolean = false
     ): Flow<HybridAiState> = flow {
         emit(HybridAiState.Starting)
         val online = isOnline()
@@ -243,7 +245,8 @@ class HybridAiEngine(
             attachmentNote = listOfNotNull(referenceNote(references), attachmentNote).joinToString("\n\n").ifEmpty { null },
             ownItems = ownItems,
             allowExpressions = allowExpressions,
-            notebook = notebook
+            notebook = notebook,
+            drive = drive
         ).forCloud(sharePersonalContext).copy(
             openTodos = sharedTodos.take(CloudTodos.MAX),
             openTodosTotal = if (sharedTodos.isEmpty()) 0 else maxOf(sharedTodosTotal, sharedTodos.take(CloudTodos.MAX).size),

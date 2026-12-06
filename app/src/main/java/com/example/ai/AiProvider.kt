@@ -52,7 +52,9 @@ data class AiProviderRequest(
     /** Starai may end the reply with a `<<mood:...>>` tag (the user's expression stickers switch). */
     val allowExpressions: Boolean = false,
     /** The Notebook, bounded (the user's "Share Notebook with Starai" switch); null = not sent. */
-    val notebook: CloudNotebook? = null
+    val notebook: CloudNotebook? = null,
+    /** Drive mode is on: replies are spoken, short and unhurried. */
+    val drive: Boolean = false
 )
 
 /** A named library item Claude may propose changing or removing. [fileName] stays on the phone (card thumbnail). */
