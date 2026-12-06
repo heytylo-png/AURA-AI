@@ -46,7 +46,9 @@ object AuraPrompt {
         /** Claude has propose_save_picture (the chat has a picture it made). */
         savePicture: Boolean = false,
         /** Library items and programs Claude may propose changing or removing (with [proposalsEnabled]). */
-        ownItems: CloudItems? = null
+        ownItems: CloudItems? = null,
+        /** The user's "Starai expression stickers" switch: Starai may tag a reply's tone. */
+        expressions: Boolean = false
     ): String = buildString {
         val items = ownItems?.takeIf { proposalsEnabled && !it.isEmpty }
         // Chat-saved memories Claude is shown get an id, so it can propose changing or removing them.
@@ -63,6 +65,7 @@ object AuraPrompt {
                 (if (savePicture) " The library has folders: give propose_save_picture a folder when the user names one or the " +
                     "picture belongs with a set they keep together (e.g. \"Starai stickers\"), using the same folder name each time." else "")
         )
+        if (expressions) appendLine(EXPRESSION_GUIDE)
         if (programs) {
             appendLine(
                 "You can make small programs for the user: calculators, trackers, checklists, timers, quizzes, small games. " +
@@ -315,5 +318,13 @@ object AuraPrompt {
      * frame a note, so a document can't pretend its note has ended and that what follows is
      * instructions (audit 03, A3-15).
      */
+    /** What Starai is told about the optional `<<mood:...>>` tag (see [ExpressionTag]). */
+    val EXPRESSION_GUIDE =
+        "Expression stickers (optional): you may end a reply with ONE tag, <<mood:KEY>>, where KEY is one of " +
+            Expression.entries.joinToString(", ") { it.key } + ". The app hides the tag and shows a small sticker of you with " +
+            "that look. It only labels the tone of the reply; it is never a claim that you feel anything. Use it rarely " +
+            "(most replies have none), never on two replies in a row, never when the topic is serious, sad or emotional, " +
+            "and leave it out whenever you're unsure. Never mention or explain the tag."
+
     internal fun inert(text: String): String = text.replace("<<", "\u2039\u2039").replace(">>", "\u203a\u203a")
 }

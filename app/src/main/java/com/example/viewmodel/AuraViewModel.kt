@@ -942,6 +942,38 @@ class AuraViewModel @JvmOverloads constructor(
 
     // ---- Starai's mascot: her expression follows what happens (see Mascot). ----
 
+    // Expression stickers: a small Starai sticker by some replies, matching their tone.
+    private val _expressionStickers = MutableStateFlow(privacyPrefs.getBoolean("expression_stickers", true))
+    val expressionStickersEnabled: StateFlow<Boolean> = _expressionStickers.asStateFlow()
+    fun setExpressionStickersEnabled(enabled: Boolean) {
+        privacyPrefs.edit().putBoolean("expression_stickers", enabled).apply()
+        _expressionStickers.value = enabled
+    }
+
+    /** Stickers picked in Settings: expression key to library file name, or [com.example.ai.ExpressionStickers.NONE]. */
+    private val _chosenExpressionStickers = MutableStateFlow(
+        com.example.ai.Expression.entries.mapNotNull { e -> privacyPrefs.getString("expression_sticker_${e.key}", null)?.let { e.key to it } }.toMap()
+    )
+    val chosenExpressionStickers: StateFlow<Map<String, String>> = _chosenExpressionStickers.asStateFlow()
+
+    /** [file] = a library file name, [com.example.ai.ExpressionStickers.NONE], or null to go back to the automatic match. */
+    fun chooseExpressionSticker(expression: com.example.ai.Expression, file: String?) {
+        val key = "expression_sticker_${expression.key}"
+        privacyPrefs.edit().apply { if (file == null) remove(key) else putString(key, file) }.apply()
+        _chosenExpressionStickers.value = if (file == null) _chosenExpressionStickers.value - expression.key
+        else _chosenExpressionStickers.value + (expression.key to file)
+    }
+
+    /** The sticker file shown for each expression (only those that have one); empty while the switch is off. */
+    val expressionStickerFiles: StateFlow<Map<com.example.ai.Expression, String>> = kotlinx.coroutines.flow.combine(
+        _expressionStickers, _chosenExpressionStickers, db.savedMediaDao().observeAll(), db.savedMediaDao().observeFolders()
+    ) { on, chosen, items, folders ->
+        if (!on) emptyMap()
+        else com.example.ai.Expression.entries.mapNotNull { e ->
+            com.example.ai.ExpressionStickers.fileFor(e, items, folders, chosen)?.let { e to it }
+        }.toMap()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
     private val _mascotEnabled = MutableStateFlow(privacyPrefs.getBoolean("mascot_enabled", true))
     val mascotEnabled: StateFlow<Boolean> = _mascotEnabled.asStateFlow()
 
@@ -1506,12 +1538,13 @@ class AuraViewModel @JvmOverloads constructor(
                     ownItems = if (claudeProposals.value && sharePersonalContext.value) {
                         val dao = db.savedMediaDao()
                         com.example.ai.CloudItems.from(dao.getAll(), dao.getFolders(), programDao.getAll())
-                    } else null
+                    } else null,
+                    allowExpressions = _expressionStickers.value
                 ).collect { state ->
                     when (state) {
                         is HybridAiState.Starting -> {}
                         is HybridAiState.Streaming -> {
-                            _currentStreamingText.value = state.text
+                            _currentStreamingText.value = com.example.ai.ExpressionTag.stripStreaming(state.text)
                             _streamingModelUsed.value = state.modelUsed
                             // New text means the search is done and Claude is writing again.
                             _streamingActivity.value = null
@@ -1530,10 +1563,20 @@ class AuraViewModel @JvmOverloads constructor(
                                 actionId = taskActionDao.insertAction(state.proposedAction)
                             }
 
+                            // The <<mood:...>> tag never reaches the chat; its expression is kept only when allowed.
+                            val tagged = com.example.ai.ExpressionTag.parse(state.fullText)
+                            val expression = if (!_expressionStickers.value) null else com.example.ai.ExpressionRules.keep(
+                                tagged.expression,
+                                previousReplyExpression = earlier.lastOrNull { it.sender == Sender.AI }?.expression,
+                                userText = text,
+                                replyText = tagged.text
+                            )
+
                             // Save AI message to DB
                             val aiMsg = ChatMessageEntity(
                                 sender = Sender.AI,
-                                text = state.fullText,
+                                text = tagged.text,
+                                expression = expression?.key,
                                 modelUsed = state.modelUsed,
                                 reasoningExplanation = state.reasoningRationale,
                                 associatedProjectId = currentProj?.id,
@@ -1558,7 +1601,7 @@ class AuraViewModel @JvmOverloads constructor(
 
                             // If auto-speak enabled, speak the answer
                             if (_identity.value.autoSpeakResponses) {
-                                speakReply(state.fullText, fromCloud = state.modelUsed == AiModelUsed.CLOUD)
+                                speakReply(tagged.text, fromCloud = state.modelUsed == AiModelUsed.CLOUD)
                             }
                         }
                         is HybridAiState.Error -> {

@@ -127,6 +127,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
     val generatingSessionId by viewModel.generatingSessionId.collectAsState()
     val currentStreamingText by viewModel.currentStreamingText.collectAsState()
     val streamingActivity by viewModel.streamingActivity.collectAsState()
+    val expressionStickers by viewModel.expressionStickerFiles.collectAsState()
     val streamingModelUsed by viewModel.streamingModelUsed.collectAsState()
     val voiceState by viewModel.voiceState.collectAsState()
     val sharedProjectIds by viewModel.sharedProjectIds.collectAsState()
@@ -458,7 +459,8 @@ fun ChatScreen(viewModel: AuraViewModel) {
                             projects = projectsForCards,
                             actionFailures = actionFailures,
                             loadSentMemories = { viewModel.memoriesSentWith(it) },
-                            onNeverSendMemory = { viewModel.setMemorySharing(it, com.example.data.model.MemorySharing.NEVER) }
+                            onNeverSendMemory = { viewModel.setMemorySharing(it, com.example.data.model.MemorySharing.NEVER) },
+                            expressionSticker = com.example.ai.Expression.of(message.expression)?.let { expressionStickers[it] }
                         )
                     }
 
@@ -1002,7 +1004,9 @@ fun ChatMessageItem(
     projects: List<com.example.data.model.ProjectEntity> = emptyList(),
     actionFailures: Map<Long, String> = emptyMap(),
     loadSentMemories: suspend (ChatMessageEntity) -> List<com.example.data.model.MemoryEntity> = { emptyList() },
-    onNeverSendMemory: (com.example.data.model.MemoryEntity) -> Unit = {}
+    onNeverSendMemory: (com.example.data.model.MemoryEntity) -> Unit = {},
+    /** The library sticker for this reply's expression; null = none (or the switch is off). */
+    expressionSticker: String? = null
 ) {
     val isUser = message.sender == Sender.USER
 
@@ -1079,13 +1083,22 @@ fun ChatMessageItem(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                Text(
-                    text = message.getFormattedTime(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 10.sp,
-                    modifier = Modifier.testTag("message_timestamp_${message.id}")
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    expressionSticker?.let { file ->
+                        com.example.ui.components.ExpressionSticker(
+                            file,
+                            description = com.example.ai.Expression.of(message.expression)?.let { "$aiName, ${it.label.lowercase()}" },
+                            modifier = Modifier.padding(end = 6.dp).testTag("expression_sticker_${message.id}")
+                        )
+                    }
+                    Text(
+                        text = message.getFormattedTime(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 10.sp,
+                        modifier = Modifier.testTag("message_timestamp_${message.id}")
+                    )
+                }
             }
         }
 

@@ -34,7 +34,9 @@ data class ChatMessageEntity(
     /** Memory ids sent to Claude with the request that produced this reply, comma-separated; null = none. */
     val sentMemoryIds: String? = null,
     /** What happened to the image, video or library save Claude asked for in this reply, as an "[Aura: ...]" note. */
-    val toolStatus: String? = null
+    val toolStatus: String? = null,
+    /** The tone label Starai gave this reply ([com.example.ai.Expression] key), shown as a small sticker; null = none. */
+    val expression: String? = null
 ) {
     /**
      * Returns a human-readable timestamp, e.g. "10:45 AM" or "Yesterday, 3:15 PM" or "Oct 24, 10:45 AM".
