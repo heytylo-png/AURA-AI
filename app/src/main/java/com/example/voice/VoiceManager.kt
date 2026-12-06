@@ -161,7 +161,13 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
     fun startListening(
         onResult: (String) -> Unit,
         onPartial: (String) -> Unit = {},
-        onError: (String) -> Unit = {}
+        onError: (String) -> Unit = {},
+        /** Silence (ms) the recognizer should wait before deciding speech ended; null = its default. Not every recognizer honours it. */
+        silenceMs: Long? = null,
+        /** Called when the recognizer hears speech start. */
+        onSpeechStart: () -> Unit = {},
+        /** Called when the recognizer ends without a result (any error, including the user stopping it). */
+        onEnded: () -> Unit = {}
     ) {
         stopSpeaking()
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
@@ -179,6 +185,10 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                silenceMs?.let {
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, it)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, it)
+                }
             }
 
             speechRecognizer?.setRecognitionListener(object : RecognitionListener {
@@ -188,6 +198,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
 
                 override fun onBeginningOfSpeech() {
                     _voiceState.value = VoiceState.LISTENING
+                    onSpeechStart()
                 }
 
                 override fun onRmsChanged(rmsdB: Float) {}
@@ -202,6 +213,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
                     Log.e(TAG, "SpeechRecognizer error: $error")
                     _voiceState.value = VoiceState.IDLE
                     VoiceErrors.message(error)?.let(onError)
+                    onEnded()
                 }
 
                 override fun onResults(results: Bundle?) {
@@ -211,6 +223,8 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
                     if (!spoken.isNullOrBlank()) {
                         _recognizedText.value = spoken
                         onResult(spoken)
+                    } else {
+                        onEnded()
                     }
                 }
 
@@ -231,6 +245,15 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
             Log.e(TAG, "Failed to start SpeechRecognizer", e)
             _voiceState.value = VoiceState.IDLE
             onError("Voice input couldn't start.")
+        }
+    }
+
+    /** Stops recording but keeps what was heard: the recognizer still delivers its result (push-to-talk release). */
+    fun finishListening() {
+        try {
+            speechRecognizer?.stopListening()
+        } catch (e: Exception) {
+            Log.w(TAG, "finishListening failed", e)
         }
     }
 

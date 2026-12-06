@@ -79,3 +79,25 @@ class DriveSessionTest {
         assertEquals(listOf(2L, 3L), DriveMode.actionIdsSince(messages, since = 250))
     }
 }
+
+class DriveListeningTest {
+    @Test
+    fun shortPausesAreJoinedIntoOneMessage() {
+        var buffer = ""
+        buffer = com.example.voice.DriveListening.join(buffer, " I said ")
+        buffer = com.example.voice.DriveListening.join(buffer, "we should leave at six")
+        assertEquals("I said we should leave at six", buffer)
+        assertEquals("one", com.example.voice.DriveListening.join("", "one"))
+    }
+
+    @Test
+    fun oneOrTwoWordsWaitTwiceAsLong() {
+        val l = com.example.voice.DriveListening
+        assertEquals(3000L, l.graceMs("looks like", 1500))
+        assertEquals(1500L, l.graceMs("looks like rain later", 1500))
+        // The setting is kept within its range.
+        assertEquals(l.MAX_SILENCE_MS, l.graceMs("a b c", 60_000))
+        assertEquals(l.MIN_SILENCE_MS, l.graceMs("a b c", 10))
+        assertEquals(0, l.words("   "))
+    }
+}

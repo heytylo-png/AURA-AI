@@ -1062,6 +1062,35 @@ class AuraViewModel @JvmOverloads constructor(
     private val drivePrefs = application.getSharedPreferences("aura_drive", android.content.Context.MODE_PRIVATE)
     private var driveStartedAt = 0L
 
+    private val _driveMuted = MutableStateFlow(drivePrefs.getBoolean("muted", false))
+    /** The drive mic is off until the user unmutes; kept across turns and drives. */
+    val driveMuted: StateFlow<Boolean> = _driveMuted.asStateFlow()
+    /** [remember] = false for an automatic pause (nothing heard several times), which isn't saved. */
+    fun setDriveMuted(muted: Boolean, remember: Boolean = true) {
+        _driveMuted.value = muted
+        if (remember) drivePrefs.edit().putBoolean("muted", muted).apply()
+    }
+
+    private val _drivePushToTalk = MutableStateFlow(drivePrefs.getBoolean("push_to_talk", false))
+    /** Push-to-talk: the mic listens only while the drive button is held. */
+    val drivePushToTalk: StateFlow<Boolean> = _drivePushToTalk.asStateFlow()
+    fun setDrivePushToTalk(on: Boolean) {
+        _drivePushToTalk.value = on
+        drivePrefs.edit().putBoolean("push_to_talk", on).apply()
+    }
+
+    private val _driveSilenceMs = MutableStateFlow(
+        drivePrefs.getLong("silence_ms", com.example.voice.DriveListening.DEFAULT_SILENCE_MS)
+            .coerceIn(com.example.voice.DriveListening.MIN_SILENCE_MS, com.example.voice.DriveListening.MAX_SILENCE_MS)
+    )
+    /** How long a pause must last before what was said is sent. */
+    val driveSilenceMs: StateFlow<Long> = _driveSilenceMs.asStateFlow()
+    fun setDriveSilenceMs(ms: Long) {
+        val v = ms.coerceIn(com.example.voice.DriveListening.MIN_SILENCE_MS, com.example.voice.DriveListening.MAX_SILENCE_MS)
+        _driveSilenceMs.value = v
+        drivePrefs.edit().putLong("silence_ms", v).apply()
+    }
+
     /**
      * Starts a drive in the chat that's open, so Starai keeps the conversation (#115). With no chat
      * open, it continues the last drive's chat, or makes one and remembers it. Voice replies are
