@@ -319,6 +319,25 @@ object CloudProposals {
                 }
             }
             "propose_edit_notebook_entry" -> notebookEdit(input, notebook, reason, now)
+            "propose_song" -> {
+                val title = input.optString("title").trim().replace(Regex("\\s+"), " ")
+                val artist = input.optString("artist").trim().replace(Regex("\\s+"), " ")
+                when {
+                    title.isEmpty() || artist.isEmpty() -> Result.Dropped("the song had no title or artist")
+                    title.length > 200 || artist.length > 200 -> Result.Dropped("the song's title or artist was too long")
+                    else -> Result.Card(
+                        TaskActionEntity(
+                            title = "Add song to playlist",
+                            description = "$title \u2014 $artist",
+                            actionType = ActionType.ADD_SONG,
+                            reasoning = reason,
+                            payloadJson = JSONObject().put("title", title).put("artist", artist).toString(),
+                            status = ActionStatus.PROPOSED,
+                            createdAt = now
+                        )
+                    )
+                }
+            }
             else -> Result.Dropped("Aura doesn't support \"${call.name.take(40)}\"")
         }
     }

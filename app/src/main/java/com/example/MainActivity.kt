@@ -17,6 +17,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         openRequestedTab(intent)
+        handleSpotifyRedirect(intent)
         enableEdgeToEdge()
 
         setContent {
@@ -30,6 +31,15 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         openRequestedTab(intent)
+        handleSpotifyRedirect(intent)
+    }
+
+    /** Spotify's sign-in answer, handed over by [com.example.spotify.SpotifyCallbackActivity]. */
+    private fun handleSpotifyRedirect(intent: android.content.Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme != com.example.spotify.SpotifyAuth.SCHEME) return
+        intent.data = null
+        auraViewModel.finishSpotifySignIn(data.toString())
     }
 
     /** A tapped reminder opens the Tasks tab. Only known tabs are accepted. */

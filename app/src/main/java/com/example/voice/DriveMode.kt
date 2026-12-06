@@ -18,7 +18,8 @@ object DriveMode {
             "unhurried, with natural pauses (commas and full stops). No markdown, lists, headings, links, emoji or code, " +
             "and nothing the user would need to look at or tap. Never ask them to look at the screen. Anything you propose " +
             "with a tool (a to-do, a memory, a notebook entry) waits until the drive ends, when they approve or dismiss it; " +
-            "say it's saved for after the drive, never that it's done. If they sound stressed or something needs their " +
+            "say it's saved for after the drive, never that it's done. Now and then, when a song would suit the moment, " +
+            "you can suggest one for your shared playlist with propose_song (it waits too). If they sound stressed or something needs their " +
             "attention on the road, keep it very brief."
 
     /** The chat a drive is held in. */

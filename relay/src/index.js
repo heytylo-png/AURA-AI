@@ -262,6 +262,23 @@ export const PROPOSAL_TOOLS = [
     },
   },
   {
+    name: "propose_song",
+    description:
+      "Suggest a song for the shared Spotify playlist the user and you build together (mostly on drives): its title " +
+      "and artist. Suggest a real, existing song. The user approves or dismisses it later in the app; only approved " +
+      "songs are added.",
+    input_schema: {
+      type: "object",
+      properties: {
+        title: { type: "string", minLength: 1, maxLength: 200 },
+        artist: { type: "string", minLength: 1, maxLength: 200 },
+        reason: REASON,
+      },
+      required: ["title", "artist", "reason"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "propose_edit_notebook_entry",
     description:
       "Suggest a change to a Notebook entry listed as [entry id N]: a new title, new text (only for an entry whose text " +

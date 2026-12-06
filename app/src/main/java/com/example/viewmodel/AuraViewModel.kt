@@ -84,7 +84,7 @@ class AuraViewModel @JvmOverloads constructor(
                 ?: throw IllegalStateException("That picture is no longer on this phone.")
             com.example.data.model.MediaLibrary.copyIn(app, source)
         }
-    })
+    }, addSong = { title, artist -> spotify.addSong(title, artist) })
     private val userSettingsDao = db.userSettingsDao()
 
     val userSettings: StateFlow<UserSettingsEntity> = userSettingsDao.getUserSettings()
@@ -960,11 +960,112 @@ class AuraViewModel @JvmOverloads constructor(
     val driveSummary: StateFlow<String?> = _driveSummary.asStateFlow()
     fun clearDriveSummary() { _driveSummary.value = null }
 
+    // ---- Spotify ----
+    private val spotifyStore = com.example.spotify.SpotifyStore(application)
+    private val spotify = com.example.spotify.SpotifyClient(spotifyStore)
+    private val _spotifyConnected = MutableStateFlow(spotifyStore.connected)
+    val spotifyConnected: StateFlow<Boolean> = _spotifyConnected.asStateFlow()
+    private val _spotifyClientId = MutableStateFlow(spotifyStore.clientId)
+    val spotifyClientId: StateFlow<String> = _spotifyClientId.asStateFlow()
+    private val _spotifyPlayOpener = MutableStateFlow(spotifyStore.playOpener)
+    val spotifyPlayOpener: StateFlow<Boolean> = _spotifyPlayOpener.asStateFlow()
+    private val _spotifyMessage = MutableStateFlow<String?>(null)
+    /** The last sign-in result or problem, shown on the Spotify card. */
+    val spotifyMessage: StateFlow<String?> = _spotifyMessage.asStateFlow()
+
+    fun setSpotifyClientId(id: String) {
+        spotifyStore.clientId = id
+        _spotifyClientId.value = spotifyStore.clientId
+    }
+
+    fun setSpotifyPlayOpener(on: Boolean) {
+        spotifyStore.playOpener = on
+        _spotifyPlayOpener.value = on
+    }
+
+    /** Starts the Spotify sign-in; returns the page to open, or null (with a message) if the Client ID is wrong. */
+    fun spotifySignInUrl(): String? {
+        val id = spotifyStore.clientId
+        if (!com.example.spotify.SpotifyAuth.validClientId(id)) {
+            _spotifyMessage.value = "Paste the Client ID from your Spotify developer app first (32 letters and numbers)."
+            return null
+        }
+        val verifier = com.example.spotify.SpotifyAuth.randomToken()
+        val state = com.example.spotify.SpotifyAuth.randomToken(16)
+        spotifyStore.pendingVerifier = verifier
+        spotifyStore.pendingState = state
+        _spotifyMessage.value = null
+        return com.example.spotify.SpotifyAuth.authorizeUrl(id, com.example.spotify.SpotifyAuth.challenge(verifier), state)
+    }
+
+    /** Spotify's redirect after sign-in (aura-spotify://callback?...). */
+    fun finishSpotifySignIn(uri: String) {
+        when (val result = com.example.spotify.SpotifyAuth.parseCallback(uri, spotifyStore.pendingState)) {
+            is com.example.spotify.SpotifyAuth.Callback.Failed -> {
+                spotifyStore.pendingVerifier = null
+                spotifyStore.pendingState = null
+                _spotifyMessage.value = result.message
+            }
+            is com.example.spotify.SpotifyAuth.Callback.Code -> viewModelScope.launch {
+                _spotifyMessage.value = runCatching { spotify.exchange(result.code) }
+                    .fold({ "Spotify is connected." }, { it.message ?: "Spotify sign-in failed." })
+                _spotifyConnected.value = spotifyStore.connected
+            }
+        }
+    }
+
+    fun disconnectSpotify() {
+        spotifyStore.signOut()
+        _spotifyConnected.value = false
+        _spotifyMessage.value = "Spotify is disconnected. Aura forgot its sign-in."
+    }
+
+    /** One quiet note about the opener, shown after the drive (never interrupts it). */
+    private var driveNote: String? = null
+
+    private fun startOpener() {
+        if (!spotifyStore.connected || !spotifyStore.playOpener) return
+        viewModelScope.launch {
+            var result = spotify.playOpener()
+            if (result is com.example.spotify.PlayResult.NoDevice) {
+                // No Spotify device is open: open Spotify on this phone, then try once more.
+                val app = getApplication<Application>()
+                val opened = runCatching {
+                    app.startActivity(
+                        android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(result.trackUri))
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }.isSuccess
+                if (opened) {
+                    kotlinx.coroutines.delay(4000)
+                    result = spotify.play(result.trackUri)
+                    // Back to the drive screen (Android may not allow it; then the user switches back).
+                    runCatching {
+                        app.startActivity(
+                            android.content.Intent(app, com.example.MainActivity::class.java)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                        )
+                    }
+                }
+            }
+            driveNote = when (result) {
+                com.example.spotify.PlayResult.Played -> null
+                com.example.spotify.PlayResult.PremiumRequired ->
+                    "The opener didn't play: Spotify only lets apps start songs on Premium accounts."
+                is com.example.spotify.PlayResult.NoDevice -> "The opener didn't play: Spotify wasn't open on any device."
+                is com.example.spotify.PlayResult.Failed -> "The opener didn't play: ${result.message}"
+            }
+            _spotifyConnected.value = spotifyStore.connected
+        }
+    }
+
     /** Starts a drive in a new chat. Voice replies are always on while driving. */
     fun startDrive() {
         if (_driveMode.value) return
         stopVoice()
         _driveSummary.value = null
+        driveNote = null
+        startOpener()
         viewModelScope.launch {
             val title = com.example.voice.DriveMode.sessionTitle(System.currentTimeMillis())
             val id = chatRepository.createNewSession(title = title, projectId = null)
@@ -988,7 +1089,11 @@ class AuraViewModel @JvmOverloads constructor(
             val actions = chatRepository.getMessagesForSession(session).first()
                 .mapNotNull { it.proposedActionId }.distinct().mapNotNull { taskActionDao.getActionById(it) }
             val waiting = com.example.voice.DriveMode.waiting(actions).size
-            if (waiting > 0) _driveSummary.value = com.example.voice.DriveMode.summary(_identity.value.name, waiting)
+            _driveSummary.value = listOfNotNull(
+                com.example.voice.DriveMode.summary(_identity.value.name, waiting).takeIf { waiting > 0 },
+                driveNote
+            ).joinToString("\n\n").ifEmpty { null }
+            driveNote = null
         }
     }
 
