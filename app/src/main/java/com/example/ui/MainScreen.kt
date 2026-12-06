@@ -68,6 +68,30 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
         }
     }
 
+    val driving by viewModel.driveMode.collectAsState()
+    if (driving) {
+        com.example.ui.screens.DriveScreen(viewModel)
+        return
+    }
+    val driveSummary by viewModel.driveSummary.collectAsState()
+    driveSummary?.let { summary ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = viewModel::clearDriveSummary,
+            title = { Text("Drive ended") },
+            text = { Text(summary) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    viewModel.clearDriveSummary()
+                    viewModel.setShowSettings(false)
+                    viewModel.setSelectedTab(1)
+                }) { Text("Review") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = viewModel::clearDriveSummary) { Text("Later") }
+            }
+        )
+    }
+
     if (showSettings) {
         SettingsScreen(
             viewModel = viewModel,

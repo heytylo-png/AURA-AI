@@ -744,10 +744,12 @@ class AuraViewModel @JvmOverloads constructor(
         val text = com.example.voice.SpeechText.prepare(markdown)
         if (text.isBlank()) return
         val pitch = _identity.value.voicePitch
-        val speed = _identity.value.voiceSpeed
+        val speed = _identity.value.voiceSpeed * if (_driveMode.value) com.example.voice.DriveMode.SPEED_FACTOR else 1f
         speechJob?.cancel()
         voiceManager.stopAll()
         if (!fromCloud || !_elevenLabsVoice.value || !cloudChatEnabled.value) {
+            // While driving, show "speaking" at once so the hands-free loop doesn't open the mic in the gap.
+            if (_driveMode.value) voiceManager.markPreparing()
             phoneVoice(text, pitch, speed)
             return
         }
@@ -944,6 +946,51 @@ class AuraViewModel @JvmOverloads constructor(
     val isGenerating: StateFlow<Boolean> = _isGenerating.asStateFlow()
 
     // ---- Starai's mascot: her expression follows what happens (see Mascot). ----
+
+    // ---- Drive mode ----
+    private val _driveMode = MutableStateFlow(false)
+    /** A hands-free drive is on: the app shows only the drive screen. */
+    val driveMode: StateFlow<Boolean> = _driveMode.asStateFlow()
+    private var driveSessionId: Long? = null
+    private val _driveBusy = MutableStateFlow(false)
+    /** A drive turn is between "sent" and "reply handed to the voice": the mic must stay closed. */
+    val driveBusy: StateFlow<Boolean> = _driveBusy.asStateFlow()
+    private val _driveSummary = MutableStateFlow<String?>(null)
+    /** After a drive: what Starai suggested and is waiting for a decision; null = nothing to show. */
+    val driveSummary: StateFlow<String?> = _driveSummary.asStateFlow()
+    fun clearDriveSummary() { _driveSummary.value = null }
+
+    /** Starts a drive in a new chat. Voice replies are always on while driving. */
+    fun startDrive() {
+        if (_driveMode.value) return
+        stopVoice()
+        _driveSummary.value = null
+        viewModelScope.launch {
+            val title = com.example.voice.DriveMode.sessionTitle(System.currentTimeMillis())
+            val id = chatRepository.createNewSession(title = title, projectId = null)
+            _activeProject.value = null
+            _activeSession.value = chatRepository.getSessionById(id) ?: ChatSessionEntity(id = id, title = title)
+            loadChatMessages()
+            driveSessionId = id
+            _driveMode.value = true
+        }
+    }
+
+    /** Ends the drive and says what's waiting for approval (the cards are in the chat and in Approvals). */
+    fun endDrive() {
+        if (!_driveMode.value) return
+        cancelSend()
+        stopVoice()
+        _driveMode.value = false
+        val session = driveSessionId ?: return
+        driveSessionId = null
+        viewModelScope.launch {
+            val actions = chatRepository.getMessagesForSession(session).first()
+                .mapNotNull { it.proposedActionId }.distinct().mapNotNull { taskActionDao.getActionById(it) }
+            val waiting = com.example.voice.DriveMode.waiting(actions).size
+            if (waiting > 0) _driveSummary.value = com.example.voice.DriveMode.summary(_identity.value.name, waiting)
+        }
+    }
 
     // ---- Notebook ----
     private val notebookDao = db.notebookDao()
@@ -1528,6 +1575,7 @@ class AuraViewModel @JvmOverloads constructor(
         val currentProj = _activeProject.value
         // Set before anything else runs, so a second tap can't send the message twice.
         _isGenerating.value = true
+        if (_driveMode.value) _driveBusy.value = true
         _currentStreamingText.value = ""
         _streamingModelUsed.value = null
 
@@ -1636,7 +1684,8 @@ class AuraViewModel @JvmOverloads constructor(
                         com.example.ai.CloudItems.from(dao.getAll(), dao.getFolders(), programDao.getAll())
                     } else null,
                     allowExpressions = _expressionStickers.value,
-                    notebook = if (_shareNotebook.value) com.example.ai.CloudNotebook.from(notebookDao.getAll()) else null
+                    notebook = if (_shareNotebook.value) com.example.ai.CloudNotebook.from(notebookDao.getAll()) else null,
+                    drive = _driveMode.value
                 ).collect { state ->
                     when (state) {
                         is HybridAiState.Starting -> {}
@@ -1697,13 +1746,15 @@ class AuraViewModel @JvmOverloads constructor(
                             state.librarySave?.let { saveAttachmentsToLibrary(imageNames, it, replyId) }
 
                             // If auto-speak enabled, speak the answer
-                            if (_identity.value.autoSpeakResponses) {
+                            if (_identity.value.autoSpeakResponses || _driveMode.value) {
                                 speakReply(tagged.text, fromCloud = state.modelUsed == AiModelUsed.CLOUD)
                             }
+                            _driveBusy.value = false
                         }
                         is HybridAiState.Error -> {
                             reactMascot(com.example.ui.components.StaraiMood.ANNOYED)
                             _isGenerating.value = false
+                            _driveBusy.value = false
                             _currentStreamingText.value = null
                             _streamingActivity.value = null
                             val errorMsg = ChatMessageEntity(
@@ -1742,6 +1793,7 @@ class AuraViewModel @JvmOverloads constructor(
                 // Whatever happened (finished, failed or cancelled), the chat must accept messages again.
                 // (If the chat was cleared or deleted meanwhile, [cancelSend] already did this.)
                 if (sendJob === thisJob) {
+                    _driveBusy.value = false
                     sendJob = null
                     _generatingSessionId.value = null
                     _isGenerating.value = false
@@ -1770,6 +1822,7 @@ class AuraViewModel @JvmOverloads constructor(
     private fun cancelSend() {
         sendJob?.cancel()
         sendJob = null
+        _driveBusy.value = false
         _generatingSessionId.value = null
         _isGenerating.value = false
         _currentStreamingText.value = null
