@@ -45,3 +45,26 @@ object DriveMode {
     fun summary(aiName: String, waiting: Int): String =
         "$aiName suggested ${if (waiting == 1) "one thing" else "$waiting things"} while you drove. Nothing changes until you approve."
 }
+
+/**
+ * Joining what's said across short pauses, so "I said" ... "we should leave at six" goes as one
+ * message. After each result Aura keeps listening for a grace window; speech that starts within it is
+ * joined on. One or two words wait twice as long, since they're rarely a whole thought.
+ */
+object DriveListening {
+    const val DEFAULT_SILENCE_MS = 1500L
+    const val MIN_SILENCE_MS = 1000L
+    const val MAX_SILENCE_MS = 3000L
+    /** How long push-to-talk lets the recognizer run quietly while the button is held. */
+    const val HOLD_SILENCE_MS = 10_000L
+
+    fun words(text: String): Int = text.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+
+    fun graceMs(buffer: String, silenceMs: Long): Long {
+        val base = silenceMs.coerceIn(MIN_SILENCE_MS, MAX_SILENCE_MS)
+        return if (words(buffer) <= 2) base * 2 else base
+    }
+
+    fun join(buffer: String, next: String): String =
+        listOf(buffer.trim(), next.trim()).filter { it.isNotEmpty() }.joinToString(" ")
+}

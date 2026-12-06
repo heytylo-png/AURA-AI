@@ -338,6 +338,8 @@ fun SettingsScreen(
 
             com.example.ui.components.ExpressionStickersCard(viewModel)
 
+            com.example.ui.components.DriveSettingsCard(viewModel)
+
             com.example.ui.components.SpotifyCard(viewModel)
 
             com.example.ui.components.BackupCard(viewModel)

@@ -11,8 +11,19 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,13 +61,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.viewmodel.AuraViewModel
+import com.example.voice.DriveAudioFocus
+import com.example.voice.DriveListening
 import com.example.voice.DriveMode
 import com.example.voice.VoiceState
 
 /**
- * The drive screen: black, nearly empty, and hands-free. Starai listens, answers aloud, then listens
- * again. Tap anywhere to pause or resume; "End drive" (or Back) returns to the app.
+ * The drive screen: black, nearly empty. Hands-free, Starai listens, answers aloud, then listens
+ * again; short pauses are joined into one message. The big button mutes the mic (it stays muted
+ * until unmuted), or in push-to-talk is held to talk. Long-press it to switch modes.
+ * "End drive" (or Back) returns to the chat.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun DriveScreen(viewModel: AuraViewModel) {
     val context = LocalContext.current
@@ -64,15 +80,19 @@ fun DriveScreen(viewModel: AuraViewModel) {
     val generating by viewModel.isGenerating.collectAsState()
     val busy by viewModel.driveBusy.collectAsState()
     val identity by viewModel.identity.collectAsState()
-    var paused by remember { mutableStateOf(false) }
+    val muted by viewModel.driveMuted.collectAsState()
+    val pushToTalk by viewModel.drivePushToTalk.collectAsState()
+    val silenceMs by viewModel.driveSilenceMs.collectAsState()
     var misses by remember { mutableIntStateOf(0) }
+    var holding by remember { mutableStateOf(false) }
+    // What's been heard so far, waiting for the pause to end (hands-free only).
+    var buffer by remember { mutableStateOf("") }
+    var speechStarted by remember { mutableStateOf(false) }
+    var graceKey by remember { mutableIntStateOf(0) }
     var hasMic by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
-    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        hasMic = granted
-        if (!granted) paused = true
-    }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> hasMic = granted }
 
     BackHandler { viewModel.endDrive() }
 
@@ -83,48 +103,102 @@ fun DriveScreen(viewModel: AuraViewModel) {
         onDispose { view.keepScreenOn = false }
     }
 
+    // Music dips while the mic is live or Starai speaks, and comes back shortly after.
+    val focus = remember { DriveAudioFocus(context) }
+    DisposableEffect(Unit) { onDispose { focus.release() } }
+    LaunchedEffect(voiceState) {
+        if (voiceState == VoiceState.IDLE) {
+            kotlinx.coroutines.delay(800)
+            focus.release()
+        } else {
+            focus.hold()
+        }
+    }
+
     LaunchedEffect(Unit) { if (!hasMic) micPermission.launch(Manifest.permission.RECORD_AUDIO) }
 
-    // The hands-free loop: whenever nothing is being heard, thought or said, listen again.
-    LaunchedEffect(voiceState, generating, busy, paused, hasMic) {
-        if (paused || !hasMic || generating || busy || voiceState != VoiceState.IDLE) return@LaunchedEffect
-        kotlinx.coroutines.delay(400)
+    fun send() {
+        val text = buffer.trim()
+        buffer = ""
+        speechStarted = false
+        if (text.isNotEmpty()) viewModel.sendMessage(text)
+    }
+
+    // Muting (or switching to push-to-talk) closes the mic at once and drops anything half-heard.
+    LaunchedEffect(muted, pushToTalk) {
+        if (muted || pushToTalk) {
+            viewModel.voiceManager.stopListening()
+            buffer = ""
+            speechStarted = false
+        }
+    }
+
+    // Hands-free: whenever nothing is being heard, thought or said, listen (again).
+    LaunchedEffect(voiceState, generating, busy, muted, pushToTalk, hasMic) {
+        if (muted || pushToTalk || !hasMic || generating || busy || voiceState != VoiceState.IDLE) return@LaunchedEffect
+        if (buffer.isEmpty()) kotlinx.coroutines.delay(400)
         viewModel.voiceManager.startListening(
+            silenceMs = silenceMs,
+            onSpeechStart = { speechStarted = true },
             onResult = { spoken ->
                 misses = 0
-                viewModel.sendMessage(spoken)
+                buffer = DriveListening.join(buffer, spoken)
+                speechStarted = false
             },
             onError = {
-                misses += 1
-                if (misses >= DriveMode.MAX_MISSES) {
-                    paused = true
-                    misses = 0
+                if (buffer.isEmpty()) {
+                    misses += 1
+                    if (misses >= DriveMode.MAX_MISSES) {
+                        misses = 0
+                        viewModel.setDriveMuted(true, remember = false)
+                    }
+                }
+            },
+            onEnded = {
+                // Speech started but nothing came of it: give the pause timer a fresh start.
+                if (speechStarted) {
+                    speechStarted = false
+                    graceKey++
                 }
             }
         )
     }
 
+    // After something was heard: if no new speech starts within the grace window, send it all.
+    LaunchedEffect(buffer, graceKey) {
+        if (buffer.isEmpty()) return@LaunchedEffect
+        kotlinx.coroutines.delay(DriveListening.graceMs(buffer, silenceMs))
+        if (!speechStarted) {
+            viewModel.voiceManager.stopListening()
+            send()
+        }
+    }
+
     val status = when {
         !hasMic -> "Microphone needed"
-        paused -> "Paused · tap to talk"
+        pushToTalk && holding -> "Listening"
         generating || busy -> "Thinking"
         voiceState == VoiceState.SPEAKING -> "Speaking"
-        voiceState == VoiceState.PROCESSING -> "Thinking"
+        muted && !pushToTalk -> "Muted"
         voiceState == VoiceState.LISTENING -> "Listening"
-        else -> "…"
+        voiceState == VoiceState.PROCESSING -> "Thinking"
+        pushToTalk -> "Hold to talk"
+        buffer.isNotEmpty() -> "Listening"
+        else -> "\u2026"
     }
-    val active = !paused && hasMic
+    val live = hasMic && voiceState != VoiceState.IDLE
     val pulse = rememberInfiniteTransition(label = "drive")
     val scale by pulse.animateFloat(
         initialValue = 0.92f,
-        targetValue = if (active && voiceState != VoiceState.IDLE) 1.08f else 0.96f,
+        targetValue = if (live) 1.08f else 0.96f,
         animationSpec = infiniteRepeatable(tween(if (voiceState == VoiceState.SPEAKING) 700 else 1400), RepeatMode.Reverse),
         label = "pulse"
     )
     val ring = when {
-        !active -> Color(0xFF3A3A3A)
-        voiceState == VoiceState.LISTENING -> Color(0xFF7FD1AE)
         voiceState == VoiceState.SPEAKING -> Color(0xFFB9A4FF)
+        muted && !pushToTalk -> Color(0xFFE07A6E)
+        voiceState == VoiceState.LISTENING -> Color(0xFF7FD1AE)
+        !hasMic -> Color(0xFF3A3A3A)
         else -> Color(0xFF8A8A8A)
     }
 
@@ -133,17 +207,6 @@ fun DriveScreen(viewModel: AuraViewModel) {
             .fillMaxSize()
             .background(Color.Black)
             .testTag("drive_screen")
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
-                if (!hasMic) {
-                    micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                } else if (paused) {
-                    misses = 0
-                    paused = false
-                } else {
-                    paused = true
-                    viewModel.stopVoice()
-                }
-            }
             .safeDrawingPadding()
     ) {
         Column(
@@ -160,14 +223,84 @@ fun DriveScreen(viewModel: AuraViewModel) {
                     Box(Modifier.size(110.dp).clip(CircleShape).background(ring))
                 }
                 Spacer(Modifier.height(32.dp))
-                Text(status, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium)
+                Text(status, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("drive_status"))
             }
-            Button(
-                onClick = { viewModel.endDrive() },
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A), contentColor = Color.White),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth().height(72.dp).testTag("end_drive")
-            ) { Text("End drive", fontSize = 22.sp) }
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                val buttonShape = RoundedCornerShape(20.dp)
+                val talkModifier = Modifier.fillMaxWidth().height(96.dp).clip(buttonShape)
+                if (!hasMic) {
+                    Box(
+                        talkModifier.background(Color(0xFF2A2A2A)).combinedClickable(onClick = { micPermission.launch(Manifest.permission.RECORD_AUDIO) }),
+                        contentAlignment = Alignment.Center
+                    ) { Text("Allow microphone", color = Color.White, fontSize = 22.sp) }
+                } else if (pushToTalk) {
+                    // Push-to-talk: only what's said while held is heard; releasing sends it.
+                    Box(
+                        talkModifier
+                            .background(if (holding) Color(0xFF1F5C47) else Color(0xFF2A2A2A))
+                            .border(2.dp, if (holding) Color(0xFF7FD1AE) else Color(0xFF3A3A3A), buttonShape)
+                            .semantics { contentDescription = "Hold to talk. Long-press to switch to hands-free." }
+                            .testTag("drive_push_to_talk")
+                            .pointerInput(silenceMs) {
+                                detectTapGestures(
+                                    onLongPress = { if (!holding) viewModel.setDrivePushToTalk(false) },
+                                    onPress = {
+                                        if (generating || busy) return@detectTapGestures
+                                        holding = true
+                                        viewModel.stopVoice()
+                                        viewModel.voiceManager.startListening(
+                                            silenceMs = DriveListening.HOLD_SILENCE_MS,
+                                            onResult = { spoken -> viewModel.sendMessage(spoken.trim()) }
+                                        )
+                                        tryAwaitRelease()
+                                        holding = false
+                                        viewModel.voiceManager.finishListening()
+                                    }
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Text(if (holding) "Release to send" else "Hold to talk", color = Color.White, fontSize = 24.sp)
+                        }
+                    }
+                } else {
+                    // Mute: closes the mic completely (the system mic indicator goes off) until unmuted.
+                    Box(
+                        talkModifier
+                            .background(if (muted) Color(0xFF5C2620) else Color(0xFF2A2A2A))
+                            .border(2.dp, if (muted) Color(0xFFE07A6E) else Color(0xFF3A3A3A), buttonShape)
+                            .semantics { contentDescription = if (muted) "Unmute microphone" else "Mute microphone" }
+                            .testTag("drive_mute")
+                            .combinedClickable(
+                                onClick = {
+                                    misses = 0
+                                    viewModel.setDriveMuted(!muted)
+                                },
+                                onLongClick = { viewModel.setDrivePushToTalk(true) }
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (muted) Icons.Default.MicOff else Icons.Default.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Text(if (muted) "Muted \u00b7 tap to unmute" else "Mute", color = Color.White, fontSize = 24.sp)
+                        }
+                    }
+                }
+                TextButton(onClick = { viewModel.setDrivePushToTalk(!pushToTalk) }) {
+                    Text(if (pushToTalk) "Switch to hands-free" else "Switch to push-to-talk", color = Color(0xFF9A9A9A), fontSize = 15.sp)
+                }
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { viewModel.endDrive() },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A), contentColor = Color.White),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.fillMaxWidth().height(72.dp).testTag("end_drive")
+                ) { Text("End drive", fontSize = 22.sp) }
+            }
         }
     }
 }

@@ -6,6 +6,8 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertTextEquals
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AppDatabase
 import com.example.data.model.AiModelUsed
@@ -103,5 +105,35 @@ class ScreensRenderTest {
         }
         rule.runOnUiThread { viewModel.setShowSettings(true) }
         capture("settings")
+    }
+
+    @Test fun driveScreenMutesAndSwitchesToPushToTalk() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        app.getSharedPreferences("aura_drive", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        seed(app)
+        val viewModel = AuraViewModel(app)
+        rule.setContent { AuraTheme(darkTheme = true) { MainScreen(viewModel = viewModel) } }
+        rule.runOnUiThread { viewModel.startDrive() }
+        rule.waitUntil(5_000) { viewModel.driveMode.value }
+        rule.onNodeWithTag("drive_screen").assertExists()
+        capture("drive")
+
+        rule.onNodeWithTag("drive_mute").performClick()
+        rule.waitForIdle()
+        assertTrue(viewModel.driveMuted.value)
+        rule.onNodeWithTag("drive_status").assertTextEquals("Muted")
+        // Muting is remembered for later drives.
+        assertTrue(app.getSharedPreferences("aura_drive", android.content.Context.MODE_PRIVATE).getBoolean("muted", false))
+        capture("drive_muted")
+
+        rule.runOnUiThread { viewModel.setDrivePushToTalk(true) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("drive_push_to_talk").assertExists()
+        rule.onNodeWithTag("drive_status").assertTextEquals("Hold to talk")
+
+        rule.onNodeWithTag("end_drive").performClick()
+        rule.waitForIdle()
+        assertTrue(!viewModel.driveMode.value)
     }
 }
