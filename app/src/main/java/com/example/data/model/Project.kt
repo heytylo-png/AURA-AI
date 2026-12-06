@@ -31,7 +31,9 @@ data class ProjectEntity(
     val status: ProjectStatus = ProjectStatus.PLANNING,
     val colorHex: String = "#00F2FE",
     val targetDateMillis: Long = System.currentTimeMillis() + 14L * 24 * 60 * 60 * 1000,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    /** The project folder it's in ([ItemFolderEntity], kind PROJECT); null = Unsorted. */
+    val folderId: Long? = null
 )
 
 @Entity(

@@ -67,8 +67,12 @@ fun TasksScreen(viewModel: AuraViewModel) {
     val openCount = todos.count { !it.done }
 
     var statusFilter by remember { mutableStateOf<ActionStatus?>(null) }
-    var showDone by remember { mutableStateOf(false) }
-    var showDeleted by remember { mutableStateOf(false) }
+    val todoFolders by viewModel.todoFolders.collectAsState()
+    val collapsed by viewModel.collapsedSections.collectAsState()
+    var newFolder by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<com.example.data.model.ItemFolderEntity?>(null) }
+    var deletingFolder by remember { mutableStateOf<com.example.data.model.ItemFolderEntity?>(null) }
+    var moving by remember { mutableStateOf<TodoEntity?>(null) }
     var editing by remember { mutableStateOf<TodoEntity?>(null) }
     // A to-do's picture: shown in the list and in its reminder.
     var pictureFor by remember { mutableStateOf<TodoEntity?>(null) }
@@ -199,10 +203,13 @@ fun TasksScreen(viewModel: AuraViewModel) {
                 deleted = deletedTodos,
                 projects = projects,
                 today = today,
-                showDone = showDone,
-                onShowDone = { showDone = it },
-                showDeleted = showDeleted,
-                onShowDeleted = { showDeleted = it },
+                folders = todoFolders,
+                collapsed = collapsed,
+                onToggleSection = { viewModel.toggleSection(it) },
+                onNewFolder = { newFolder = true },
+                onRenameFolder = { renaming = it },
+                onDeleteFolder = { deletingFolder = it },
+                onMove = { moving = it },
                 onToggle = { viewModel.toggleTodoDone(it) },
                 onEdit = { editing = it },
                 onPicture = { pictureFor = it },
@@ -335,7 +342,29 @@ fun TasksScreen(viewModel: AuraViewModel) {
             initial = todo,
             projects = projects,
             onSave = { t, n, d, p -> viewModel.editTodo(todo, t, n, d, p) },
-            onDismiss = { editing = null }
+            onDismiss = { editing = null },
+            folderName = todoFolders.firstOrNull { it.id == todo.folderId }?.name,
+            onMoveToFolder = { moving = todo }
         )
+    }
+    if (newFolder) {
+        com.example.ui.components.ItemFolderNameDialog(
+            "New to-do folder", "", todoFolders, null, onDismiss = { newFolder = false }
+        ) { viewModel.createItemFolder(com.example.data.model.FolderKind.TODO, it); newFolder = false }
+    }
+    renaming?.let { folder ->
+        com.example.ui.components.ItemFolderNameDialog(
+            "Rename folder", folder.name, todoFolders, folder.id, onDismiss = { renaming = null }
+        ) { viewModel.renameItemFolder(folder, it); renaming = null }
+    }
+    deletingFolder?.let { folder ->
+        com.example.ui.components.DeleteItemFolderDialog(folder, "to-dos", onDismiss = { deletingFolder = null }) {
+            viewModel.deleteItemFolder(folder)
+        }
+    }
+    moving?.let { todo ->
+        com.example.ui.components.ItemFolderMoveDialog(
+            todo.title, todoFolders, todo.folderId, onDismiss = { moving = null }
+        ) { viewModel.moveTodoToFolder(todo, it) }
     }
 }

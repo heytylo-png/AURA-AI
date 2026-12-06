@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,8 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material3.AlertDialog
@@ -48,22 +48,34 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.example.data.local.isCollapsed
+import com.example.data.model.FolderKind
+import com.example.data.model.ItemFolderEntity
+import com.example.data.model.ItemFolders
 import com.example.data.model.ProjectEntity
+import com.example.data.model.Sections
 import com.example.data.model.TodoEntity
 import com.example.data.model.TodoRules
 
 private const val DAY_MS = 86_400_000L
 
-/** The to-do part of the Tasks tab: open to-dos, then collapsible Done and Recently deleted. */
+/**
+ * The to-do part of the Tasks tab: open to-dos (grouped by folder once there are folders), then Done and
+ * Recently deleted. Every header opens and closes; [collapsed] holds what the user changed (see [Sections]).
+ */
 fun LazyListScope.todoItems(
     visible: List<TodoEntity>,
     deleted: List<TodoEntity>,
     projects: List<ProjectEntity>,
     today: Long,
-    showDone: Boolean,
-    onShowDone: (Boolean) -> Unit,
-    showDeleted: Boolean,
-    onShowDeleted: (Boolean) -> Unit,
+    folders: List<ItemFolderEntity>,
+    collapsed: Map<String, Boolean>,
+    onToggleSection: (String) -> Unit,
+    onNewFolder: () -> Unit,
+    onRenameFolder: (ItemFolderEntity) -> Unit,
+    onDeleteFolder: (ItemFolderEntity) -> Unit,
+    /** Long-press: move to another folder. */
+    onMove: (TodoEntity) -> Unit,
     onToggle: (TodoEntity) -> Unit,
     onEdit: (TodoEntity) -> Unit,
     onDelete: (TodoEntity) -> Unit,
@@ -75,65 +87,69 @@ fun LazyListScope.todoItems(
     val open = visible.filter { !it.done }.sortedWith(TodoRules.openOrder)
     val done = visible.filter { it.done }.sortedByDescending { it.doneAt ?: 0 }
     val projectName = { id: Long? -> projects.firstOrNull { it.id == id }?.title }
+    val todosClosed = collapsed.isCollapsed(Sections.TODOS)
 
-    item(key = "todo-header") { SectionHeader("To-dos", "${open.size} open") }
-    if (open.isEmpty()) {
+    item(key = "todo-header") {
+        CollapsibleHeader(
+            "To-dos", "${open.size} open", todosClosed, { onToggleSection(Sections.TODOS) },
+            modifier = Modifier.padding(top = 4.dp), tag = "todo_section_toggle", big = true, onNewFolder = onNewFolder
+        )
+    }
+    if (todosClosed) return
+
+    if (open.isEmpty() && folders.isEmpty()) {
         item(key = "todo-empty") {
             Text(
                 "Nothing to do. Tap + to add a to-do.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 4.dp)
+                modifier = Modifier.padding(vertical = 4.dp).animateItem()
             )
         }
     }
-    items(open, key = { "todo-${it.id}" }) { todo ->
-        TodoRow(todo, projectName(todo.projectId), today, onToggle, onEdit, onDelete, onPicture)
+    ItemFolders.group(open, folders) { it.folderId }.forEach { group ->
+        val key = group.key(FolderKind.TODO)
+        // Without folders the list looks as before: no Unsorted header.
+        val closed = folders.isNotEmpty() && collapsed.isCollapsed(key)
+        if (folders.isNotEmpty()) {
+            item(key = key) {
+                val folder = group.folder
+                CollapsibleHeader(
+                    group.name, if (group.items.isEmpty()) "empty" else "${group.items.size}", closed, { onToggleSection(key) },
+                    modifier = Modifier.animateItem(), tag = "todo_folder_${folder?.id ?: 0}", folder = true,
+                    onRename = folder?.let { { onRenameFolder(it) } }, onDelete = folder?.let { { onDeleteFolder(it) } }
+                )
+            }
+        }
+        if (!closed) items(group.items, key = { "todo-${it.id}" }) { todo ->
+            TodoRow(todo, projectName(todo.projectId), today, onToggle, onEdit, onDelete, onPicture, onMove, Modifier.animateItem())
+        }
     }
     if (done.isNotEmpty()) {
-        item(key = "todo-done-toggle") { Collapser("Done", done.size, showDone, onShowDone, "todo_done_toggle") }
-        if (showDone) items(done, key = { "todo-${it.id}" }) { todo ->
-            TodoRow(todo, projectName(todo.projectId), today, onToggle, onEdit, onDelete, onPicture)
+        val closed = collapsed.isCollapsed(Sections.TODOS_DONE)
+        item(key = "todo-done-toggle") {
+            CollapsibleHeader("Done", "${done.size}", closed, { onToggleSection(Sections.TODOS_DONE) }, Modifier.animateItem(), tag = "todo_done_toggle")
+        }
+        if (!closed) items(done, key = { "todo-${it.id}" }) { todo ->
+            TodoRow(todo, projectName(todo.projectId), today, onToggle, onEdit, onDelete, onPicture, onMove, Modifier.animateItem())
         }
     }
     if (deleted.isNotEmpty()) {
-        item(key = "todo-deleted-toggle") { Collapser("Recently deleted", deleted.size, showDeleted, onShowDeleted, "todo_deleted_toggle") }
-        if (showDeleted) {
+        val closed = collapsed.isCollapsed(Sections.TODOS_DELETED)
+        item(key = "todo-deleted-toggle") {
+            CollapsibleHeader("Recently deleted", "${deleted.size}", closed, { onToggleSection(Sections.TODOS_DELETED) }, Modifier.animateItem(), tag = "todo_deleted_toggle")
+        }
+        if (!closed) {
             item(key = "todo-deleted-note") {
                 Text(
                     "Kept for ${TodoRules.KEEP_DELETED_DAYS} days, then removed for good.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.animateItem()
                 )
             }
-            items(deleted, key = { "todo-deleted-${it.id}" }) { todo -> DeletedRow(todo, onRestore, onDeleteForever) }
+            items(deleted, key = { "todo-deleted-${it.id}" }) { todo -> DeletedRow(todo, onRestore, onDeleteForever, Modifier.animateItem()) }
         }
-    }
-}
-
-@Composable
-private fun SectionHeader(title: String, detail: String) {
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-        Spacer(Modifier.size(8.dp))
-        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun Collapser(title: String, count: Int, open: Boolean, onChange: (Boolean) -> Unit, tag: String) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .clickable { onChange(!open) }
-            .padding(vertical = 8.dp)
-            .testTag(tag),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Icon(if (open) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.size(6.dp))
-        Text("$title ($count)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -145,11 +161,18 @@ private fun TodoRow(
     onToggle: (TodoEntity) -> Unit,
     onEdit: (TodoEntity) -> Unit,
     onDelete: (TodoEntity) -> Unit,
-    onPicture: (TodoEntity) -> Unit
+    onPicture: (TodoEntity) -> Unit,
+    onMove: (TodoEntity) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val overdue = TodoRules.isOverdue(todo, today)
     Card(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClickLabel = "Edit to-do") { onEdit(todo) }.testTag("todo_${todo.id}"),
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .combinedClickable(
+                onClickLabel = "Edit to-do", onLongClickLabel = "Move to folder",
+                onLongClick = { onMove(todo) }, onClick = { onEdit(todo) }
+            )
+            .testTag("todo_${todo.id}"),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
@@ -204,9 +227,9 @@ private fun TodoRow(
 }
 
 @Composable
-private fun DeletedRow(todo: TodoEntity, onRestore: (TodoEntity) -> Unit, onDeleteForever: (TodoEntity) -> Unit) {
+private fun DeletedRow(todo: TodoEntity, onRestore: (TodoEntity) -> Unit, onDeleteForever: (TodoEntity) -> Unit, modifier: Modifier = Modifier) {
     var confirm by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             todo.title,
             style = MaterialTheme.typography.bodyMedium,
@@ -250,7 +273,10 @@ fun TodoEditorDialog(
     onSave: (title: String, notes: String, dueEpochDay: Long?, projectId: Long?) -> Boolean,
     onDismiss: () -> Unit,
     /** For a new to-do: the project to pre-select. */
-    presetProjectId: Long? = null
+    presetProjectId: Long? = null,
+    /** For a saved to-do: the folder it's in, and a button to move it. */
+    folderName: String? = null,
+    onMoveToFolder: (() -> Unit)? = null
 ) {
     var title by remember { mutableStateOf(initial?.title ?: "") }
     var notes by remember { mutableStateOf(initial?.notes ?: "") }
@@ -301,6 +327,13 @@ fun TodoEditorDialog(
                         projects.forEach { p ->
                             DropdownMenuItem(text = { Text(p.title) }, onClick = { projectId = p.id; pickingProject = false })
                         }
+                    }
+                }
+                if (onMoveToFolder != null) {
+                    OutlinedButton(onClick = { onDismiss(); onMoveToFolder() }, modifier = Modifier.fillMaxWidth().testTag("todo_folder_button")) {
+                        Icon(Icons.Default.Folder, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(folderName ?: com.example.data.model.LibraryFolders.UNSORTED, maxLines = 1)
                     }
                 }
                 Text(

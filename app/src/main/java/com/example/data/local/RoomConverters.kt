@@ -98,4 +98,11 @@ class RoomConverters {
             com.example.data.model.ActionStatus.PROPOSED
         }
     }
+
+    @TypeConverter
+    fun fromFolderKind(kind: com.example.data.model.FolderKind?): String? = kind?.name
+
+    @TypeConverter
+    fun toFolderKind(value: String?): com.example.data.model.FolderKind =
+        com.example.data.model.FolderKind.entries.firstOrNull { it.name == value } ?: com.example.data.model.FolderKind.TODO
 }
