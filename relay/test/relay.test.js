@@ -229,7 +229,8 @@ test("proposal tools are added only when the app asks, and only the relay's own"
   assert.deepEqual(
     withActions.tools.map((t) => t.name),
     ["propose_save_memory", "propose_create_project", "propose_add_milestone", "propose_add_todo",
-      "propose_complete_todo", "propose_edit_todo", "propose_edit_picture", "propose_edit_memory", "propose_delete_item",
+      "propose_complete_todo", "propose_edit_todo", "propose_edit_picture", "propose_edit_memory",
+      "propose_add_notebook_entry", "propose_edit_notebook_entry", "propose_delete_item",
       "propose_upgrade"]
   );
   assert.deepEqual(withActions.tool_choice, { type: "auto", disable_parallel_tool_use: true });

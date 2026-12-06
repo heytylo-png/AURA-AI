@@ -35,6 +35,7 @@ import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.IdentityScreen
 import com.example.ui.screens.MemoryScreen
+import com.example.ui.screens.MemoryTab
 import com.example.ui.screens.ProjectsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TasksScreen
@@ -173,7 +174,7 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
                     onNavigateToChat = { viewModel.setSelectedTab(1) }
                 )
                 3 -> TasksScreen(viewModel = viewModel)
-                4 -> MemoryScreen(viewModel = viewModel)
+                4 -> MemoryTab(viewModel = viewModel)
                 5 -> IdentityScreen(viewModel = viewModel)
             }
         }

@@ -13,6 +13,9 @@ interface TodoDao {
     @Query("SELECT * FROM todos WHERE deletedAt IS NULL")
     fun observeVisible(): Flow<List<TodoEntity>>
 
+    @Query("SELECT * FROM todos WHERE deletedAt IS NULL")
+    suspend fun getVisible(): List<TodoEntity>
+
     @Query("SELECT * FROM todos WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
     fun observeDeleted(): Flow<List<TodoEntity>>
 

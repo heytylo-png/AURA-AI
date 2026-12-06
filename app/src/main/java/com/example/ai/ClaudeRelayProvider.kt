@@ -80,7 +80,8 @@ class ClaudeRelayProvider(
                     programs = request.allowPrograms,
                     ownItems = request.ownItems,
                     savePicture = request.allowSavePicture,
-                    expressions = request.allowExpressions
+                    expressions = request.allowExpressions,
+                    notebook = request.notebook
                 )
             )
             .put("messages", messagesJson(request))

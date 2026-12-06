@@ -50,7 +50,9 @@ data class AiProviderRequest(
     /** Library items and programs Claude may propose changing or removing (see [CloudItems]); personal context. */
     val ownItems: CloudItems? = null,
     /** Starai may end the reply with a `<<mood:...>>` tag (the user's expression stickers switch). */
-    val allowExpressions: Boolean = false
+    val allowExpressions: Boolean = false,
+    /** The Notebook, bounded (the user's "Share Notebook with Starai" switch); null = not sent. */
+    val notebook: CloudNotebook? = null
 )
 
 /** A named library item Claude may propose changing or removing. [fileName] stays on the phone (card thumbnail). */

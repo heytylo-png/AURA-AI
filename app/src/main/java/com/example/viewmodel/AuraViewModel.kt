@@ -774,8 +774,11 @@ class AuraViewModel @JvmOverloads constructor(
         if (!voiceManager.speak(text, pitch, speed)) voiceNotice("The phone's voice isn't ready yet. Try again in a moment.")
     }
 
+    /** A short message on screen. Safe from any thread: a Toast made off the main thread would crash. */
     fun voiceNotice(message: String) {
-        android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_LONG).show()
+        val show = { android.widget.Toast.makeText(getApplication(), message, android.widget.Toast.LENGTH_LONG).show() }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) show()
+        else android.os.Handler(android.os.Looper.getMainLooper()).post { show() }
     }
 
     // Encrypted backup and restore (audit 02, F-03). Nothing leaves the phone except to the file
@@ -941,6 +944,76 @@ class AuraViewModel @JvmOverloads constructor(
     val isGenerating: StateFlow<Boolean> = _isGenerating.asStateFlow()
 
     // ---- Starai's mascot: her expression follows what happens (see Mascot). ----
+
+    // ---- Notebook ----
+    private val notebookDao = db.notebookDao()
+    val notebookEntries: StateFlow<List<com.example.data.model.NotebookEntryEntity>> = notebookDao.observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** "Share Notebook with Starai": the notebook goes with every Claude chat (bounded, see CloudNotebook). */
+    private val _shareNotebook = MutableStateFlow(privacyPrefs.getBoolean("share_notebook", true))
+    val shareNotebook: StateFlow<Boolean> = _shareNotebook.asStateFlow()
+    fun setShareNotebook(enabled: Boolean) {
+        privacyPrefs.edit().putBoolean("share_notebook", enabled).apply()
+        _shareNotebook.value = enabled
+    }
+
+    /** Returns false (and saves nothing) when the title is empty or something is too long. */
+    fun addNotebookEntry(title: String, body: String, openQuestion: String?): Boolean {
+        val clean = com.example.data.model.NotebookRules.clean(title, body, openQuestion) ?: return false
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            notebookDao.insert(com.example.data.model.NotebookEntryEntity(title = clean.title, body = clean.body, openQuestion = clean.openQuestion))
+        }
+        return true
+    }
+
+    fun editNotebookEntry(entry: com.example.data.model.NotebookEntryEntity, title: String, body: String, openQuestion: String?, resolved: Boolean): Boolean {
+        val clean = com.example.data.model.NotebookRules.clean(title, body, openQuestion) ?: return false
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            notebookDao.update(
+                entry.copy(
+                    title = clean.title, body = clean.body, openQuestion = clean.openQuestion,
+                    resolved = resolved && clean.openQuestion != null, updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
+        return true
+    }
+
+    fun setNotebookResolved(entry: com.example.data.model.NotebookEntryEntity, resolved: Boolean) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            notebookDao.update(entry.copy(resolved = resolved && !entry.openQuestion.isNullOrBlank(), updatedAt = System.currentTimeMillis()))
+        }
+    }
+
+    fun deleteNotebookEntry(entry: com.example.data.model.NotebookEntryEntity) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { notebookDao.delete(entry.id) }
+    }
+
+    /** "Entry 1", "Entry 2" to-dos from before the Notebook existed, offered for import until the user says "Not now". */
+    private val _notebookImportDismissed = MutableStateFlow(privacyPrefs.getBoolean("notebook_import_dismissed", false))
+    val notebookImportOffer: StateFlow<List<TodoEntity>> = kotlinx.coroutines.flow.combine(todoDao.observeVisible(), _notebookImportDismissed) { todos, dismissed ->
+        if (dismissed) emptyList() else com.example.data.model.NotebookRules.importable(todos)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun dismissNotebookImport() {
+        privacyPrefs.edit().putBoolean("notebook_import_dismissed", true).apply()
+        _notebookImportDismissed.value = true
+    }
+
+    /** Makes each "Entry N" to-do a notebook entry, then moves the to-dos to Recently deleted (restorable). */
+    fun importEntryTodos() {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            db.withTransaction {
+                com.example.data.model.NotebookRules.importable(todoDao.getVisible()).forEach { todo ->
+                    notebookDao.insert(com.example.data.model.NotebookRules.fromTodo(todo))
+                    todoDao.update(todo.movedToDeleted(now))
+                }
+            }
+            voiceNotice("Imported into the Notebook. The to-dos are in Recently deleted for 30 days.")
+        }
+    }
 
     // Expression stickers: a small Starai sticker by some replies, matching their tone.
     private val _expressionStickers = MutableStateFlow(privacyPrefs.getBoolean("expression_stickers", true))
@@ -1539,7 +1612,8 @@ class AuraViewModel @JvmOverloads constructor(
                         val dao = db.savedMediaDao()
                         com.example.ai.CloudItems.from(dao.getAll(), dao.getFolders(), programDao.getAll())
                     } else null,
-                    allowExpressions = _expressionStickers.value
+                    allowExpressions = _expressionStickers.value,
+                    notebook = if (_shareNotebook.value) com.example.ai.CloudNotebook.from(notebookDao.getAll()) else null
                 ).collect { state ->
                     when (state) {
                         is HybridAiState.Starting -> {}
