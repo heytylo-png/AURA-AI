@@ -39,6 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AddPhotoAlternate
+import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.PlayArrow
@@ -207,6 +208,58 @@ fun ChatScreen(viewModel: AuraViewModel) {
     val roomForImages = com.example.data.model.Attachments.MAX_PICTURES - pendingImages.size
     val roomForVideo = pendingVideo == null
     var attachMenu by remember { mutableStateOf(false) }
+    // An audio clip (or Starai's voice sample) already described by the listener, waiting to be sent.
+    var pendingAudio by remember { mutableStateOf<com.example.data.model.ChatAudio.Heard?>(null) }
+    var listening by remember { mutableStateOf(false) }
+    // "clip" or "voice": the off-phone notice being shown before anything is sent.
+    var audioConfirm by remember { mutableStateOf<String?>(null) }
+    val cloudChatOn by viewModel.cloudChatEnabled.collectAsState()
+    val pickAudio = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            listening = true
+            coroutineScope.launch {
+                viewModel.listenToAudio(uri)
+                    .onSuccess { pendingAudio = it }
+                    .onFailure { viewModel.voiceNotice(it.message ?: "The listener couldn't hear that.") }
+                listening = false
+            }
+        }
+    }
+    audioConfirm?.let { kind ->
+        AlertDialog(
+            onDismissRequest = { audioConfirm = null },
+            title = { Text(if (kind == "voice") "Let ${identity.name} hear her voice?" else "Send a clip to the listener?") },
+            text = {
+                Text(
+                    if (kind == "voice") "${identity.name} can't hear audio. Aura's relay has ElevenLabs read a short line in her voice, " +
+                        "then sends that sample to an OpenAI audio model, which describes how it sounds. ${identity.name} gets only that " +
+                        "description and the voice's ElevenLabs labels, and gives her view of it."
+                    else com.example.data.model.ChatAudio.OFF_PHONE_NOTICE.replace("Starai", identity.name) +
+                        " Clips can be up to ${com.example.data.model.ChatAudio.MAX_SECONDS} seconds."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        audioConfirm = null
+                        if (kind == "voice") {
+                            listening = true
+                            coroutineScope.launch {
+                                viewModel.listenToOwnVoice()
+                                    .onSuccess { pendingAudio = it }
+                                    .onFailure { viewModel.voiceNotice(it.message ?: "The listener couldn't hear that.") }
+                                listening = false
+                            }
+                        } else {
+                            pickAudio.launch("audio/*")
+                        }
+                    },
+                    modifier = Modifier.testTag("confirm_send_audio")
+                ) { Text(if (kind == "voice") "Send to listener" else "Choose a clip") }
+            },
+            dismissButton = { TextButton(onClick = { audioConfirm = null }) { Text("Cancel") } }
+        )
+    }
     // The library: opened from the header to browse, or from the attach menu to pick something to send.
     var libraryOpen by remember { mutableStateOf(false) }
     var libraryPicking by remember { mutableStateOf(false) }
@@ -605,6 +658,19 @@ fun ChatScreen(viewModel: AuraViewModel) {
                     }
                 }
 
+                // A described audio clip waiting to be sent: what Starai will get, shown before sending.
+                pendingAudio?.let { heard ->
+                    PendingAudio(heard, identity.name, onRemove = { pendingAudio = null })
+                }
+                if (listening) {
+                    Text(
+                        text = "Sending the audio to the OpenAI listener\u2026",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, bottom = 6.dp).testTag("audio_listening")
+                    )
+                }
+
                 // The images and video waiting to be sent, each with a way to take it off.
                 if (pendingImages.isNotEmpty() || pendingVideo != null) {
                     Column(modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
@@ -647,7 +713,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
                     Box {
                         IconButton(
                             onClick = { attachMenu = true },
-                            enabled = !preparingImage && (roomForImages > 0 || roomForVideo),
+                            enabled = !preparingImage && !listening && (roomForImages > 0 || roomForVideo || pendingAudio == null),
                             modifier = Modifier.testTag("attach_image_button")
                         ) {
                             Icon(
@@ -670,6 +736,23 @@ fun ChatScreen(viewModel: AuraViewModel) {
                                 onClick = { attachMenu = false; libraryPicking = true },
                                 modifier = Modifier.testTag("attach_from_library")
                             )
+                            for ((kind, label) in listOf("clip" to "Audio clip (described for ${identity.name})", "voice" to "Let ${identity.name} hear her voice")) {
+                                DropdownMenuItem(
+                                    text = { Text(label) },
+                                    leadingIcon = { Icon(Icons.Default.Audiotrack, contentDescription = null) },
+                                    onClick = {
+                                        attachMenu = false
+                                        when {
+                                            pendingAudio != null -> viewModel.voiceNotice("One message can have one audio clip.")
+                                            !cloudChatOn -> viewModel.voiceNotice(
+                                                "Audio needs cloud chat: turn on \"Cloud chat\" in Settings \u2192 Cloud AI."
+                                            )
+                                            else -> audioConfirm = kind
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("attach_audio_$kind")
+                                )
+                            }
                         }
                     }
                     OutlinedTextField(
@@ -698,14 +781,15 @@ fun ChatScreen(viewModel: AuraViewModel) {
                     Spacer(Modifier.width(8.dp))
 
                     // While voice is active the button stays a stop control, even once words appear.
-                    if ((inputText.isNotBlank() || pendingImages.isNotEmpty() || pendingVideo != null) && voiceState == VoiceState.IDLE) {
+                    if ((inputText.isNotBlank() || pendingImages.isNotEmpty() || pendingVideo != null || pendingAudio != null) && voiceState == VoiceState.IDLE) {
                         IconButton(
                             onClick = {
                                 // Keep the text if it can't be sent yet (a reply is still being written).
-                                if (viewModel.sendMessage(inputText, pendingImages, pendingVideo)) {
+                                if (viewModel.sendMessage(inputText, pendingImages, pendingVideo, pendingAudio)) {
                                     inputText = ""
                                     pendingImages = emptyList()
                                     pendingVideo = null
+                                    pendingAudio = null
                                 } else {
                                     viewModel.voiceNotice("${identity.name} is still replying. Your message is kept; send it when the reply is done.")
                                 }
@@ -1328,6 +1412,38 @@ private fun PendingVideo(video: com.example.data.model.ChatVideos.Prepared, onRe
             contentAlignment = Alignment.Center
         ) {
             Icon(Icons.Default.Close, contentDescription = "Remove video", modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+/** The described audio waiting to be sent: what Starai will get, with a way to take it off. */
+@Composable
+private fun PendingAudio(heard: com.example.data.model.ChatAudio.Heard, name: String, onRemove: () -> Unit) {
+    val what = if (heard.voiceSample) "Your voice sample" else "Audio clip, ${com.example.data.model.ChatVideos.formatTime(heard.durationMs)}"
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 6.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(start = 10.dp, top = 6.dp, bottom = 6.dp)
+            .semantics(mergeDescendants = true) {}
+            .testTag("pending_audio"),
+        verticalAlignment = Alignment.Top
+    ) {
+        Icon(Icons.Default.Audiotrack, contentDescription = null, modifier = Modifier.padding(top = 2.dp).size(18.dp))
+        Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+            Text("$what: $name will get this description, not the sound", style = MaterialTheme.typography.labelMedium)
+            Text(
+                text = "Words: \u201c${heard.transcript.ifBlank { "(no words)" }}\u201d\nHow it sounds: ${heard.sound}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 4,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+        }
+        IconButton(onClick = onRemove, modifier = Modifier.testTag("remove_pending_audio")) {
+            Icon(Icons.Default.Close, contentDescription = "Remove audio")
         }
     }
 }
