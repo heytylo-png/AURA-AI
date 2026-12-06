@@ -186,6 +186,42 @@ class RelayMedia(
         }
     }
 
+    /** Sends a 16 kHz mono WAV clip to the relay's listener; returns what it heard. */
+    suspend fun listen(wav: ByteArray, durationMs: Long): Result<com.example.data.model.ChatAudio.Heard> = call {
+        val body = JSONObject()
+            .put("audio", android.util.Base64.encodeToString(wav, android.util.Base64.NO_WRAP))
+            .put("format", "wav")
+        heard(execute(post("/v1/listen", body)), durationMs, null)
+    }
+
+    /** Has Starai's ElevenLabs voice read [text], then has the listener describe it. */
+    suspend fun listenToVoice(text: String): Result<com.example.data.model.ChatAudio.Heard> = call {
+        val body = JSONObject().put("voiceSample", true).put("text", text)
+        heard(execute(post("/v1/listen", body)), estimateSpeechMs(text), text)
+    }
+
+    private fun heard(res: Response, durationMs: Long, sampleText: String?): com.example.data.model.ChatAudio.Heard = res.use {
+        val json = JSONObject(it.body?.string().orEmpty())
+        val sound = json.optString("sound").trim()
+        val transcript = json.optString("transcript").trim()
+        if (sound.isEmpty() && transcript.isEmpty()) throw MediaError("the listener didn't say what it heard")
+        val voice = json.optJSONObject("voice")?.let { v ->
+            val labels = v.optJSONObject("labels")?.let { l -> l.keys().asSequence().associateWith { k -> l.optString(k) } }.orEmpty()
+            com.example.data.model.ChatAudio.voiceSummary(v.optString("name"), v.optString("description"), labels)
+        }.orEmpty()
+        com.example.data.model.ChatAudio.Heard(
+            durationMs = durationMs,
+            transcript = transcript,
+            sound = sound,
+            voiceSample = sampleText != null,
+            sampleText = sampleText.orEmpty(),
+            voice = voice
+        )
+    }
+
+    /** About how long a sample takes to say (the relay doesn't return its length). */
+    private fun estimateSpeechMs(text: String): Long = (text.length * 65L).coerceAtLeast(1000L)
+
     private suspend fun <T> call(block: suspend () -> T): Result<T> = withContext(Dispatchers.IO) {
         try {
             if (relayUrl.isBlank()) throw MediaError("the relay isn't set up in this build")

@@ -1426,6 +1426,24 @@ class AuraViewModel @JvmOverloads constructor(
             runCatching { com.example.data.model.ChatVideos.prepare(getApplication(), uri) }
         }
 
+    /** Decodes a picked audio clip on the phone, then has the relay's OpenAI listener describe it. */
+    suspend fun listenToAudio(uri: android.net.Uri): Result<com.example.data.model.ChatAudio.Heard> {
+        val prepared = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.example.data.model.ChatAudio.prepare(getApplication(), uri) }
+        }
+        val (wav, duration) = prepared.getOrElse { return Result.failure(it) }
+        return relayMedia.listen(wav, duration).recoverCatching { throw IllegalStateException(listenFailed(it)) }
+    }
+
+    /** Has Starai's own voice read a short line, then has the listener describe it. */
+    suspend fun listenToOwnVoice(): Result<com.example.data.model.ChatAudio.Heard> {
+        val name = _identity.value.name.ifBlank { "Starai" }
+        val line = "Hi, it's $name. This is what my voice sounds like when I talk with you."
+        return relayMedia.listenToVoice(line).recoverCatching { throw IllegalStateException(listenFailed(it)) }
+    }
+
+    private fun listenFailed(e: Throwable) = "The listener couldn't hear that: ${e.message ?: "unknown error"}."
+
     /** Whether a picked file is a video (otherwise it's treated as an image). */
     fun isVideo(uri: android.net.Uri): Boolean =
         com.example.data.model.ChatVideos.isVideoType(getApplication<Application>().contentResolver.getType(uri))
@@ -1503,9 +1521,10 @@ class AuraViewModel @JvmOverloads constructor(
     fun sendMessage(
         text: String,
         images: List<com.example.data.model.ChatImages.Prepared> = emptyList(),
-        video: com.example.data.model.ChatVideos.Prepared? = null
+        video: com.example.data.model.ChatVideos.Prepared? = null,
+        audio: com.example.data.model.ChatAudio.Heard? = null
     ): Boolean {
-        if ((text.isBlank() && images.isEmpty() && video == null) || _isGenerating.value) return false
+        if ((text.isBlank() && images.isEmpty() && video == null && audio == null) || _isGenerating.value) return false
         val currentProj = _activeProject.value
         // Set before anything else runs, so a second tap can't send the message twice.
         _isGenerating.value = true
@@ -1554,7 +1573,8 @@ class AuraViewModel @JvmOverloads constructor(
                 val programNote = program?.let { com.example.programs.ProgramChange.noteForClaude(it) }
                 val userMsg = ChatMessageEntity(
                     sender = Sender.USER,
-                    text = text.trim() + (program?.let { "\n\n[Program attached: ${it.title}]" } ?: ""),
+                    text = (text.trim() + (program?.let { "\n\n[Program attached: ${it.title}]" } ?: "") +
+                        (audio?.let { "\n\n" + com.example.data.model.ChatAudio.messageText(it) } ?: "")).trim(),
                     associatedProjectId = currentProj?.id,
                     sessionId = currentSessionId,
                     imageName = com.example.data.model.Attachments.join(imageNames)
@@ -1572,8 +1592,10 @@ class AuraViewModel @JvmOverloads constructor(
                 val projects = projectRepository.getAllProjectsSnapshot()
 
                 hybridAiEngine.processHybridRequest(
-                    prompt = text,
-                    mode = _routingMode.value,
+                    // With a clip, what the listener heard goes with the words (it's stored the same way).
+                    prompt = if (audio == null) text else (text.trim() + "\n\n" + com.example.data.model.ChatAudio.messageText(audio)).trim(),
+                    // A clip is for Starai (Claude): in Auto it isn't answered by the phone's keyword replies.
+                    mode = if (audio != null && _routingMode.value == HybridRoutingMode.AUTO_HYBRID) HybridRoutingMode.FORCE_CLOUD else _routingMode.value,
                     identity = _identity.value,
                     activeMemories = memories,
                     projects = projects,
@@ -1596,7 +1618,8 @@ class AuraViewModel @JvmOverloads constructor(
                         video?.let {
                             com.example.data.model.ChatVideos.noteForClaude(it.durationMs, it.frames, picturesBefore = images.size + references.size)
                         },
-                        programNote
+                        programNote,
+                        audio?.let { com.example.data.model.ChatAudio.noteForClaude(it) }
                     ).joinToString("\n\n").ifEmpty { null },
                     references = references,
                     allowPrograms = programsEnabled.value && cloudChatEnabled.value,

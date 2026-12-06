@@ -31,6 +31,8 @@ OPENAI_VIDEO_MODEL = "sora-2"
 VIDEO_MAX_SECONDS = "8"
 DAILY_IMAGE_LIMIT = "20"
 DAILY_VIDEO_LIMIT = "3"
+# Audio clips (and Starai's voice samples) sent to the OpenAI listener, per user per day.
+DAILY_LISTEN_LIMIT = "30"
 
 # Per-user limits (requests per minute) so a loop or stolen token can't burn credits fast.
 # Spend limits in the Anthropic, ElevenLabs and OpenAI consoles remain the hard cap.

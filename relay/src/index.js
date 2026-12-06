@@ -27,6 +27,7 @@
 
 import { MEDIA_TOOLS, MEDIA_PATHS, MediaError, handleMedia, mediaConfigured } from "./media.js";
 import { keyRejectedMessage } from "./keys.js";
+import { handleListen } from "./listen.js";
 
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
@@ -691,7 +692,8 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         media: mediaConfigured(env),
       });
     }
-    const isMedia = MEDIA_PATHS.includes(url.pathname);
+    const isListen = url.pathname === "/v1/listen";
+    const isMedia = MEDIA_PATHS.includes(url.pathname) || isListen;
     if (url.pathname !== "/v1/chat" && url.pathname !== "/v1/speak" && !isMedia) {
       return json(404, { error: { type: "not_found", message: "Not found." } });
     }
@@ -722,6 +724,20 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
     if (isMedia) {
       try {
         const uid = await authorize();
+        if (isListen) {
+          if (request.method !== "POST") throw new RelayError(405, "method_not_allowed", "Use POST.");
+          if (!mediaConfigured(env)) throw new MediaError(503, "media_not_configured", "The relay has no OpenAI key yet, so it can't listen to audio.");
+          let body;
+          try {
+            body = await request.json();
+          } catch {
+            throw new RelayError(400, "invalid_request", "Body must be valid JSON.");
+          }
+          return await handleListen({
+            body, env, uid, fetchImpl,
+            limit: (kind, daily) => checkLimit(env.MEDIA_LIMITER, uid, kind, daily),
+          });
+        }
         return await handleMedia({
           request, url, env, uid, fetchImpl,
           // Only creating counts: checking on a video or downloading it costs nothing.
