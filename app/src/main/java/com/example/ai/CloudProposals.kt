@@ -46,7 +46,9 @@ object CloudProposals {
         /** The library items and programs Claude was shown; only these can be changed or removed. */
         ownItems: CloudItems? = null,
         /** The chat-saved memories Claude was shown, with ids; only these can be changed or removed. */
-        sharedMemories: List<com.example.data.model.MemoryEntity> = emptyList()
+        sharedMemories: List<com.example.data.model.MemoryEntity> = emptyList(),
+        /** The notebook entries Claude was shown; only these can be changed. */
+        notebook: CloudNotebook? = null
     ): Result {
         val input = runCatching { JSONObject(call.inputJson.ifBlank { "{}" }) }.getOrNull()
             ?: return Result.Dropped("its details weren't valid JSON")
@@ -296,8 +298,88 @@ object CloudProposals {
                 }
             }
             "propose_delete_item" -> deleteItem(input, ownItems, sharedMemories, reason, now)
+            "propose_add_notebook_entry" -> {
+                val question = input.optString("open_question").takeIf { input.has("open_question") }
+                val clean = com.example.data.model.NotebookRules.clean(input.optString("title"), input.optString("body"), question)
+                when {
+                    input.optString("title").isBlank() -> Result.Dropped("the entry had no title")
+                    clean == null -> Result.Dropped("the entry was too long")
+                    else -> Result.Card(
+                        TaskActionEntity(
+                            title = "Add notebook entry",
+                            description = clean.title,
+                            actionType = ActionType.ADD_NOTEBOOK_ENTRY,
+                            reasoning = reason,
+                            payloadJson = JSONObject().put("title", clean.title).put("body", clean.body)
+                                .put("openQuestion", clean.openQuestion ?: "").toString(),
+                            status = ActionStatus.PROPOSED,
+                            createdAt = now
+                        )
+                    )
+                }
+            }
+            "propose_edit_notebook_entry" -> notebookEdit(input, notebook, reason, now)
             else -> Result.Dropped("Aura doesn't support \"${call.name.take(40)}\"")
         }
+    }
+
+    /**
+     * A change to a notebook entry Claude was shown. The text can only be replaced when Claude saw all of it, so
+     * nothing it couldn't read is lost. The card keeps what was shown, so approving can tell if the entry changed.
+     */
+    private fun notebookEdit(input: JSONObject, notebook: CloudNotebook?, reason: String, now: Long): Result {
+        val id = if (input.has("entry_id")) input.optLong("entry_id", -1) else -1
+        val target = notebook?.all?.firstOrNull { it.id == id }
+        val shownTitle = input.optString("entry_title").trim()
+        val newTitle = input.optString("new_title").trim().takeIf { input.has("new_title") }
+        val newBody = input.optString("new_body").trim().takeIf { input.has("new_body") }
+        val newQuestion = input.optString("new_open_question").trim().takeIf { input.has("new_open_question") }
+        val newResolved = if (input.has("resolved")) input.optBoolean("resolved") else null
+        val rules = com.example.data.model.NotebookRules
+        return when {
+            id < 1 -> Result.Dropped("it didn't say which notebook entry")
+            target == null -> Result.Dropped("it named a notebook entry that wasn't in the notebook Aura shared")
+            !com.example.data.model.ItemRemoval.same(shownTitle, target.title) -> Result.Dropped("the entry title didn't match the one listed")
+            newTitle != null && (newTitle.isEmpty() || newTitle.length > rules.MAX_TITLE) -> Result.Dropped("the new title was empty or too long")
+            newBody != null && (target.body == null || target.clipped) -> Result.Dropped("it would replace text Starai wasn't shown in full")
+            newBody != null && newBody.length > rules.MAX_BODY -> Result.Dropped("the new text was too long")
+            newQuestion != null && newQuestion.length > rules.MAX_QUESTION -> Result.Dropped("the open question was too long")
+            newResolved == true && (newQuestion?.isEmpty() ?: (target.openQuestion == null)) -> Result.Dropped("there is no open question to resolve")
+            else -> {
+                val p = JSONObject().put("entryId", id).put("oldTitle", target.title)
+                if (newTitle != null && !com.example.data.model.ItemRemoval.same(newTitle, target.title)) p.put("newTitle", newTitle)
+                if (newBody != null && newBody != target.body) p.put("oldBody", target.body).put("newBody", newBody)
+                if (newQuestion != null && newQuestion != (target.openQuestion ?: "")) p.put("oldQuestion", target.openQuestion ?: "").put("newQuestion", newQuestion)
+                if (newResolved != null && newResolved != target.resolved) p.put("oldResolved", target.resolved).put("newResolved", newResolved)
+                if (!(p.has("newTitle") || p.has("newBody") || p.has("newQuestion") || p.has("newResolved"))) {
+                    Result.Dropped("it didn't change anything")
+                } else Result.Card(
+                    TaskActionEntity(
+                        title = "Change notebook entry",
+                        description = target.title,
+                        actionType = ActionType.EDIT_NOTEBOOK_ENTRY,
+                        reasoning = reason,
+                        payloadJson = p.toString(),
+                        status = ActionStatus.PROPOSED,
+                        createdAt = now
+                    )
+                )
+            }
+        }
+    }
+
+    /** The open question on an "Add notebook entry" card. */
+    fun questionOf(action: TaskActionEntity): String =
+        if (action.actionType != ActionType.ADD_NOTEBOOK_ENTRY) ""
+        else runCatching { JSONObject(action.payloadJson).optString("openQuestion") }.getOrDefault("")
+
+    /** An "Add notebook entry" card with the question the user typed; null when it's too long. */
+    fun withQuestion(action: TaskActionEntity, question: String): TaskActionEntity? {
+        if (action.actionType != ActionType.ADD_NOTEBOOK_ENTRY) return action
+        val q = question.trim().replace(Regex("""\s+"""), " ")
+        if (q.length > com.example.data.model.NotebookRules.MAX_QUESTION) return null
+        val payload = runCatching { JSONObject(action.payloadJson) }.getOrElse { JSONObject() }.put("openQuestion", q)
+        return action.copy(payloadJson = payload.toString())
     }
 
     /** The memories Claude was sent this turn that it may propose changing: only ones saved from chat. */
@@ -398,6 +480,13 @@ object CloudProposals {
                 )
             }
             ActionType.EDIT_MEMORY -> listOf("Before: ${shown(p.optString("oldText"))}", "After: ${shown(p.optString("newText"))}")
+            ActionType.EDIT_NOTEBOOK_ENTRY -> buildList {
+                if (p.has("newTitle")) add("Title: ${shown(p.optString("oldTitle"))} \u2192 ${shown(p.optString("newTitle"))}")
+                if (p.has("newBody")) add("Text: ${shown(p.optString("oldBody").take(200))} \u2192 ${shown(p.optString("newBody").take(200))}")
+                if (p.has("newQuestion")) add("Open question: ${shown(p.optString("oldQuestion"))} \u2192 ${shown(p.optString("newQuestion"))}")
+                if (p.has("newResolved")) add(if (p.optBoolean("newResolved")) "Mark the open question resolved" else "Reopen the open question")
+            }
+            ActionType.ADD_NOTEBOOK_ENTRY -> emptyList()
             else -> emptyList()
         }
     }
@@ -546,6 +635,14 @@ object CloudProposals {
             // Changes and removals of existing items are approved as proposed, after the before/after or warning.
             ActionType.EDIT_PICTURE, ActionType.EDIT_MEMORY,
             ActionType.DELETE_PICTURE, ActionType.DELETE_MEMORY, ActionType.DELETE_PROGRAM -> action
+            ActionType.ADD_NOTEBOOK_ENTRY -> {
+                val clean = com.example.data.model.NotebookRules.clean(main, extra, old.optString("openQuestion")) ?: return null
+                action.copy(
+                    description = clean.title,
+                    payloadJson = JSONObject(old.toString()).put("title", clean.title).put("body", clean.body).toString()
+                )
+            }
+            ActionType.EDIT_NOTEBOOK_ENTRY -> action
             ActionType.CREATE_TODO -> {
                 val (title, notes) = TodoRules.clean(main, extra) ?: return null
                 val payload = JSONObject(old.toString())
@@ -566,6 +663,7 @@ object CloudProposals {
             ActionType.CREATE_TODO -> p.optString("title", action.description) to p.optString("notes")
             ActionType.CREATE_PROGRAM -> p.optString("title", action.description) to ""
             ActionType.SAVE_PICTURE -> p.optString("label", action.description) to p.optString("description")
+            ActionType.ADD_NOTEBOOK_ENTRY -> p.optString("title", action.description) to p.optString("body")
             else -> action.description to ""
         }
     }

@@ -25,7 +25,7 @@ import com.example.data.model.ProgramEntity
  *  2. the new schema file committed under app/schemas/ (written by the build),
  * DatabaseUpgradeTest fails until both exist.
  */
-const val DATABASE_VERSION = 17
+const val DATABASE_VERSION = 18
 
 @Database(
     entities = [
@@ -41,6 +41,7 @@ const val DATABASE_VERSION = 17
         SavedMediaEntity::class,
         com.example.data.model.MediaFolderEntity::class,
         com.example.data.model.ItemFolderEntity::class,
+        com.example.data.model.NotebookEntryEntity::class,
         ProgramEntity::class
     ],
     version = DATABASE_VERSION,
@@ -59,6 +60,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun savedMediaDao(): SavedMediaDao
     abstract fun programDao(): ProgramDao
     abstract fun itemFolderDao(): ItemFolderDao
+    abstract fun notebookDao(): NotebookDao
 
     /**
      * Data Access Object for persisting projects, milestones, and knowledge artifacts.
@@ -219,8 +221,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 17 -> 18: the Notebook. It starts empty; old "Entry N" to-dos can be imported from the app. */
+        val MIGRATION_17_18 = object : Migration(17, 18) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `notebook_entries` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`title` TEXT NOT NULL, `body` TEXT NOT NULL, `openQuestion` TEXT, `resolved` INTEGER NOT NULL, " +
+                        "`createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_notebook_entries_updatedAt` ON `notebook_entries` (`updatedAt`)")
+            }
+        }
+
         /** Every schema upgrade, in order. */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
 
         @Volatile
         private var INSTANCE: AppDatabase? = null

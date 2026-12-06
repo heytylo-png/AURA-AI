@@ -243,6 +243,45 @@ export const PROPOSAL_TOOLS = [
     },
   },
   {
+    name: "propose_add_notebook_entry",
+    description:
+      "Suggest a new entry in the user's Notebook, which you are shown in every chat: a title, its text, and an optional " +
+      "open question still to answer. Use it when the user wants something written down for later. The user edits and " +
+      "approves it in the app.",
+    input_schema: {
+      type: "object",
+      properties: {
+        title: { type: "string", minLength: 1, maxLength: 120 },
+        body: { type: "string", maxLength: 4000, description: "The entry's text." },
+        open_question: { type: "string", maxLength: 300, description: "A question still to answer, if any." },
+        reason: REASON,
+      },
+      required: ["title", "body", "reason"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "propose_edit_notebook_entry",
+    description:
+      "Suggest a change to a Notebook entry listed as [entry id N]: a new title, new text (only for an entry whose text " +
+      "you were shown in full), a new open question (empty to remove it), or marking its question resolved (or open " +
+      "again). Give only what changes. The user sees the before and after and approves it in the app.",
+    input_schema: {
+      type: "object",
+      properties: {
+        entry_id: { type: "integer", minimum: 1, description: "The id shown as [entry id N]." },
+        entry_title: { type: "string", minLength: 1, maxLength: 120, description: "Its title exactly as listed." },
+        new_title: { type: "string", minLength: 1, maxLength: 120 },
+        new_body: { type: "string", maxLength: 4000, description: "The whole new text." },
+        new_open_question: { type: "string", maxLength: 300 },
+        resolved: { type: "boolean" },
+        reason: REASON,
+      },
+      required: ["entry_id", "entry_title", "reason"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "propose_delete_item",
     description:
       "Suggest removing one listed item: a library picture ([picture id N]), a memory ([memory id N]) or a program " +

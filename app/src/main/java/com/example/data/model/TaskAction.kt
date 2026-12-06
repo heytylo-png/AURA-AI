@@ -24,6 +24,8 @@ enum class ActionType(val title: String) {
     EDIT_PICTURE("Picture change"),
     /** Change the text of a memory saved from chat. */
     EDIT_MEMORY("Memory change"),
+    ADD_NOTEBOOK_ENTRY("Notebook entry"),
+    EDIT_NOTEBOOK_ENTRY("Notebook change"),
     /** Remove a library item (undoable for a short time, see [ItemRemoval]). */
     DELETE_PICTURE("Remove picture"),
     /** Remove a memory saved from chat (undoable for a short time). */

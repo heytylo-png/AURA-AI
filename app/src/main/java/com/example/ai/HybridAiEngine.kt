@@ -123,7 +123,9 @@ class HybridAiEngine(
         /** Library items and programs Claude may propose changing; sent only with proposals and sharing on. */
         ownItems: CloudItems? = null,
         /** The user's expression stickers switch. */
-        allowExpressions: Boolean = false
+        allowExpressions: Boolean = false,
+        /** The Notebook entries to send (the user's notebook switch); null = none. */
+        notebook: CloudNotebook? = null
     ): Flow<HybridAiState> = flow {
         emit(HybridAiState.Starting)
         val online = isOnline()
@@ -240,7 +242,8 @@ class HybridAiEngine(
             referenceLabels = references.filter { it.bytes != null }.map { it.label },
             attachmentNote = listOfNotNull(referenceNote(references), attachmentNote).joinToString("\n\n").ifEmpty { null },
             ownItems = ownItems,
-            allowExpressions = allowExpressions
+            allowExpressions = allowExpressions,
+            notebook = notebook
         ).forCloud(sharePersonalContext).copy(
             openTodos = sharedTodos.take(CloudTodos.MAX),
             openTodosTotal = if (sharedTodos.isEmpty()) 0 else maxOf(sharedTodosTotal, sharedTodos.take(CloudTodos.MAX).size),
@@ -291,7 +294,8 @@ class HybridAiEngine(
                     }
                     ?.let { CloudProposals.toAction(
                         it, projects, programs = programs, sharedTodos = providerRequest.openTodos, newestPicture = newestPicture,
-                        ownItems = providerRequest.ownItems, sharedMemories = CloudProposals.changeableMemories(providerRequest)
+                        ownItems = providerRequest.ownItems, sharedMemories = CloudProposals.changeableMemories(providerRequest),
+                        notebook = providerRequest.notebook
                     ) }
                 val card = (proposal as? CloudProposals.Result.Card)?.action
                 val dropped = (proposal as? CloudProposals.Result.Dropped)?.let {
@@ -410,6 +414,12 @@ class HybridAiEngine(
             val n = sent.openTodos.size
             parts += "$n open to-do${if (n == 1) "" else "s"}" +
                 (if (sent.openTodosTotal > n) " of ${sent.openTodosTotal}" else "") + " (titles and due dates)"
+        }
+        sent.notebook?.let { nb ->
+            val n = nb.recent.size + nb.older.size
+            parts += "your Notebook (" + (if (n == 1) "1 entry" else "$n entries") +
+                (if (nb.leftOut > 0) " of ${nb.total}" else "") +
+                (if (nb.older.isNotEmpty()) ", older ones as titles only" else "") + ")"
         }
         sent.ownItems?.let { items ->
             val listed = mutableListOf<String>()

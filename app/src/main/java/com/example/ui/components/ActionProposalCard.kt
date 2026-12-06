@@ -94,10 +94,12 @@ fun ActionProposalCard(
     var dueDay by remember(action.id) { mutableStateOf(CloudProposals.dueOf(action)) }
     var remindAt by remember(action.id) { mutableStateOf(CloudProposals.remindAtOf(action)) }
     var folder by remember(action.id) { mutableStateOf(CloudProposals.folderOf(action)) }
+    var question by remember(action.id) { mutableStateOf(CloudProposals.questionOf(action)) }
     val edited = if (editable) CloudProposals.withEdits(action, primary, secondary, projectId)
         ?.let { CloudProposals.withDue(it, dueDay) }
         ?.let { CloudProposals.withRemindAt(it, remindAt) }
-        ?.let { CloudProposals.withFolder(it, folder) } else null
+        ?.let { CloudProposals.withFolder(it, folder) }
+        ?.let { CloudProposals.withQuestion(it, question) } else null
 
     // A to-do with a reminder time asks for the notification permission when it's approved (Android 13+),
     // not before. Whatever the answer, the to-do is saved; without permission the reminder just can't show.
@@ -172,7 +174,8 @@ fun ActionProposalCard(
                                 action.actionType == ActionType.PROPOSE_UPGRADE -> "Approved"
                                 removal && com.example.data.model.ItemRemoval.undone(action) -> "Undone"
                                 removal -> "Removed"
-                                action.actionType == ActionType.EDIT_PICTURE || action.actionType == ActionType.EDIT_MEMORY -> "Changed"
+                                action.actionType == ActionType.EDIT_PICTURE || action.actionType == ActionType.EDIT_MEMORY ||
+                                    action.actionType == ActionType.EDIT_NOTEBOOK_ENTRY -> "Changed"
                                 else -> "Saved"
                             },
                             color = MaterialTheme.colorScheme.primary,
@@ -234,7 +237,7 @@ fun ActionProposalCard(
                     modifier = Modifier.fillMaxWidth().testTag("action_edit_primary_${action.id}")
                 )
                 if (action.actionType == ActionType.CREATE_PROJECT || action.actionType == ActionType.CREATE_TODO ||
-                    action.actionType == ActionType.SAVE_PICTURE
+                    action.actionType == ActionType.SAVE_PICTURE || action.actionType == ActionType.ADD_NOTEBOOK_ENTRY
                 ) {
                     Spacer(Modifier.height(6.dp))
                     OutlinedTextField(
@@ -245,11 +248,21 @@ fun ActionProposalCard(
                                 when (action.actionType) {
                                     ActionType.CREATE_TODO -> "Notes (optional)"
                                     ActionType.SAVE_PICTURE -> "Description (optional)"
+                                    ActionType.ADD_NOTEBOOK_ENTRY -> "Text"
                                     else -> "Description"
                                 }
                             )
                         },
                         modifier = Modifier.fillMaxWidth().testTag("action_edit_secondary_${action.id}")
+                    )
+                }
+                if (action.actionType == ActionType.ADD_NOTEBOOK_ENTRY) {
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = question,
+                        onValueChange = { question = it.take(com.example.data.model.NotebookRules.MAX_QUESTION + 20) },
+                        label = { Text("Open question (optional)") },
+                        modifier = Modifier.fillMaxWidth().testTag("action_edit_question_${action.id}")
                     )
                 }
                 if (action.actionType == ActionType.SAVE_PICTURE) {
@@ -297,6 +310,16 @@ fun ActionProposalCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            if (!editable && action.actionType == ActionType.ADD_NOTEBOOK_ENTRY) {
+                val savedQuestion = remember(action.id, action.payloadJson) { CloudProposals.questionOf(action) }
+                if (savedQuestion.isNotBlank()) {
+                    Text(
+                        text = "Open question: $savedQuestion",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             if (!editable && action.actionType == ActionType.SAVE_PICTURE) {
                 val savedFolder = remember(action.id, action.payloadJson) { CloudProposals.folderOf(action) }
@@ -572,7 +595,7 @@ fun ActionProposalCard(
     }
 }
 
-private val EDITABLE_TYPES = setOf(ActionType.SAVE_MEMORY, ActionType.CREATE_PROJECT, ActionType.ADD_MILESTONE, ActionType.CREATE_TODO, ActionType.CREATE_PROGRAM, ActionType.SAVE_PICTURE)
+private val EDITABLE_TYPES = setOf(ActionType.SAVE_MEMORY, ActionType.CREATE_PROJECT, ActionType.ADD_MILESTONE, ActionType.CREATE_TODO, ActionType.CREATE_PROGRAM, ActionType.SAVE_PICTURE, ActionType.ADD_NOTEBOOK_ENTRY)
 
 private fun primaryLabel(type: ActionType): String = when (type) {
     ActionType.SAVE_MEMORY -> "Memory"
@@ -581,6 +604,7 @@ private fun primaryLabel(type: ActionType): String = when (type) {
     ActionType.CREATE_TODO -> "To-do"
     ActionType.CREATE_PROGRAM -> "Program name"
     ActionType.SAVE_PICTURE -> "Name in your library"
+    ActionType.ADD_NOTEBOOK_ENTRY -> "Title"
     else -> "Text"
 }
 
@@ -699,4 +723,4 @@ private fun TodoCardExtras(
 }
 
 /** Titles that only name the kind of change (the badge already does). */
-private val GENERIC_TITLES = setOf("Save memory", "Create project", "Add milestone", "Add to-do", "Save program", "Upgrade idea", "Mark done", "Change to-do", "Save picture")
+private val GENERIC_TITLES = setOf("Save memory", "Create project", "Add milestone", "Add to-do", "Save program", "Upgrade idea", "Mark done", "Change to-do", "Save picture", "Add notebook entry")

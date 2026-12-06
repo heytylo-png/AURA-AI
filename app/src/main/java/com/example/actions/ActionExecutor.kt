@@ -269,6 +269,39 @@ class ActionExecutor(
                 }
                 memoryDao.updateMemory(updated)
             }
+            ActionType.ADD_NOTEBOOK_ENTRY -> {
+                val clean = requireNotNull(
+                    com.example.data.model.NotebookRules.clean(payload.optString("title"), payload.optString("body"), payload.optString("openQuestion"))
+                ) { "The entry has no title or is too long." }
+                val now = clock()
+                db.notebookDao().insert(
+                    com.example.data.model.NotebookEntryEntity(
+                        title = clean.title, body = clean.body, openQuestion = clean.openQuestion, createdAt = now, updatedAt = now
+                    )
+                )
+            }
+            ActionType.EDIT_NOTEBOOK_ENTRY -> {
+                val dao = db.notebookDao()
+                val entry = dao.getById(payload.optLong("entryId", -1)) ?: error("That notebook entry no longer exists, so nothing was changed.")
+                check(ItemRemoval.same(entry.title, payload.optString("oldTitle"))) {
+                    "That entry was renamed since Starai suggested this, so nothing was changed."
+                }
+                if (payload.has("newBody")) check(entry.body.trim() == payload.optString("oldBody").trim()) {
+                    "That entry's text was changed since Starai suggested this, so nothing was changed."
+                }
+                val title = if (payload.has("newTitle")) payload.optString("newTitle") else entry.title
+                val body = if (payload.has("newBody")) payload.optString("newBody") else entry.body
+                val question = if (payload.has("newQuestion")) payload.optString("newQuestion") else entry.openQuestion
+                val clean = requireNotNull(com.example.data.model.NotebookRules.clean(title, body, question)) { "The new text is empty or too long." }
+                val resolved = when {
+                    clean.openQuestion == null -> false
+                    payload.has("newResolved") -> payload.optBoolean("newResolved")
+                    // A new question starts open.
+                    payload.has("newQuestion") -> false
+                    else -> entry.resolved
+                }
+                dao.update(entry.copy(title = clean.title, body = clean.body, openQuestion = clean.openQuestion, resolved = resolved, updatedAt = clock()))
+            }
             ActionType.DELETE_PICTURE, ActionType.DELETE_MEMORY, ActionType.DELETE_PROGRAM -> {
                 val id = payload.optLong("itemId", -1)
                 val name = payload.optString("name")
@@ -340,7 +373,8 @@ class ActionExecutor(
             ActionType.CREATE_PROGRAM, ActionType.UPDATE_PROGRAM, ActionType.PROPOSE_UPGRADE,
             ActionType.COMPLETE_TODO, ActionType.EDIT_TODO, ActionType.SAVE_PICTURE,
             ActionType.EDIT_PICTURE, ActionType.EDIT_MEMORY,
-            ActionType.DELETE_PICTURE, ActionType.DELETE_MEMORY, ActionType.DELETE_PROGRAM
+            ActionType.DELETE_PICTURE, ActionType.DELETE_MEMORY, ActionType.DELETE_PROGRAM,
+            ActionType.ADD_NOTEBOOK_ENTRY, ActionType.EDIT_NOTEBOOK_ENTRY
         )
 
         /** Whether approving this type can actually do anything. The UI hides Approve otherwise. */
