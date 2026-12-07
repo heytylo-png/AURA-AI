@@ -1161,17 +1161,17 @@ fun ChatMessageItem(
             presentation.notice?.let { notice ->
                 if (presentation.noticeAfterBody) {
                     // Incomplete answer: the text that arrived first, then the warning.
-                    AiReplyText(presentation.body)
+                    AiReplyText(presentation.body, tagPrefix = "reply_${message.id}")
                     Spacer(Modifier.height(10.dp))
                     NoticeBox(notice)
                 } else {
                     NoticeBox(notice)
                     if (presentation.body.isNotBlank()) {
                         Spacer(Modifier.height(10.dp))
-                        AiReplyText(presentation.body)
+                        AiReplyText(presentation.body, tagPrefix = "reply_${message.id}")
                     }
                 }
-            } ?: AiReplyText(presentation.body)
+            } ?: AiReplyText(presentation.body, tagPrefix = "reply_${message.id}")
 
             Row(
                 modifier = Modifier
@@ -1180,16 +1180,26 @@ fun ChatMessageItem(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = { onSpeakText(MarkdownRenderer.plainText(presentation.body.ifBlank { message.text })) },
-                    modifier = Modifier.offset(x = (-12).dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = "Read Aloud",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
+                Row(modifier = Modifier.offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = { onSpeakText(MarkdownRenderer.plainText(presentation.body.ifBlank { message.text })) }
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = "Read Aloud",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    // The whole reply, without the notice boxes or labels around it.
+                    if (presentation.body.isNotBlank()) {
+                        com.example.ui.components.CopyButton(
+                            description = "Copy reply",
+                            text = { com.example.ui.components.CopyBlocks.copyAll(presentation.body) },
+                            labelled = false,
+                            modifier = Modifier.testTag("copy_reply_${message.id}")
+                        )
+                    }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     expressionSticker?.let { file ->
@@ -1246,13 +1256,14 @@ private fun AiReplyLabel(aiName: String, modelUsed: AiModelUsed?, reasoningExpla
 }
 
 @Composable
-private fun AiReplyText(text: String, modifier: Modifier = Modifier) {
-    MarkdownText(
+private fun AiReplyText(text: String, modifier: Modifier = Modifier, tagPrefix: String = "reply") {
+    com.example.ui.components.CopyableMarkdown(
         text = text,
         modifier = modifier,
         style = MaterialTheme.typography.bodyLarge,
         color = MaterialTheme.colorScheme.secondary,
-        codeBackground = MaterialTheme.colorScheme.surfaceVariant
+        codeBackground = MaterialTheme.colorScheme.surfaceVariant,
+        tagPrefix = tagPrefix
     )
 }
 

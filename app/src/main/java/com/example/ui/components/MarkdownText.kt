@@ -93,6 +93,22 @@ object MarkdownRenderer {
     /** Text with the Markdown markers removed, e.g. for reading aloud. */
     fun plainText(markdown: String): String = render(markdown, Color.Unspecified).text
 
+    /**
+     * Text for the clipboard: Markdown markers removed like [plainText], but nothing that only
+     * makes sense on screen. Code is kept exactly as written (without its ``` fence lines), a
+     * link keeps its address ("text (address)"), quotes lose their "▎" bar and trailing spaces go.
+     */
+    fun copyText(markdown: String): String {
+        forCopy.set(true)
+        return try {
+            plainText(markdown).lines().joinToString("\n") { it.trimEnd() }.trim('\n')
+        } finally {
+            forCopy.remove()
+        }
+    }
+
+    private val forCopy = ThreadLocal<Boolean>()
+
     private val WEB_ADDRESS = Regex("""https?://[^\s<>"]+""")
 
     /** The site a web address points at, for showing before it is opened. */
@@ -130,6 +146,13 @@ object MarkdownRenderer {
     private val onLink = ThreadLocal<((String) -> Unit)?>()
 
     private fun AnnotatedString.Builder.appendLink(url: String, content: AnnotatedString.Builder.() -> Unit) {
+        if (forCopy.get() == true) {
+            val start = length
+            content()
+            // "[the docs](https://...)" copies as "the docs (https://...)"; a bare address once.
+            if (toAnnotatedString().text.substring(start) != url) append(" ($url)")
+            return
+        }
         val handler = onLink.get()
         val underline = SpanStyle(textDecoration = TextDecoration.Underline)
         if (handler == null || !WEB_ADDRESS.matches(url)) {
@@ -187,6 +210,10 @@ object MarkdownRenderer {
             return
         }
         QUOTE.matchEntire(line)?.let { m ->
+            if (forCopy.get() == true) {
+                appendInline(m.groupValues[1], code)
+                return
+            }
             append("▎ ")
             withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { appendInline(m.groupValues[1], code) }
             return
