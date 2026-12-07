@@ -263,7 +263,7 @@ class ApartmentScreenTest {
     @Test fun `a pose change cross-fades in 300 ms and never moves the camera`() {
         ApartmentPrefs(app).testButtons = true
         open()
-        rule.onNodeWithTag("apartment_sim_task_research").performScrollTo().performClick()
+        rule.onNodeWithTag("apartment_sim_task_music").performScrollTo().performClick()
         rule.onNodeWithTag("apartment_sim_start").performScrollTo()
         rule.waitForIdle()
         rule.mainClock.autoAdvance = false
@@ -282,8 +282,54 @@ class ApartmentScreenTest {
         rule.onNodeWithTag("apartment_sim_mood_flustered").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(1, spriteCount(Pose.FLUSTERED))
-        rule.onNodeWithTag("apartment_state").assertTextEquals("Researching…")
+        rule.onNodeWithTag("apartment_state").assertTextEquals("Playing music…")
         assertEquals(CameraState.OVERVIEW, ApartmentPrefs(app).camera)
+    }
+
+    @Test fun `at the desk she cross-fades from standing to seated, between the desk and the chair back`() {
+        ApartmentPrefs(app).testButtons = true
+        open()
+        rule.onNodeWithTag("apartment_sim_task_research").performScrollTo().performClick()
+        rule.onNodeWithTag("apartment_sim_start").performScrollTo()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("apartment_sim_start").performClick()
+        rule.mainClock.advanceTimeBy(150)
+        assertEquals("standing at the couch, fading out", 1, spriteCount(Pose.IDLE))
+        assertEquals(1, rule.onAllNodesWithTag("apartment_starai_sitting", useUnmergedTree = true).fetchSemanticsNodes().size)
+        rule.mainClock.advanceTimeBy(400)
+        assertEquals(0, spriteCount(Pose.IDLE))
+        assertEquals("no standing sprite at the desk", 0, spriteCount(Pose.WORKING))
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(CameraState.OVERVIEW, ApartmentPrefs(app).camera)
+        // Taps on her (seated) still reach the workstation.
+        val r = com.example.apartment.FurnitureLayout.STARAI_SITTING.rect()
+        tapRoom(r.centerX, r.centerY)
+        assertEquals(CameraState.manual(Station.WORKSTATION), ApartmentPrefs(app).camera)
+    }
+
+    @Test fun `furniture pictures take no taps and aren't announced, and the window has no touch area`() {
+        open()
+        for (id in Station.entries.map { it.id } + "window" + "chair_back") {
+            val n = rule.onNodeWithTag("apartment_zone_$id", useUnmergedTree = true).fetchSemanticsNode()
+            assertFalse(id, n.config.contains(SemanticsActions.OnClick))
+            assertFalse(id, n.config.contains(SemanticsProperties.ContentDescription))
+        }
+        rule.onNodeWithTag("apartment_hotspot_window").assertDoesNotExist()
+        // A tap in the middle of each piece reaches its station; a tap on the window's glass does nothing.
+        for (p in com.example.apartment.FurnitureLayout.PIECES.filter { it.station != null && it.id != "chair_back" }) {
+            rule.onNodeWithTag("apartment_overview_button").performScrollTo().performClick()
+            rule.waitForIdle()
+            val r = p.rect()
+            tapRoom(r.centerX, r.centerY)
+            assertEquals(p.id, CameraState.manual(p.station!!), ApartmentPrefs(app).camera)
+        }
+        rule.onNodeWithTag("apartment_overview_button").performScrollTo().performClick()
+        rule.waitForIdle()
+        val w = com.example.apartment.FurnitureLayout.WINDOW.rect()
+        tapRoom(w.centerX, w.centerY)
+        assertEquals("a tap on the window does nothing", com.example.apartment.CameraMode.OVERVIEW, ApartmentPrefs(app).camera.mode)
     }
 
     @Test fun `with reduced motion a pose swaps at once`() {
@@ -320,6 +366,39 @@ class ApartmentScreenTest {
         rule.waitForIdle()
         rule.onNodeWithTag("apartment_anchors", useUnmergedTree = true).assertExists()
         capture("apartment_anchors")
+    }
+
+    // ---- Build 04: furniture art ----
+
+    @Test fun `preview - room in Overview and the workstation close-up with her seated`() {
+        ApartmentPrefs(app).testButtons = true
+        ApartmentPrefs(app).reduceMotion = true
+        open()
+        rule.onNodeWithTag("apartment_zone_window", useUnmergedTree = true).assertExists()
+        for (s in Station.entries) rule.onNodeWithTag("apartment_zone_${s.id}", useUnmergedTree = true).assertExists()
+        captureNode("apartment_viewport", "preview_overview")
+        rule.onNodeWithTag("apartment_sim_task_research").performScrollTo().performClick()
+        rule.onNodeWithTag("apartment_sim_start").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("apartment_starai_sitting", useUnmergedTree = true).assertExists()
+        assertEquals("standing sprite hidden at the desk", 0, spriteCount(Pose.WORKING))
+        rule.onNodeWithTag("apartment_hotspot_workstation").performScrollTo().performClick()
+        rule.waitForIdle()
+        captureNode("apartment_viewport", "preview_workstation")
+    }
+
+    private fun captureNode(tag: String, name: String) {
+        rule.waitForIdle()
+        val bounds = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        lateinit var picture: Bitmap
+        rule.runOnUiThread {
+            val view = rule.activity.window.decorView
+            val full = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(full))
+            picture = Bitmap.createBitmap(full, bounds.left.toInt(), bounds.top.toInt(), bounds.width.toInt(), bounds.height.toInt())
+        }
+        val dir = File("build/reports/screenshots").apply { mkdirs() }
+        File(dir, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     private fun capture(name: String) {

@@ -31,8 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * The placeholder room: one labelled coloured box per zone, drawn in the blueprint's layer order
- * (back wall and floor, window, wall items, furniture, Starai, light tint). Real art replaces these later.
+ * The room: a plain wall and floor, then the v0.1 furniture pictures (sizes and anchors in
+ * [FurnitureLayout]) and Starai, in the blueprint's layer order, then the static time-of-day tint.
  * Only Starai's pose change animates (a cross-fade, off with reduced motion); the camera moves the whole
  * room from outside.
  */
@@ -52,20 +52,20 @@ fun PlaceholderRoom(
         Box(Modifier.fillMaxSize().background(WALL))
         Box(Modifier.at(RoomRect(0f, blueprint.floorLineY, 1f, 1f - blueprint.floorLineY), roomW, roomH).background(FLOOR))
 
-        // 2-3. Window: a static time-of-day colour (no rain in this version) and its frame.
-        blueprint.window?.let { w ->
-            Box(
-                Modifier.at(w.rect, roomW, roomH).background(windowColor(band)).border(1.dp, FRAME).testTag("apartment_zone_window"),
-                contentAlignment = Alignment.Center
-            ) { Label("Window\n${band.label}") }
-        }
+        val aspect = blueprint.aspectRatio
 
-        // 4-6. Wall items, furniture and Starai. She goes just after her station's draw_after_layer.
+        // 2-4. Wall pieces (cork board, window). The window's glass keeps the static time-of-day tint.
+        for (piece in FurnitureLayout.piecesIn(FurnitureLayer.WALL)) Piece(piece, aspect, roomW, roomH)
+        WindowTint(band, aspect, roomW, roomH)
+
+        // 5-6. Furniture and Starai. Standing, she goes just after her station's draw_after_layer. At the
+        // workstation she sits instead: desk, then her (from behind), then the chair back over her.
         val herLayer = blueprint.zone(starai.station.id)?.placement?.drawAfterLayer
         val inFrontOfFurniture = blueprint.layers.indexOf(herLayer) >= blueprint.layers.indexOf("furniture_back")
-        for (station in WALL_ITEMS) StationBox(blueprint, station, roomW, roomH)
         if (!inFrontOfFurniture) StaraiSprite(blueprint, starai, roomW, roomH)
-        for (station in FURNITURE) StationBox(blueprint, station, roomW, roomH)
+        for (piece in FurnitureLayout.piecesIn(FurnitureLayer.FURNITURE)) Piece(piece, aspect, roomW, roomH)
+        SeatedStarai(starai, aspect, roomW, roomH)
+        for (piece in FurnitureLayout.piecesIn(FurnitureLayer.FRONT)) Piece(piece, aspect, roomW, roomH)
         if (inFrontOfFurniture) StaraiSprite(blueprint, starai, roomW, roomH)
 
         // 7. Static time-of-day tint over everything (the "grade" layer).
@@ -76,18 +76,51 @@ fun PlaceholderRoom(
     }
 }
 
+/** One furniture picture. Drawing only: no touch handling, so taps reach the station touch areas above. */
 @Composable
-private fun StationBox(blueprint: Blueprint, station: Station, roomW: Dp, roomH: Dp) {
-    val zone = blueprint.zone(station.id) ?: return
-    Box(
-        Modifier.at(zone.rect, roomW, roomH)
-            .background(colorFor(station), RoundedCornerShape(2.dp))
-            .border(0.5.dp, Color.Black.copy(alpha = 0.35f), RoundedCornerShape(2.dp))
-            .testTag("apartment_zone_${station.id}")
-            .padding(top = 2.dp, start = if (station == Station.COUCH) 4.dp else 0.dp),
-        // Labels sit at the top (the couch's at its left end), so Starai doesn't cover them.
-        contentAlignment = if (station == Station.COUCH) Alignment.TopStart else Alignment.TopCenter
-    ) { Label(station.label) }
+private fun Piece(piece: FurniturePiece, aspect: Float, roomW: Dp, roomH: Dp) {
+    Image(
+        painter = painterResource(piece.art),
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        modifier = Modifier.at(piece.rect(aspect), roomW, roomH).testTag("apartment_zone_${piece.id}")
+    )
+}
+
+/** The time-of-day colour over the window's glass. The art is a night sky, so at night there's no tint. */
+@Composable
+private fun WindowTint(band: TimeBand, aspect: Float, roomW: Dp, roomH: Dp) {
+    if (band == TimeBand.NIGHT) return
+    val w = FurnitureLayout.WINDOW.rect(aspect)
+    val g = FurnitureLayout.WINDOW_GLASS
+    val glass = RoomRect(w.x + g.x * w.w, w.y + g.y * w.h, g.w * w.w, g.h * w.h)
+    Box(Modifier.at(glass, roomW, roomH).background(windowColor(band).copy(alpha = 0.55f)).testTag("apartment_window_tint"))
+}
+
+/**
+ * Starai seated at the desk, from behind, when she's at the workstation. Same cross-fade (or instant swap
+ * with reduced motion) as her standing sprite, which shows everywhere else. Drawing only.
+ */
+@Composable
+private fun SeatedStarai(starai: StaraiState, aspect: Float, roomW: Dp, roomH: Dp) {
+    val motion = LocalApartmentMotion.current
+    Crossfade(
+        targetState = SpriteKey(starai.station, ApartmentRules.poseFor(starai)),
+        animationSpec = motion.fade(),
+        label = "starai seated",
+        modifier = Modifier.fillMaxSize()
+    ) { key ->
+        if (!FurnitureLayout.seatedAt(key.station)) return@Crossfade
+        val piece = FurnitureLayout.STARAI_SITTING
+        Box(Modifier.fillMaxSize()) {
+            Image(
+                painter = painterResource(piece.art),
+                contentDescription = null,
+                contentScale = ContentScale.FillBounds,
+                modifier = Modifier.at(piece.rect(aspect), roomW, roomH).testTag("apartment_starai_sitting")
+            )
+        }
+    }
 }
 
 /**
@@ -106,6 +139,7 @@ private fun StaraiSprite(blueprint: Blueprint, starai: StaraiState, roomW: Dp, r
         modifier = Modifier.fillMaxSize().testTag("apartment_starai_marker")
     ) { key ->
         Box(Modifier.fillMaxSize()) {
+            if (FurnitureLayout.seatedAt(key.station)) return@Box // drawn seated, between desk and chair
             val sprite = ApartmentRules.sprite(blueprint, key.station, key.pose) ?: return@Box
             val art = PoseArt.drawable(sprite.frame) ?: return@Box
             Image(
@@ -140,7 +174,25 @@ private fun AnchorsOverlay(blueprint: Blueprint, starai: StaraiState) {
                 drawRect(ANCHOR_SEAT, c - Offset(mark, mark), Size(mark * 2, mark * 2), style = Stroke(line))
             }
         }
-        sprite?.let { sp ->
+        // Furniture: each piece's anchor (orange diamond) and picture box (faint orange).
+        val aspect = blueprint.aspectRatio
+        for (piece in FurnitureLayout.PIECES) {
+            val r = piece.rect(aspect)
+            drawRect(FURNITURE_MARK.copy(alpha = 0.45f), Offset(r.x * size.width, r.y * size.height),
+                Size(r.w * size.width, r.h * size.height), style = Stroke(line))
+            val c = Offset(piece.anchorInRoom.x * size.width, piece.anchorInRoom.y * size.height)
+            val d = mark * 1.1f
+            val path = androidx.compose.ui.graphics.Path().apply {
+                moveTo(c.x, c.y - d); lineTo(c.x + d, c.y); lineTo(c.x, c.y + d); lineTo(c.x - d, c.y); close()
+            }
+            drawPath(path, FURNITURE_MARK)
+        }
+        if (FurnitureLayout.seatedAt(starai.station)) {
+            val r = FurnitureLayout.STARAI_SITTING.rect(aspect)
+            drawRect(SPRITE_BOX, Offset(r.x * size.width, r.y * size.height), Size(r.w * size.width, r.h * size.height), style = Stroke(line))
+            val b = FurnitureLayout.STARAI_SITTING.anchorInRoom
+            drawCircle(ANCHOR_FEET, mark * 0.8f, Offset(b.x * size.width, b.y * size.height))
+        } else sprite?.let { sp ->
             val r = sp.rect
             drawRect(
                 SPRITE_BOX, Offset(r.x * size.width, r.y * size.height), Size(r.w * size.width, r.h * size.height),
@@ -153,34 +205,18 @@ private fun AnchorsOverlay(blueprint: Blueprint, starai: StaraiState) {
     }
 }
 
-@Composable
-private fun Label(text: String) {
-    Text(text, fontSize = 6.sp, lineHeight = 7.sp, color = Color.White, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
-}
-
 /** Places a box at [r] (room fractions) inside a room of [roomW] x [roomH]. */
 private fun Modifier.at(r: RoomRect, roomW: Dp, roomH: Dp): Modifier =
     this.offset(x = roomW * r.x, y = roomH * r.y).size(width = roomW * r.w, height = roomH * r.h)
 
-private val WALL_ITEMS = listOf(Station.CORKBOARD)
-private val FURNITURE = listOf(Station.BOOKSHELF, Station.COUCH, Station.TURNTABLE, Station.WORKSTATION, Station.EASEL)
 
 private val WALL = Color(0xFF3B2F45)
 private val FLOOR = Color(0xFF5A4636)
-private val FRAME = Color(0xFFD9C7A8)
 private val ANCHOR_FOOT = Color(0xFF7CFFB2)
 private val ANCHOR_SEAT = Color(0xFFFFD166)
 private val ANCHOR_FEET = Color(0xFFFF4D8D)
 private val SPRITE_BOX = Color(0xFF6FD3FF)
-
-private fun colorFor(station: Station): Color = when (station) {
-    Station.BOOKSHELF -> Color(0xFF7A5230)
-    Station.CORKBOARD -> Color(0xFFB08550)
-    Station.COUCH -> Color(0xFF3F6E8C)
-    Station.TURNTABLE -> Color(0xFF6B4C8A)
-    Station.WORKSTATION -> Color(0xFF3E7D62)
-    Station.EASEL -> Color(0xFF9C5A3C)
-}
+private val FURNITURE_MARK = Color(0xFFFF9F1C)
 
 private fun windowColor(band: TimeBand): Color = when (band) {
     TimeBand.MORNING -> Color(0xFFF2C38B)
