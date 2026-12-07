@@ -137,7 +137,14 @@ class ScreensRenderTest {
         // End the drive and wait for its summary work, so the database isn't closed under it.
         var ending: kotlinx.coroutines.Job? = null
         rule.runOnUiThread { ending = viewModel.endDrive() }
-        runBlocking { ending?.join() }
+        // The summary reads the database on a background thread and finishes on the main thread, which
+        // the test runs on: keep the main looper turning while real time passes (runBlocking would deadlock).
+        val t0 = System.currentTimeMillis()
+        while (ending?.isCompleted == false && System.currentTimeMillis() - t0 < 30_000) {
+            Thread.sleep(20)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
+        assertTrue("end-of-drive work finished", ending?.isCompleted ?: true)
         rule.waitForIdle()
         assertTrue(!viewModel.driveMode.value)
         assertEquals(1, viewModel.selectedTab.value)
