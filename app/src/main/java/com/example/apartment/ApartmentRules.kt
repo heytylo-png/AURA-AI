@@ -81,7 +81,13 @@ enum class SimEvent { STARTED, COMPLETED, FAILED }
  * Starai's (pretend, for now) state: nothing, or one task and what last happened to it. [movedTo] is a test
  * button that just moves her to a place without a task, so Follow can be tried.
  */
-data class StaraiState(val task: SimTask? = null, val event: SimEvent? = null, val movedTo: Station? = null) {
+data class StaraiState(
+    val task: SimTask? = null,
+    val event: SimEvent? = null,
+    val movedTo: Station? = null,
+    /** A pose picked with the test buttons, shown instead of the task's pose; cleared by any other test press. */
+    val mood: Pose? = null
+) {
     /** Where she is: at the task's station (she stays there after it finishes or fails), else the couch. */
     val station: Station get() = movedTo ?: task?.station ?: Station.COUCH
 
@@ -143,11 +149,13 @@ object ApartmentRules {
     fun indicatorVisible(blueprint: Blueprint, starai: StaraiState, frame: CameraFrame): Boolean =
         directionTo(blueprint, starai, frame) != null
 
-    /** Which way she is from the camera's view, or null when she's in view. Judged by her marker's centre. */
+    /** Which way she is from the camera's view, or null when she's in view. Judged by the middle of her figure. */
     fun directionTo(blueprint: Blueprint, starai: StaraiState, frame: CameraFrame): Direction? {
-        val anchor = blueprint.zone(starai.station).staraiAnchor ?: return null
-        val x = anchor.x
-        val y = anchor.y - blueprint.staraiHeightFrac / 2f
+        val center = sprite(blueprint, starai.station, poseFor(starai))?.center
+            ?: blueprint.zone(starai.station).staraiAnchor?.let { RoomPoint(it.x, it.y - blueprint.staraiHeightFrac / 2f) }
+            ?: return null
+        val x = center.x
+        val y = center.y
         val right = frame.left + frame.span
         val bottom = frame.top + frame.span
         return when {
@@ -157,6 +165,79 @@ object ApartmentRules {
             y > bottom -> Direction.DOWN
             else -> null
         }
+    }
+
+    /**
+     * Her pose for [starai]: a test-button mood wins; otherwise what her task is doing. Failures always show
+     * the error pose, never a success one.
+     */
+    fun poseFor(starai: StaraiState): Pose = starai.mood ?: when {
+        starai.task == null || starai.event == null -> Pose.IDLE
+        starai.event == SimEvent.COMPLETED -> Pose.COMPLETE
+        starai.event == SimEvent.FAILED -> Pose.ERROR
+        else -> when (starai.task) {
+            SimTask.CHAT, SimTask.TODOS -> Pose.THINKING
+            SimTask.MEMORY -> Pose.STUDYING
+            SimTask.IMAGE -> Pose.MOTIVATED
+            SimTask.RESEARCH, SimTask.MUSIC -> Pose.WORKING
+        }
+    }
+
+    /**
+     * Where her sprite is drawn, in room fractions: her station's foot (or seat) point, the station's size
+     * and facing, and the pose image's own frame (feet point, height correction, nudge). Null when the
+     * blueprint lacks something; [placementProblems] reports that.
+     */
+    fun sprite(blueprint: Blueprint, station: Station, pose: Pose): SpritePlacement? {
+        val zone = blueprint.zone(station.id) ?: return null
+        val anchor = zone.staraiAnchor ?: return null
+        val place = zone.placement ?: return null
+        val frame = blueprint.poses[pose.art] ?: return null
+        if (frame.widthPx <= 0 || frame.heightPx <= 0) return null
+        val figureH = blueprint.staraiHeightFrac * place.scale
+        val imageH = figureH * frame.scale
+        val imageW = imageH * frame.widthPx / frame.heightPx / blueprint.aspectRatio
+        val mirrored = frame.faces != Facing.FRONT && place.facing != Facing.FRONT &&
+            frame.faces != null && place.facing != null && frame.faces != place.facing
+        val ax = if (mirrored) 1f - frame.anchor.x else frame.anchor.x
+        val nudgeX = (if (mirrored) -frame.offset.x else frame.offset.x) * figureH / blueprint.aspectRatio
+        val feet = RoomPoint(anchor.x + nudgeX, anchor.y + frame.offset.y * figureH)
+        val rect = RoomRect(feet.x - ax * imageW, feet.y - frame.anchor.y * imageH, imageW, imageH)
+        return SpritePlacement(pose, station, frame, rect, feet, figureH, mirrored)
+    }
+
+    /** Everything wrong with Starai's placement data; empty when it's usable. Part of the blueprint check. */
+    fun placementProblems(b: Blueprint): List<String> {
+        val out = mutableListOf<String>()
+        val furthest = b.layers.indexOf("fg_overlays").takeIf { it >= 0 } ?: b.layers.size
+        for (z in b.zones.filter { it.interactive }) {
+            val p = z.placement
+            if (p == null) { out += "${z.id}: no starai placement"; continue }
+            if (!(p.scale in 0.25f..3f)) out += "${z.id}: starai scale must be between 0.25 and 3"
+            if (p.facing == null || p.facing == Facing.FRONT) out += "${z.id}: starai facing must be left or right"
+            val layer = b.layers.indexOf(p.drawAfterLayer)
+            if (layer < 0) out += "${z.id}: draw_after_layer \"${p.drawAfterLayer}\" isn't a layer"
+            else if (layer >= furthest) out += "${z.id}: draw_after_layer must be behind the foreground overlays"
+        }
+        for (art in Pose.entries.map { it.art }.distinct()) {
+            val f = b.poses[art]
+            if (f == null) { out += "pose $art: no entry in starai_poses"; continue }
+            if (f.image.isBlank() || f.image !in PoseArt.drawables) out += "pose $art: image \"${f.image}\" isn't a bundled pose image"
+            if (f.widthPx <= 0 || f.heightPx <= 0) out += "pose $art: size_px is missing"
+            if (!(f.anchor.x in 0f..1f) || !(f.anchor.y in 0f..1f)) out += "pose $art: anchor must be inside the image (0 to 1)"
+            if (!(f.scale in 0.5f..3f)) out += "pose $art: scale must be between 0.5 and 3"
+            if (!(kotlin.math.abs(f.offset.x) <= 0.5f) || !(kotlin.math.abs(f.offset.y) <= 0.5f)) out += "pose $art: offset must be within half a figure height"
+            if (f.faces == null) out += "pose $art: faces must be front, left or right"
+        }
+        if (out.isEmpty()) {
+            for (s in Station.entries) for (pose in Pose.entries) {
+                val r = sprite(b, s, pose)?.rect ?: continue
+                if (r.y < -0.001f || r.bottom > 1.001f || r.x < -0.05f || r.right > 1.05f) {
+                    out += "pose ${pose.id} at ${s.id} doesn't fit in the room"
+                }
+            }
+        }
+        return out
     }
 
     /** The chip's text, e.g. "Starai · Workstation · Researching…". */

@@ -21,6 +21,11 @@ class ApartmentPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_TEST_BUTTONS, false)
         set(value) { prefs.edit().putBoolean(KEY_TEST_BUTTONS, value).apply() }
 
+    /** "Show apartment anchors" (test only): foot and seat marks and her sprite's box over the room. */
+    var showAnchors: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_ANCHORS, false)
+        set(value) { prefs.edit().putBoolean(KEY_SHOW_ANCHORS, value).apply() }
+
     /** The station picked for Manual, kept even when you switch to Overview or Follow; null = none yet. */
     var cameraStation: Station?
         get() = Station.of(prefs.getString(KEY_CAMERA_STATION, null))
@@ -58,6 +63,7 @@ class ApartmentPrefs(context: Context) {
         const val KEY_REDUCE_MOTION = "apartment_reduce_motion"
         const val KEY_TEST_BUTTONS = "apartment_test_buttons"
         const val KEY_CAMERA_STATION = "apartment_camera_station"
+        const val KEY_SHOW_ANCHORS = "apartment_show_anchors"
         const val KEY_CAMERA_MODE = "apartment_camera_mode"
         const val OVERVIEW = "overview"
 

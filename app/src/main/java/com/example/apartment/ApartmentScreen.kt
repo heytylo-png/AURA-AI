@@ -81,6 +81,7 @@ fun ApartmentScreen(viewModel: AuraViewModel, apartment: ApartmentViewModel = vi
     val prefs = remember { ApartmentPrefs(context) }
     val motion = remember { prefs.motion() }
     val testButtons = remember { prefs.testButtons }
+    val showAnchors = remember { prefs.showAnchors }
     val band = remember { TimeBand.of(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) }
 
     val camera by apartment.camera.collectAsState()
@@ -150,6 +151,7 @@ fun ApartmentScreen(viewModel: AuraViewModel, apartment: ApartmentViewModel = vi
             starai = starai,
             band = band,
             showOutlines = testButtons,
+            showAnchors = showAnchors,
             onTap = { station -> apartment.tap(station)?.let(::open) },
             onFindStarai = { apartment.look(starai.station) }
         )
@@ -168,6 +170,7 @@ fun ApartmentScreen(viewModel: AuraViewModel, apartment: ApartmentViewModel = vi
                 state = starai,
                 onSimulate = apartment::simulate,
                 onMove = apartment::moveStarai,
+                onMood = apartment::showMood,
                 onReset = apartment::resetSimulation,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
@@ -237,6 +240,7 @@ private fun ApartmentViewport(
     starai: StaraiState,
     band: TimeBand,
     showOutlines: Boolean,
+    showAnchors: Boolean,
     onTap: (Station) -> Unit,
     onFindStarai: () -> Unit
 ) {
@@ -268,7 +272,7 @@ private fun ApartmentViewport(
                 translationY = -frame.top * frame.zoom * size.height
             }
         ) {
-            PlaceholderRoom(blueprint, starai, band)
+            PlaceholderRoom(blueprint, starai, band, showAnchors = showAnchors)
         }
 
         val hotspots = ApartmentCamera.hotspots(blueprint, frame, viewW, viewH, blueprint.tapTargetMinDp)

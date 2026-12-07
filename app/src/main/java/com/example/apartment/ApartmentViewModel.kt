@@ -52,6 +52,11 @@ class ApartmentViewModel(application: Application) : AndroidViewModel(applicatio
         _starai.value = ApartmentRules.moveTo(station)
     }
 
+    /** Test button: shows one of the extra mood poses; her task and station stay as they are. */
+    fun showMood(pose: Pose) {
+        _starai.value = _starai.value.copy(mood = pose)
+    }
+
     fun resetSimulation() {
         _starai.value = StaraiState()
     }

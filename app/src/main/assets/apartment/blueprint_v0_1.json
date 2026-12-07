@@ -42,6 +42,7 @@
    "hit_rect": [0.0, 0.16, 0.215, 0.68],
    "focus_rect": [0.0, 0.28, 0.6, 0.6],
    "foot_anchor": [0.13, 0.82],
+   "starai": {"scale": 1.0, "facing": "left", "draw_after_layer": "furniture_back"},
    "interactive": true,
    "opens": "screen:notebook"
   },
@@ -52,6 +53,7 @@
    "hit_rect": [0.22, 0.06, 0.18, 0.4],
    "focus_rect": [0.0, 0.12, 0.76, 0.76],
    "foot_anchor": [0.255, 0.82],
+   "starai": {"scale": 1.0, "facing": "right", "draw_after_layer": "furniture_back"},
    "interactive": true,
    "opens": "screen:reminders"
   },
@@ -69,6 +71,7 @@
    "focus_rect": [0.14, 0.32, 0.56, 0.56],
    "seat_anchor": [0.4, 0.78],
    "foot_anchor": null,
+   "starai": {"scale": 1.0, "facing": "right", "draw_after_layer": "furniture_back", "note": "stands at the seat spot until a sitting pose exists"},
    "interactive": true,
    "opens": "screen:chat"
   },
@@ -79,6 +82,7 @@
    "hit_rect": [0.567, 0.52, 0.135, 0.32],
    "focus_rect": [0.39, 0.38, 0.5, 0.5],
    "foot_anchor": [0.64, 0.82],
+   "starai": {"scale": 1.0, "facing": "right", "draw_after_layer": "furniture_back"},
    "interactive": true,
    "opens": "screen:music"
   },
@@ -89,6 +93,7 @@
    "hit_rect": [0.71, 0.34, 0.155, 0.48],
    "focus_rect": [0.5, 0.36, 0.5, 0.5],
    "foot_anchor": [0.78, 0.82],
+   "starai": {"scale": 1.0, "facing": "right", "draw_after_layer": "furniture_back"},
    "interactive": true,
    "opens": "screen:projects"
   },
@@ -99,6 +104,7 @@
    "hit_rect": [0.865, 0.32, 0.135, 0.52],
    "focus_rect": [0.5, 0.36, 0.5, 0.5],
    "foot_anchor": [0.91, 0.82],
+   "starai": {"scale": 1.0, "facing": "right", "draw_after_layer": "furniture_back"},
    "interactive": true,
    "opens": "screen:gallery"
   }
@@ -109,6 +115,16 @@
   "height_frac_of_room": 0.3,
   "est_width_frac_of_room": 0.1
  },
+ "starai_poses_note": "Per-pose frame table. anchor = feet bottom-centre inside the image (fractions of the image); scale = image height per figure height, so every pose stands the same height; offset = extra nudge [x, y] in figure heights; faces = front (never mirrored), left or right. Replacing the art means replacing the files and these numbers only.",
+ "starai_poses": {
+  "idle": {"image": "apartment_starai_idle", "size_px": [360, 640], "anchor": [0.4958, 0.9844], "offset": [0.0, 0.0], "scale": 1.0207, "faces": "front", "stand_in_from": "star-app-2-live/public/rai/idle.png"},
+  "thinking": {"image": "apartment_starai_thinking", "size_px": [365, 640], "anchor": [0.5041, 0.9938], "offset": [0.0, 0.0], "scale": 1.0095, "faces": "front", "stand_in_from": "star-app-2-live/public/rai/think_official.png"},
+  "working": {"image": "apartment_starai_working", "size_px": [360, 640], "anchor": [0.4972, 0.9844], "offset": [0.0, 0.0], "scale": 1.0224, "faces": "front", "stand_in_from": "star-app-2-live/public/rai/talk_official.png"},
+  "complete": {"image": "apartment_starai_complete", "size_px": [360, 640], "anchor": [0.5042, 0.9859], "offset": [0.0, 0.0], "scale": 1.0224, "faces": "front", "stand_in_from": "star-app-2-live/public/rai/peace.png"},
+  "error": {"image": "apartment_starai_error", "size_px": [360, 640], "anchor": [0.4986, 0.9844], "offset": [0.0, 0.0], "scale": 1.024, "faces": "front", "stand_in_from": "star-app-2-live/public/rai/sad_official.png"},
+  "excited": {"image": "apartment_starai_excited", "size_px": [360, 640], "anchor": [0.5028, 0.9859], "offset": [0.0, 0.0], "scale": 1.0159, "faces": "front", "stand_in_from": "star-app-2-live/public/rai/laugh_official.png"},
+  "annoyed": {"image": "apartment_starai_annoyed", "size_px": [360, 640], "anchor": [0.5472, 0.9844], "offset": [0.0, 0.0], "scale": 1.0273, "faces": "front", "stand_in_from": "star-app-2-live/public/rai/pout_official.png"}
+ },
  "later_zones": ["wardrobe (customization)", "bed (standby)"],
  "layers_back_to_front": [
   {"id": "wall_floor", "file": "apt_00_wall_floor", "px": [4096, 2048], "opaque": true},
@@ -118,7 +134,7 @@
   {"id": "wall_items", "file": "apt_04_wall_items", "holds": ["corkboard", "wall shelves", "posters"]},
   {"id": "furniture_back", "file": "apt_05_furniture_back", "holds": ["bookshelf", "couch body", "turntable cabinet", "desk", "easel"]},
   {"id": "props_dynamic", "file": "apt_06_prop_{name}", "animated": "platter spin, monitor glow, easel image, corkboard notes"},
-  {"id": "starai", "file": "apt_07_starai_atlas", "animated": "pose swap and cross-fade"},
+  {"id": "starai", "file": "apartment_starai_{pose}", "animated": "pose swap and 300 ms cross-fade", "note": "each station picks where she goes in this order with starai.draw_after_layer"},
   {"id": "furniture_front", "file": "apt_08_furniture_front", "holds": ["couch arm and front cushion"], "purpose": "seated Starai sits inside the couch"},
   {"id": "fg_overlays", "file": "apt_09_fg", "animated": "string-light twinkle 4 s", "rule": "no opaque art over any anchor box (anchor.x +/- 0.06, y 0.50 to 0.82)"},
   {"id": "light_glow", "file": "apt_10_glow_{source}", "px": [1024, 512], "blend": "screen", "animated": "lamp breathe 6 s"},

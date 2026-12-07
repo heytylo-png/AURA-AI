@@ -13,6 +13,16 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.click
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import com.example.apartment.ApartmentBlueprint
+import com.example.apartment.ApartmentRules
+import com.example.apartment.CameraState
+import com.example.apartment.Pose
 import androidx.test.core.app.ApplicationProvider
 import com.example.apartment.ApartmentPrefs
 import com.example.apartment.Station
@@ -206,6 +216,110 @@ class ApartmentScreenTest {
         assertTrue(ApartmentPrefs(app).reduceMotion)
         assertTrue(ApartmentPrefs(app).testButtons)
         assertTrue(ApartmentPrefs(app).motionOff())
+    }
+
+    // ---- Build 03: Starai in the room ----
+
+    private fun spriteCount(pose: Pose) =
+        rule.onAllNodesWithTag("apartment_starai_sprite_${pose.id}", useUnmergedTree = true).fetchSemanticsNodes().size
+
+    /** Taps the viewport at room point ([x], [y]) while the camera shows the whole room. */
+    private fun tapRoom(x: Float, y: Float) {
+        rule.onNodeWithTag("apartment_viewport").performTouchInput { click(Offset(width * x, height * y)) }
+        rule.waitForIdle()
+    }
+
+    @Test fun `her sprite stands at her station, takes no taps, and taps on her reach the station underneath`() {
+        ApartmentPrefs(app).testButtons = true
+        ApartmentPrefs(app).reduceMotion = true
+        val viewModel = open()
+        val b = ApartmentBlueprint.load(app)
+        assertEquals(1, spriteCount(Pose.IDLE))
+        val node = rule.onNodeWithTag("apartment_starai_sprite_idle", useUnmergedTree = true).fetchSemanticsNode()
+        assertFalse("the sprite isn't a button", node.config.contains(SemanticsActions.OnClick))
+        assertFalse("the sprite isn't announced on its own", node.config.contains(SemanticsProperties.ContentDescription))
+
+        // A tap on her at the couch looks at the couch (Manual), like a tap on the couch itself.
+        val couch = ApartmentRules.sprite(b, Station.COUCH, Pose.IDLE)!!.center
+        tapRoom(couch.x, couch.y)
+        assertEquals(CameraState.manual(Station.COUCH), ApartmentPrefs(app).camera)
+        assertEquals(6, viewModel.selectedTab.value)
+
+        // Move her to the easel; back in Overview, a tap on her, and an edge tap just outside the easel's
+        // box, both reach the easel.
+        rule.onNodeWithTag("apartment_sim_move_easel").performScrollTo().performClick()
+        rule.onNodeWithTag("apartment_overview_button").performScrollTo().performClick()
+        rule.waitForIdle()
+        val easel = ApartmentRules.sprite(b, Station.EASEL, Pose.IDLE)!!.center
+        tapRoom(easel.x, easel.y)
+        assertEquals(CameraState.manual(Station.EASEL), ApartmentPrefs(app).camera)
+        rule.onNodeWithTag("apartment_overview_button").performScrollTo().performClick()
+        rule.waitForIdle()
+        tapRoom(0.875f, 0.4f)
+        assertEquals(CameraState.manual(Station.EASEL), ApartmentPrefs(app).camera)
+        capture("apartment_starai_easel")
+    }
+
+    @Test fun `a pose change cross-fades in 300 ms and never moves the camera`() {
+        ApartmentPrefs(app).testButtons = true
+        open()
+        rule.onNodeWithTag("apartment_sim_task_research").performScrollTo().performClick()
+        rule.onNodeWithTag("apartment_sim_start").performScrollTo()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("apartment_sim_start").performClick()
+        rule.mainClock.advanceTimeBy(150)
+        assertEquals("both poses show mid-fade", 1, spriteCount(Pose.IDLE))
+        assertEquals(1, spriteCount(Pose.WORKING))
+        rule.mainClock.advanceTimeBy(400)
+        assertEquals(0, spriteCount(Pose.IDLE))
+        assertEquals(1, spriteCount(Pose.WORKING))
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals("the camera stays in Overview", CameraState.OVERVIEW, ApartmentPrefs(app).camera)
+        rule.onNodeWithTag("apartment_overview_button").assertIsSelected()
+        rule.onNodeWithTag("apartment_sim_pose").assertTextEquals("Pose: Working. Try a mood (stand-in images):")
+        rule.onNodeWithTag("apartment_sim_mood_flustered").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(1, spriteCount(Pose.FLUSTERED))
+        rule.onNodeWithTag("apartment_state").assertTextEquals("Researching…")
+        assertEquals(CameraState.OVERVIEW, ApartmentPrefs(app).camera)
+    }
+
+    @Test fun `with reduced motion a pose swaps at once`() {
+        ApartmentPrefs(app).testButtons = true
+        ApartmentPrefs(app).reduceMotion = true
+        open()
+        rule.onNodeWithTag("apartment_sim_task_image").performScrollTo().performClick()
+        rule.onNodeWithTag("apartment_sim_start").performScrollTo()
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("apartment_sim_start").performClick()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals(0, spriteCount(Pose.IDLE))
+        assertEquals(1, spriteCount(Pose.MOTIVATED))
+        rule.mainClock.autoAdvance = true
+    }
+
+    @Test fun `the anchors switch is off by default, saved, and draws the marks`() {
+        open()
+        rule.onNodeWithTag("apartment_anchors", useUnmergedTree = true).assertDoesNotExist()
+        rule.runOnUiThread { lastViewModel!!.setShowSettings(true) }
+        rule.waitForIdle()
+        assertFalse(ApartmentPrefs(app).showAnchors)
+        rule.onNodeWithTag("apartment_anchors_switch").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertTrue(ApartmentPrefs(app).showAnchors)
+        rule.runOnUiThread { lastViewModel!!.setShowSettings(false) }
+        rule.waitForIdle()
+        // Reopen the apartment so it reads the switch.
+        rule.runOnUiThread { lastViewModel!!.setSelectedTab(0) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("dashboard_apartment_card").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("apartment_anchors", useUnmergedTree = true).assertExists()
+        capture("apartment_anchors")
     }
 
     private fun capture(name: String) {

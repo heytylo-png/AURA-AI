@@ -42,7 +42,9 @@ data class Zone(
     /** Where Starai sits (bottom-centre of a seated pose), e.g. the couch. */
     val seatAnchor: RoomPoint?,
     val interactive: Boolean,
-    val opens: String?
+    val opens: String?,
+    /** How Starai is drawn at this station (size, facing, layer); null for the window. */
+    val placement: StationPlacement? = null
 ) {
     /** Where Starai is placed at this station: seated if it has a seat, else standing. */
     val staraiAnchor: RoomPoint? get() = seatAnchor ?: footAnchor
@@ -59,7 +61,9 @@ data class Blueprint(
     val staraiWidthFrac: Float,
     val zones: List<Zone>,
     /** Layer ids, back to front. */
-    val layers: List<String>
+    val layers: List<String>,
+    /** Per-pose frame table, by art id ("idle", "thinking", ...). */
+    val poses: Map<String, PoseFrame> = emptyMap()
 ) {
     fun zone(id: String): Zone? = zones.firstOrNull { it.id == id }
     fun zone(station: Station): Zone = zone(station.id) ?: error("The blueprint has no ${station.id}")
@@ -91,7 +95,14 @@ object ApartmentBlueprint {
                 footAnchor = point(z.optJSONArray("foot_anchor")),
                 seatAnchor = point(z.optJSONArray("seat_anchor")),
                 interactive = z.optBoolean("interactive", true),
-                opens = z.optString("opens").takeIf { it.isNotBlank() }
+                opens = z.optString("opens").takeIf { it.isNotBlank() },
+                placement = z.optJSONObject("starai")?.let { p ->
+                    StationPlacement(
+                        scale = p.optDouble("scale", Double.NaN).toFloat(),
+                        facing = Facing.of(p.optString("facing")),
+                        drawAfterLayer = p.optString("draw_after_layer")
+                    )
+                }
             )
         }
         val layers = root.optJSONArray("layers_back_to_front")?.let { arr ->
@@ -105,7 +116,8 @@ object ApartmentBlueprint {
             staraiHeightFrac = placement?.optDouble("height_frac_of_room", 0.3)?.toFloat() ?: 0.3f,
             staraiWidthFrac = placement?.optDouble("est_width_frac_of_room", 0.1)?.toFloat() ?: 0.1f,
             zones = zones,
-            layers = layers
+            layers = layers,
+            poses = poses(root.optJSONObject("starai_poses"))
         )
         val problems = problems(blueprint)
         require(problems.isEmpty()) { "The blueprint has problems: " + problems.joinToString("; ") }
@@ -137,7 +149,26 @@ object ApartmentBlueprint {
         for (i in stations.indices) for (j in i + 1 until stations.size) {
             if (stations[i].hitRect!!.overlaps(stations[j].hitRect!!)) out += "hit_rects of ${stations[i].id} and ${stations[j].id} overlap"
         }
+        out += ApartmentRules.placementProblems(b)
         return out
+    }
+
+    private fun poses(o: JSONObject?): Map<String, PoseFrame> {
+        if (o == null) return emptyMap()
+        return o.keys().asSequence().associateWith { id ->
+            val p = o.getJSONObject(id)
+            val size = p.optJSONArray("size_px")
+            PoseFrame(
+                id = id,
+                image = p.optString("image"),
+                widthPx = size?.optInt(0) ?: 0,
+                heightPx = size?.optInt(1) ?: 0,
+                anchor = point(p.optJSONArray("anchor")) ?: RoomPoint(Float.NaN, Float.NaN),
+                offset = point(p.optJSONArray("offset")) ?: RoomPoint(0f, 0f),
+                scale = p.optDouble("scale", Double.NaN).toFloat(),
+                faces = Facing.of(p.optString("faces"))
+            )
+        }
     }
 
     private fun rect(a: JSONArray?): RoomRect? {

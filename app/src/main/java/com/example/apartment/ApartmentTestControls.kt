@@ -41,6 +41,7 @@ fun ApartmentTestControls(
     state: StaraiState,
     onSimulate: (SimTask, SimEvent) -> Unit,
     onMove: (Station) -> Unit,
+    onMood: (Pose) -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -86,6 +87,21 @@ fun ApartmentTestControls(
                     )
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Pose: ${ApartmentRules.poseFor(state).label}. Try a mood (stand-in images):",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("apartment_sim_pose")
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Pose.MOODS.forEach { p ->
+                    FilterChip(
+                        selected = state.mood == p, onClick = { onMood(p) }, label = { Text(p.label) },
+                        modifier = Modifier.testTag("apartment_sim_mood_${p.id}")
+                    )
+                }
+            }
         }
     }
 }
@@ -97,6 +113,7 @@ fun ApartmentSettingsCard() {
     val prefs = remember { ApartmentPrefs(context) }
     var reduceMotion by remember { mutableStateOf(prefs.reduceMotion) }
     var testButtons by remember { mutableStateOf(prefs.testButtons) }
+    var showAnchors by remember { mutableStateOf(prefs.showAnchors) }
     val systemOff = remember { ApartmentPrefs.systemAnimationsOff(context) }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -123,6 +140,14 @@ fun ApartmentSettingsCard() {
                 checked = testButtons,
                 onChange = { testButtons = it; prefs.testButtons = it },
                 tag = "apartment_test_buttons_switch"
+            )
+            Spacer(Modifier.height(12.dp))
+            SettingSwitch(
+                title = "Show apartment anchors",
+                detail = "Marks where Starai stands or sits at each station, and outlines her picture. For checking placement.",
+                checked = showAnchors,
+                onChange = { showAnchors = it; prefs.showAnchors = it },
+                tag = "apartment_anchors_switch"
             )
         }
     }
