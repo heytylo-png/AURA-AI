@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -336,11 +338,29 @@ fun SettingsScreen(
                 }
             }
 
+            com.example.apartment.ApartmentSettingsCard()
+
             com.example.ui.components.ExpressionStickersCard(viewModel)
 
             com.example.ui.components.DriveSettingsCard(viewModel)
 
-            com.example.ui.components.SpotifyCard(viewModel)
+            // Opened from the apartment's turntable: scroll to the Spotify card once Settings is shown.
+            val settingsFocus by viewModel.settingsFocus.collectAsState()
+            val spotifyRequester = remember { BringIntoViewRequester() }
+            LaunchedEffect(settingsFocus) {
+                if (settingsFocus == AuraViewModel.SETTINGS_SPOTIFY) {
+                    delay(150) // let the cards above it be laid out first
+                    spotifyRequester.bringIntoView()
+                    viewModel.clearSettingsFocus()
+                }
+            }
+            Box(
+                Modifier
+                    .bringIntoViewRequester(spotifyRequester)
+                    .testTag("settings_spotify")
+            ) {
+                com.example.ui.components.SpotifyCard(viewModel)
+            }
 
             com.example.ui.components.BackupCard(viewModel)
 

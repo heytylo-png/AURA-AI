@@ -1,0 +1,182 @@
+{
+ "name": "Starai Apartment v0.1.1 blueprint",
+ "supersedes": "Starai Apartment v0.1 blueprint",
+ "coordinates": "relative 0-to-1, origin top-left, rect = [x, y, w, h] as fractions of the room. rect = art bounds, hit_rect = touch area, focus_rect = camera frame.",
+ "room": {
+  "aspect_ratio": 2.0,
+  "floor_line_y": 0.82,
+  "style": "cozy cutaway, side view, flat 2D pose sprites",
+  "master_px": [4096, 2048],
+  "base_px": [2048, 1024]
+ },
+ "viewport": {
+  "design_width_dp": 360,
+  "strip_dp": [360, 180],
+  "note": "strip aspect equals room aspect, so every focus_rect has w == h in room fractions; zoom scale = 1 / focus_rect.w"
+ },
+ "camera": {
+  "modes": {
+   "overview": "whole room, navigation map",
+   "focus": "adaptive frame on one station, per focus_rect",
+   "follow": "camera goes to Starai's active station when her task changes",
+   "manual": "user looks at any station; Starai's task is unaffected"
+  },
+  "default": "follow",
+  "independent_of_starai": true,
+  "move_ms": 450,
+  "motion": {
+   "setting": "camera_motion",
+   "default": "on, off when system animations are removed",
+   "off_behavior": "cut to the new frame"
+  },
+  "persist": ["last_selected_station"],
+  "chat_reachable_in_all_views": true
+ },
+ "tap_target_min_dp": 48,
+ "hit_rules": ["tap order: hotspot only; Starai sprite is not a hotspot in v0.1", "hit_rects never overlap", "every hit_rect is at least 48x48 dp in the 360x180 overview", "art rects keep their art size; only hit_rect grows", "tapping never runs an action; it moves the camera or opens the matching existing screen"],
+ "zones": [
+  {
+   "id": "bookshelf",
+   "maps_to": "memory and Notebook",
+   "rect": [0.02, 0.18, 0.18, 0.64],
+   "hit_rect": [0.0, 0.16, 0.215, 0.68],
+   "focus_rect": [0.0, 0.28, 0.6, 0.6],
+   "foot_anchor": [0.13, 0.82],
+   "interactive": true,
+   "opens": "screen:notebook"
+  },
+  {
+   "id": "corkboard",
+   "maps_to": "to-dos and reminders (real data)",
+   "rect": [0.23, 0.12, 0.16, 0.28],
+   "hit_rect": [0.22, 0.06, 0.18, 0.4],
+   "focus_rect": [0.0, 0.12, 0.76, 0.76],
+   "foot_anchor": [0.255, 0.82],
+   "interactive": true,
+   "opens": "screen:reminders"
+  },
+  {
+   "id": "window",
+   "maps_to": "time-of-day light and decorative rain, decoration only",
+   "rect": [0.43, 0.08, 0.2, 0.34],
+   "interactive": false
+  },
+  {
+   "id": "couch",
+   "maps_to": "conversation (default home)",
+   "rect": [0.28, 0.5, 0.28, 0.32],
+   "hit_rect": [0.27, 0.48, 0.297, 0.36],
+   "focus_rect": [0.14, 0.32, 0.56, 0.56],
+   "seat_anchor": [0.4, 0.78],
+   "foot_anchor": null,
+   "interactive": true,
+   "opens": "screen:chat"
+  },
+  {
+   "id": "turntable",
+   "maps_to": "music and drive playlist",
+   "rect": [0.58, 0.56, 0.12, 0.26],
+   "hit_rect": [0.567, 0.52, 0.135, 0.32],
+   "focus_rect": [0.39, 0.38, 0.5, 0.5],
+   "foot_anchor": [0.64, 0.82],
+   "interactive": true,
+   "opens": "screen:music"
+  },
+  {
+   "id": "workstation",
+   "maps_to": "coding, research, projects",
+   "rect": [0.72, 0.38, 0.16, 0.44],
+   "hit_rect": [0.71, 0.34, 0.155, 0.48],
+   "focus_rect": [0.5, 0.36, 0.5, 0.5],
+   "foot_anchor": [0.78, 0.82],
+   "interactive": true,
+   "opens": "screen:projects"
+  },
+  {
+   "id": "easel",
+   "maps_to": "image generation",
+   "rect": [0.89, 0.36, 0.1, 0.46],
+   "hit_rect": [0.865, 0.32, 0.135, 0.52],
+   "focus_rect": [0.5, 0.36, 0.5, 0.5],
+   "foot_anchor": [0.91, 0.82],
+   "interactive": true,
+   "opens": "screen:gallery"
+  }
+ ],
+ "placement": {
+  "foot_anchor": "bottom-center of standing pose on floor_line_y",
+  "seat_anchor": "bottom-center of seated pose, tuned to cushion art",
+  "height_frac_of_room": 0.3,
+  "est_width_frac_of_room": 0.1
+ },
+ "later_zones": ["wardrobe (customization)", "bed (standby)"],
+ "layers_back_to_front": [
+  {"id": "wall_floor", "file": "apt_00_wall_floor", "px": [4096, 2048], "opaque": true},
+  {"id": "window_scene", "file": "apt_01_window_scene_{time}", "rect": [0.43, 0.08, 0.2, 0.34], "animated": "cross-fade 2000 ms on time band change"},
+  {"id": "window_rain", "file": "apt_02_window_rain", "rect": [0.43, 0.08, 0.2, 0.34], "animated": "decorative rain loop 8 s, clipped to window"},
+  {"id": "window_frame", "file": "apt_03_window_frame"},
+  {"id": "wall_items", "file": "apt_04_wall_items", "holds": ["corkboard", "wall shelves", "posters"]},
+  {"id": "furniture_back", "file": "apt_05_furniture_back", "holds": ["bookshelf", "couch body", "turntable cabinet", "desk", "easel"]},
+  {"id": "props_dynamic", "file": "apt_06_prop_{name}", "animated": "platter spin, monitor glow, easel image, corkboard notes"},
+  {"id": "starai", "file": "apt_07_starai_atlas", "animated": "pose swap and cross-fade"},
+  {"id": "furniture_front", "file": "apt_08_furniture_front", "holds": ["couch arm and front cushion"], "purpose": "seated Starai sits inside the couch"},
+  {"id": "fg_overlays", "file": "apt_09_fg", "animated": "string-light twinkle 4 s", "rule": "no opaque art over any anchor box (anchor.x +/- 0.06, y 0.50 to 0.82)"},
+  {"id": "light_glow", "file": "apt_10_glow_{source}", "px": [1024, 512], "blend": "screen", "animated": "lamp breathe 6 s"},
+  {"id": "grade", "file": "apt_11_grade_{time}", "px": [1024, 512], "blend": "multiply", "animated": "cross-fade 3000 ms on time band change"},
+  {"id": "ui_overlay", "file": null, "runtime": true, "holds": ["state pill", "Follow pill", "focus ring", "chat button"]}
+ ],
+ "movement": {
+  "v0.1": "interruptible cross-fade between anchors, no walking",
+  "crossfade_ms": 300,
+  "interrupt": "retarget from current opacity, never snap",
+  "later": "walk along floor_line_y"
+ },
+ "task_event_contract": {
+  "task_type": ["chat", "research", "code", "project", "image", "memory", "reminder", "music"],
+  "event": ["started", "completed", "failed", "cancelled"],
+  "fields": ["task_id", "task_type", "event", "timestamp"]
+ },
+ "starai_states": {
+  "idle": {"anchor": "couch seat", "pose": "star pose - idle", "trigger": "no active task", "priority": 1},
+  "chatting": {"anchor": "couch seat", "pose": "idle, laughing or smirking", "trigger": "chat message sent or reply streaming", "priority": 2},
+  "thinking": {"anchor": "couch seat", "pose": "star pose - thinking", "trigger": "model call running, no tool call yet", "priority": 3},
+  "researching_or_coding": {"anchor": "workstation foot", "pose": "star pose - thinking", "trigger": "research, code or project task started", "priority": 5},
+  "creating_image": {"anchor": "easel foot", "pose": "star sticker - motivated", "trigger": "image task started", "priority": 6},
+  "remembering": {"anchor": "bookshelf foot", "pose": "star sticker - studying", "trigger": "memory or Notebook task started", "priority": 4},
+  "checking_todos": {"anchor": "corkboard foot", "pose": "star pose - thinking", "trigger": "reminder or to-do task started", "priority": 4},
+  "playing_music": {"anchor": "turntable foot", "pose": "star idle - peace signs", "trigger": "music task started", "priority": 4},
+  "task_complete": {"anchor": "stay at task station", "pose": "NEW: smirk or celebrate", "trigger": "completed event", "priority": "holds until next state change", "fallback": "star idle - peace signs"},
+  "task_error": {"anchor": "stay at task station", "pose": "NEW: sulking or flustered, not a plain scowl", "trigger": "failed event", "priority": "holds until next state change", "fallback": "star pose - thinking, and the state pill must read Failed"},
+  "offline": {"anchor": "couch seat", "pose": "star pose - idle", "trigger": "no connection", "priority": 7, "status": "proposal", "effect": "state pill reads Offline"},
+  "waiting_for_user": {"anchor": "couch seat", "pose": "star pose - idle", "trigger": "task needs an answer or approval", "priority": 8, "status": "proposal", "effect": "state pill reads Needs you"}
+ },
+ "state_rules": {
+  "pick_active": "highest priority among running tasks; tie = most recent; pill shows +N",
+  "after_complete_or_error": "stay put; next event or 5 min idle moves her to couch seat (proposal)",
+  "cancelled": "neutral idle pose, stays put",
+  "fallback": "unknown task type = thinking at couch seat; missing pose = nearest listed fallback, never a success pose for a failure",
+  "honesty": ["apartment only displays state", "a failed task is never shown as worked", "expressions are animation, not claims of feeling", "state pill text is factual, e.g. Research failed"]
+ },
+ "time_of_day": {
+  "source": "device local time",
+  "bands": {"morning": "06:00-11:00", "day": "11:00-17:00", "evening": "17:00-21:00", "night": "21:00-06:00"},
+  "hero_band": "night",
+  "swaps": ["window_scene", "grade", "light_glow intensity"],
+  "rain": "always decorative, not weather"
+ },
+ "accessibility": {
+  "labels": "each hit_rect is a labelled button: station name, purpose, whether Starai is there and her state",
+  "announce": "polite announcement on state change",
+  "camera_motion_toggle": "in settings and on the strip menu",
+  "station_chips": "optional row, forced on with TalkBack",
+  "edge_swipe": "no swipe starts within 24dp of screen edge"
+ },
+ "performance": {
+  "ambient_fps": 30,
+  "pause_ambient_when": ["app in background", "keyboard open", "battery saver", "system animations removed"],
+  "decoded_memory_target_mb": 80,
+  "load_order": ["base 2048x1024", "4096x2048 or tiles on first zoom above 1.5x", "atlas at launch"],
+  "atlas": "one 2048x2048 atlas for all poses"
+ },
+ "not_in_v0.1": ["walking", "layered rig", "real weather", "wardrobe", "bed", "outfits"]
+}

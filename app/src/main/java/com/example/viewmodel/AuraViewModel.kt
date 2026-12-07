@@ -100,6 +100,21 @@ class AuraViewModel @JvmOverloads constructor(
 
     fun setShowSettings(show: Boolean) {
         _showSettings.value = show
+        if (!show) _settingsFocus.value = null
+    }
+
+    private val _settingsFocus = MutableStateFlow<String?>(null)
+    /** A Settings card to scroll to when Settings opens (e.g. [SETTINGS_SPOTIFY]); null = the top. */
+    val settingsFocus: StateFlow<String?> = _settingsFocus.asStateFlow()
+
+    /** Opens Settings scrolled to one card. Only opens it: nothing is changed or started. */
+    fun openSettingsAt(card: String) {
+        _settingsFocus.value = card
+        _showSettings.value = true
+    }
+
+    fun clearSettingsFocus() {
+        _settingsFocus.value = null
     }
 
     fun saveUserSettings(userName: String, primaryInterest: String) {
@@ -2300,6 +2315,11 @@ class AuraViewModel @JvmOverloads constructor(
     override fun onCleared() {
         super.onCleared()
         voiceManager.cleanup()
+    }
+
+    companion object {
+        /** [openSettingsAt]: the Spotify card. */
+        const val SETTINGS_SPOTIFY = "spotify"
     }
 }
 
