@@ -1,0 +1,114 @@
+{
+  "name": "Starai Apartment v0.1 blueprint",
+  "coordinates": "relative 0-to-1, origin top-left, rect = [x,y,w,h]",
+  "room": {
+    "aspect_ratio": 2,
+    "floor_line_y": 0.82,
+    "style": "cozy cutaway, side view, layered 2D sprites"
+  },
+  "tap_target_min_dp": 48,
+  "zones": [
+    {
+      "id": "bookshelf",
+      "label": "Bookshelf",
+      "feature": "Memory / Notebook",
+      "rect": [
+        0.02,
+        0.18,
+        0.18,
+        0.64
+      ],
+      "starai_spot": [
+        0.22,
+        0.82
+      ]
+    },
+    {
+      "id": "corkboard",
+      "label": "Corkboard",
+      "feature": "Tasks",
+      "rect": [
+        0.23,
+        0.12,
+        0.16,
+        0.28
+      ],
+      "starai_spot": [
+        0.3,
+        0.82
+      ]
+    },
+    {
+      "id": "window",
+      "label": "Window",
+      "rect": [
+        0.43,
+        0.08,
+        0.2,
+        0.34
+      ],
+      "interactive": false
+    },
+    {
+      "id": "couch",
+      "label": "Couch",
+      "feature": "Chat",
+      "rect": [
+        0.28,
+        0.5,
+        0.28,
+        0.32
+      ],
+      "starai_spot": [
+        0.4,
+        0.78
+      ],
+      "anchor": "seat"
+    },
+    {
+      "id": "turntable",
+      "label": "Turntable",
+      "feature": "Spotify settings",
+      "rect": [
+        0.58,
+        0.56,
+        0.12,
+        0.26
+      ],
+      "starai_spot": [
+        0.64,
+        0.82
+      ]
+    },
+    {
+      "id": "workstation",
+      "label": "Workstation",
+      "feature": "Projects",
+      "rect": [
+        0.72,
+        0.38,
+        0.16,
+        0.44
+      ],
+      "starai_spot": [
+        0.78,
+        0.82
+      ]
+    },
+    {
+      "id": "easel",
+      "label": "Easel",
+      "feature": "Creative chat",
+      "rect": [
+        0.89,
+        0.36,
+        0.1,
+        0.46
+      ],
+      "starai_spot": [
+        0.91,
+        0.82
+      ]
+    }
+  ]
+}

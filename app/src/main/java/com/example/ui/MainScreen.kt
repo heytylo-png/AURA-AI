@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -100,6 +101,25 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
         return
     }
 
+    // A modal screen keeps the originating Dashboard or Chat (including an unsent draft) mounted.
+    var apartmentOpen by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableStateOf(false)
+    }
+    if (apartmentOpen) {
+        com.example.ui.apartment.ApartmentScreen(
+            onClose = { apartmentOpen = false },
+            onOpenFeature = { zone ->
+                apartmentOpen = false
+                when (zone) {
+                    "bookshelf" -> viewModel.setSelectedTab(4)
+                    "corkboard" -> viewModel.setSelectedTab(3)
+                    "couch", "easel" -> viewModel.setSelectedTab(1)
+                    "workstation" -> viewModel.setSelectedTab(2)
+                    "turntable" -> viewModel.setShowSettings(true)
+                }
+            }
+        )
+    }
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
@@ -190,9 +210,10 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
                     onNavigateToProjects = { viewModel.setSelectedTab(2) },
                     onNavigateToTasks = { viewModel.setSelectedTab(3) },
                     onNavigateToMemory = { viewModel.setSelectedTab(4) },
-                    onNavigateToIdentity = { viewModel.setSelectedTab(5) }
+                    onNavigateToIdentity = { viewModel.setSelectedTab(5) },
+                    onOpenApartment = { apartmentOpen = true }
                 )
-                1 -> ChatScreen(viewModel = viewModel)
+                1 -> ChatScreen(viewModel = viewModel, onOpenApartment = { apartmentOpen = true })
                 2 -> ProjectsScreen(
                     viewModel = viewModel,
                     onNavigateToChat = { viewModel.setSelectedTab(1) }

@@ -119,7 +119,7 @@ import com.example.voice.VoiceState
 import kotlinx.coroutines.launch
 
 @Composable
-fun ChatScreen(viewModel: AuraViewModel) {
+fun ChatScreen(viewModel: AuraViewModel, onOpenApartment: (() -> Unit)? = null) {
     val context = LocalContext.current
     val isKeyboardVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val coroutineScope = rememberCoroutineScope()
@@ -481,6 +481,13 @@ fun ChatScreen(viewModel: AuraViewModel) {
                     coroutineScope.launch { drawerState.open() }
                 }
             )
+
+        if (onOpenApartment != null && !isKeyboardVisible) {
+            TextButton(onClick = onOpenApartment, modifier = Modifier
+                .fillMaxWidth().testTag("open_apartment_chat")) {
+                Text("Visit apartment")
+            }
+        }
 
         // Chat Message List
         Box(modifier = Modifier.weight(1f)) {

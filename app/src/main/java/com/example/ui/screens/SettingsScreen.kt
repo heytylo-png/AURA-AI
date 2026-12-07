@@ -336,6 +336,8 @@ fun SettingsScreen(
                 }
             }
 
+            com.example.ui.apartment.ApartmentMotionSetting()
+
             com.example.ui.components.ExpressionStickersCard(viewModel)
 
             com.example.ui.components.DriveSettingsCard(viewModel)

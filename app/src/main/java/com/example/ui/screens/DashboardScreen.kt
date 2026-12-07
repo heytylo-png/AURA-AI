@@ -101,7 +101,8 @@ fun DashboardScreen(
     onNavigateToProjects: () -> Unit,
     onNavigateToTasks: () -> Unit,
     onNavigateToMemory: () -> Unit,
-    onNavigateToIdentity: () -> Unit
+    onNavigateToIdentity: () -> Unit,
+    onOpenApartment: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     val identity by viewModel.identity.collectAsState()
@@ -166,6 +167,16 @@ fun DashboardScreen(
                     onOpenSettings = { viewModel.setShowSettings(true) },
                     onOpenIdentity = onNavigateToIdentity
                 )
+            }
+
+            if (onOpenApartment != null) {
+                item {
+                    OutlinedButton(
+                        onClick = onOpenApartment,
+                        modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth()
+                            .testTag("open_apartment_dashboard")
+                    ) { Text("Visit Starai's apartment") }
+                }
             }
 
             // 2. AI Quick Interaction Deck
