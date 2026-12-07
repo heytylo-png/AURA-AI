@@ -1127,17 +1127,20 @@ class AuraViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Ends the drive and says what's waiting for approval (the cards are in the chat and in Approvals). */
-    fun endDrive() {
-        if (!_driveMode.value) return
+    /**
+     * Ends the drive and says what's waiting for approval (the cards are in the chat and in Approvals).
+     * Returns the work that counts them, so a test can wait for it.
+     */
+    fun endDrive(): kotlinx.coroutines.Job? {
+        if (!_driveMode.value) return null
         cancelSend()
         stopVoice()
         _driveMode.value = false
         // Back to the chat the drive was in, with its spoken turns.
         _selectedTab.value = 1
-        val session = driveSessionId ?: return
+        val session = driveSessionId ?: return null
         driveSessionId = null
-        viewModelScope.launch {
+        return viewModelScope.launch {
             val actions = com.example.voice.DriveMode.actionIdsSince(chatRepository.getMessagesForSession(session).first(), driveStartedAt)
                 .mapNotNull { taskActionDao.getActionById(it) }
             val waiting = com.example.voice.DriveMode.waiting(actions).size
