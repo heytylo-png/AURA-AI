@@ -1,8 +1,9 @@
 package com.example.apartment
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -25,15 +26,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Chat
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Surface
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,11 +60,15 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.theme.auraBackground
 import com.example.viewmodel.AuraViewModel
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.clickable
 
 /**
  * Starai's apartment (v0.1 shell): a side-view room, placeholder boxes for now. It only shows state and
@@ -71,12 +79,13 @@ fun ApartmentScreen(viewModel: AuraViewModel, apartment: ApartmentViewModel = vi
     val context = LocalContext.current
     // Read each time the screen opens, so a change in Settings applies when you come back.
     val prefs = remember { ApartmentPrefs(context) }
-    val motionOff = remember { prefs.motionOff() }
+    val motion = remember { prefs.motion() }
     val testButtons = remember { prefs.testButtons }
     val band = remember { TimeBand.of(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) }
 
-    val focused by apartment.focused.collectAsState()
+    val camera by apartment.camera.collectAsState()
     val starai by apartment.starai.collectAsState()
+    val framed = camera.framedStation(starai.station)
     var libraryOpen by remember { mutableStateOf(false) }
 
     fun open(destination: Destination) {
@@ -88,30 +97,41 @@ fun ApartmentScreen(viewModel: AuraViewModel, apartment: ApartmentViewModel = vi
         }
     }
 
+    CompositionLocalProvider(LocalApartmentMotion provides motion) {
     Column(
         Modifier.fillMaxSize().auraBackground().verticalScroll(rememberScrollState()).testTag("apartment_screen")
     ) {
+        Text(
+            "Starai's apartment",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
+        )
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("Starai's apartment", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Early test: placeholder boxes",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            OutlinedButton(
-                onClick = { apartment.look(null) },
-                enabled = focused != null,
+            Text(
+                "Camera: ${camera.mode.label}" + if (!motion.enabled) " · reduced motion" else "",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f).testTag("apartment_camera_mode")
+            )
+            FilterChip(
+                selected = camera.mode == CameraMode.OVERVIEW,
+                onClick = { apartment.overview() },
+                label = { Text("Overview") },
+                leadingIcon = { Icon(Icons.Default.ZoomOutMap, contentDescription = null, modifier = Modifier.size(16.dp)) },
                 modifier = Modifier.testTag("apartment_overview_button")
-            ) {
-                Icon(Icons.Default.ZoomOutMap, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Overview")
-            }
+            )
+            Spacer(Modifier.width(6.dp))
+            FilterChip(
+                selected = camera.mode == CameraMode.FOLLOW,
+                onClick = { apartment.follow() },
+                label = { Text("Follow") },
+                leadingIcon = { Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                modifier = Modifier.testTag("apartment_follow_button")
+            )
         }
 
         val blueprint = apartment.blueprint.getOrElse { problem ->
@@ -126,23 +146,16 @@ fun ApartmentScreen(viewModel: AuraViewModel, apartment: ApartmentViewModel = vi
 
         ApartmentViewport(
             blueprint = blueprint,
-            focused = focused,
+            framed = framed,
             starai = starai,
             band = band,
-            motionOff = motionOff,
             showOutlines = testButtons,
-            onTap = { station ->
-                when (val r = ApartmentRules.onTap(station, focused)) {
-                    is TapResult.Focus -> apartment.look(r.station)
-                    is TapResult.Open -> open(r.destination)
-                }
-            }
+            onTap = { station -> apartment.tap(station)?.let(::open) },
+            onFindStarai = { apartment.look(starai.station) }
         )
 
         Text(
-            text = focused?.let { "Looking at the ${it.label.lowercase()} (${it.purpose.lowercase()}). Tap it again to open " +
-                "${ApartmentRules.destinationFor(it).label}. Moving the camera doesn't change what Starai is doing." }
-                ?: "Overview: tap a place in the room to look closer.",
+            text = hintFor(camera.mode, framed),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("apartment_hint")
@@ -154,11 +167,13 @@ fun ApartmentScreen(viewModel: AuraViewModel, apartment: ApartmentViewModel = vi
             ApartmentTestControls(
                 state = starai,
                 onSimulate = apartment::simulate,
+                onMove = apartment::moveStarai,
                 onReset = apartment::resetSimulation,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
             )
         }
         Spacer(Modifier.size(16.dp))
+    }
     }
 
     if (libraryOpen) {
@@ -177,6 +192,14 @@ fun ApartmentScreen(viewModel: AuraViewModel, apartment: ApartmentViewModel = vi
             onMove = viewModel::moveLibraryItem
         )
     }
+}
+
+private fun hintFor(mode: CameraMode, framed: Station?): String = when {
+    mode == CameraMode.OVERVIEW || framed == null -> "Overview: tap a place in the room to look closer."
+    mode == CameraMode.FOLLOW -> "Following Starai: the camera goes wherever she goes. It's on the ${framed.label.lowercase()}; " +
+        "tap it again to open ${ApartmentRules.destinationFor(framed).label}, or tap another place to look around."
+    else -> "Looking at the ${framed.label.lowercase()} (${framed.purpose.lowercase()}). Tap it again to open " +
+        "${ApartmentRules.destinationFor(framed).label}. Moving the camera doesn't change what Starai is doing."
 }
 
 /** Her state in plain words, and the Chat button. Shown in every camera view. */
@@ -210,32 +233,29 @@ private fun StateStrip(starai: StaraiState, onChat: () -> Unit) {
 @Composable
 private fun ApartmentViewport(
     blueprint: Blueprint,
-    focused: Station?,
+    framed: Station?,
     starai: StaraiState,
     band: TimeBand,
-    motionOff: Boolean,
     showOutlines: Boolean,
-    onTap: (Station) -> Unit
+    onTap: (Station) -> Unit,
+    onFindStarai: () -> Unit
 ) {
+    val motion = LocalApartmentMotion.current
     BoxWithConstraints(
         Modifier.fillMaxWidth().aspectRatio(blueprint.aspectRatio).clipToBounds().background(Color.Black).testTag("apartment_viewport")
     ) {
         val viewW = maxWidth.value
         val viewH = maxHeight.value
-        val target = remember(blueprint, focused) { ApartmentCamera.frameFor(blueprint, focused) }
+        val target = remember(blueprint, framed) { ApartmentCamera.frameFor(blueprint, framed) }
         val zoom = remember { Animatable(target.zoom) }
         val cx = remember { Animatable(target.centerX) }
         val cy = remember { Animatable(target.centerY) }
-        LaunchedEffect(target, motionOff) {
-            if (motionOff) {
-                zoom.snapTo(target.zoom); cx.snapTo(target.centerX); cy.snapTo(target.centerY)
-            } else {
-                // A new target interrupts a move in progress and carries on from where the camera is.
-                val spec = tween<Float>(ApartmentCamera.MOVE_MS, easing = FastOutSlowInEasing)
-                launch { zoom.animateTo(target.zoom, spec) }
-                launch { cx.animateTo(target.centerX, spec) }
-                launch { cy.animateTo(target.centerY, spec) }
-            }
+        LaunchedEffect(target, motion) {
+            // A new target interrupts a move in progress and carries on from where the camera is.
+            // With motion off the spec is an instant cut.
+            launch { zoom.animateTo(target.zoom, motion.camera()) }
+            launch { cx.animateTo(target.centerX, motion.camera()) }
+            launch { cy.animateTo(target.centerY, motion.camera()) }
         }
         val frame = ApartmentCamera.clamp(CameraFrame(zoom.value, cx.value, cy.value))
 
@@ -267,7 +287,7 @@ private fun ApartmentViewport(
                     append("${station.label}: ${station.purpose}. ")
                     if (here) append("Starai is here: ${starai.text}. ")
                     append(
-                        if (focused == station) "Opens ${ApartmentRules.destinationFor(station).label}."
+                        if (framed == station) "Opens ${ApartmentRules.destinationFor(station).label}."
                         else "Look closer."
                     )
                 }
@@ -281,6 +301,48 @@ private fun ApartmentViewport(
                         }
                         .testTag("apartment_hotspot_${station.id}")
                 )
+            }
+        }
+
+        // Where Starai is when she's outside the view. Judged on where the camera is heading, so it
+        // doesn't flicker mid-glide. Tapping it looks at her (Manual); nothing returns on its own.
+        val direction = ApartmentRules.directionTo(blueprint, starai, target)
+        val chipAlign = when (direction) {
+            Direction.LEFT -> Alignment.TopStart
+            Direction.RIGHT, null -> Alignment.TopEnd
+            Direction.UP -> Alignment.TopCenter
+            Direction.DOWN -> Alignment.BottomCenter
+        }
+        AnimatedVisibility(
+            visible = direction != null,
+            enter = fadeIn(motion.fade()),
+            exit = fadeOut(motion.fade()),
+            modifier = Modifier.align(chipAlign).padding(6.dp)
+        ) {
+            val d = direction ?: Direction.RIGHT
+            Surface(
+                color = Color(0xE6201A26),
+                shape = RoundedCornerShape(50),
+                modifier = Modifier
+                    .heightIn(min = 36.dp)
+                    .clickable(onClickLabel = "Look at Starai") { onFindStarai() }
+                    .semantics { contentDescription = "Starai is ${d.words}: ${starai.station.label}, ${starai.text}. Look at her." }
+                    .testTag("apartment_starai_chip")
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (d == Direction.LEFT) Text(d.arrow + " ", color = Color.White)
+                    Box(Modifier.size(8.dp).background(Color(0xFFE0457B), CircleShape))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        ApartmentRules.indicatorText(starai),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 270.dp).testTag("apartment_starai_chip_text")
+                    )
+                    if (d != Direction.LEFT) Text(" " + d.arrow, color = Color.White)
+                }
             }
         }
     }

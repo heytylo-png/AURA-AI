@@ -21,19 +21,44 @@ class ApartmentPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_TEST_BUTTONS, false)
         set(value) { prefs.edit().putBoolean(KEY_TEST_BUTTONS, value).apply() }
 
-    /** The station the camera was last looking at; null = Overview. */
+    /** The station picked for Manual, kept even when you switch to Overview or Follow; null = none yet. */
     var cameraStation: Station?
         get() = Station.of(prefs.getString(KEY_CAMERA_STATION, null))
         set(value) { prefs.edit().putString(KEY_CAMERA_STATION, value?.id ?: OVERVIEW).apply() }
 
+    /**
+     * The camera's mode and station, as you last left them. First launch is Overview. A station saved by the
+     * first test build (before modes existed) comes back as Manual on that station.
+     */
+    var camera: CameraState
+        get() {
+            val station = cameraStation
+            return when (CameraMode.of(prefs.getString(KEY_CAMERA_MODE, null))) {
+                CameraMode.FOLLOW -> CameraState(CameraMode.FOLLOW, station)
+                CameraMode.MANUAL -> station?.let { CameraState.manual(it) } ?: CameraState.OVERVIEW
+                CameraMode.OVERVIEW -> CameraState(CameraMode.OVERVIEW, station)
+                null -> station?.let { CameraState.manual(it) } ?: CameraState.OVERVIEW
+            }
+        }
+        set(value) {
+            prefs.edit()
+                .putString(KEY_CAMERA_MODE, value.mode.key)
+                .putString(KEY_CAMERA_STATION, value.manualStation?.id ?: OVERVIEW)
+                .apply()
+        }
+
     /** Motion is off when the user asked for less, or when Android's "Remove animations" is on. */
     fun motionOff(): Boolean = reduceMotion || systemAnimationsOff(app)
+
+    /** The one motion switch everything that moves in the apartment reads; see [ApartmentMotion]. */
+    fun motion(): ApartmentMotion = ApartmentMotion.of(reduceMotion = reduceMotion, systemAnimationsOff = systemAnimationsOff(app))
 
     companion object {
         const val FILE = "aura_privacy_prefs"
         const val KEY_REDUCE_MOTION = "apartment_reduce_motion"
         const val KEY_TEST_BUTTONS = "apartment_test_buttons"
         const val KEY_CAMERA_STATION = "apartment_camera_station"
+        const val KEY_CAMERA_MODE = "apartment_camera_mode"
         const val OVERVIEW = "overview"
 
         /** Android's animator duration scale is 0 when "Remove animations" is on. */

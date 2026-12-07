@@ -24,11 +24,44 @@ enum class Destination(val label: String) {
     LIBRARY("picture library")
 }
 
+/**
+ * How the camera is being driven.
+ * - [OVERVIEW]: the whole room, a map for choosing a place.
+ * - [MANUAL]: looking at a place you picked. Starai keeps doing whatever she's doing.
+ * - [FOLLOW]: looking at wherever Starai is, and gliding after her when her task moves her.
+ * Manual and Follow both use Focus framing (zoom adapted to each place).
+ */
+enum class CameraMode(val key: String, val label: String) {
+    OVERVIEW("overview", "Overview"),
+    MANUAL("manual", "Looking around"),
+    FOLLOW("follow", "Following Starai");
+
+    companion object {
+        fun of(key: String?): CameraMode? = entries.firstOrNull { it.key == key }
+    }
+}
+
+/** The camera's mode, and the place picked for [CameraMode.MANUAL]. Never part of Starai's state. */
+data class CameraState(val mode: CameraMode = CameraMode.OVERVIEW, val manualStation: Station? = null) {
+    /** The place the camera frames for Starai standing at [staraiStation]; null in Overview. */
+    fun framedStation(staraiStation: Station): Station? = when (mode) {
+        CameraMode.OVERVIEW -> null
+        CameraMode.MANUAL -> manualStation
+        CameraMode.FOLLOW -> staraiStation
+    }
+
+    companion object {
+        val OVERVIEW = CameraState()
+        fun manual(station: Station) = CameraState(CameraMode.MANUAL, station)
+        val FOLLOW = CameraState(CameraMode.FOLLOW)
+    }
+}
+
 /** What a tap on a station does. */
 sealed interface TapResult {
-    /** The camera moves to the station; nothing opens. */
-    data class Focus(val station: Station) : TapResult
-    /** The camera was already on this station: open its screen. */
+    /** The camera changes (to Manual on that station); nothing opens. */
+    data class Look(val camera: CameraState) : TapResult
+    /** The camera was already framing this station: open its screen. */
     data class Open(val destination: Destination) : TapResult
 }
 
@@ -44,18 +77,27 @@ enum class SimTask(val label: String, val doing: String, val station: Station) {
 
 enum class SimEvent { STARTED, COMPLETED, FAILED }
 
-/** Starai's (pretend, for now) state: nothing, or one task and what last happened to it. */
-data class StaraiState(val task: SimTask? = null, val event: SimEvent? = null) {
+/**
+ * Starai's (pretend, for now) state: nothing, or one task and what last happened to it. [movedTo] is a test
+ * button that just moves her to a place without a task, so Follow can be tried.
+ */
+data class StaraiState(val task: SimTask? = null, val event: SimEvent? = null, val movedTo: Station? = null) {
     /** Where she is: at the task's station (she stays there after it finishes or fails), else the couch. */
-    val station: Station get() = task?.station ?: Station.COUCH
+    val station: Station get() = movedTo ?: task?.station ?: Station.COUCH
 
     /** Plain, factual text for the state pill. A failure always says Failed. */
     val text: String get() = when {
+        movedTo != null -> "Standing by the ${movedTo.label.lowercase()}"
         task == null || event == null -> "Relaxing on the couch"
         event == SimEvent.STARTED -> "${task.doing}…"
         event == SimEvent.COMPLETED -> "${task.label} done"
         else -> "${task.label} failed"
     }
+}
+
+/** Which way to look to find Starai when she's outside the camera's view. */
+enum class Direction(val arrow: String, val words: String) {
+    LEFT("←", "to the left"), RIGHT("→", "to the right"), UP("↑", "above"), DOWN("↓", "below")
 }
 
 /** The apartment's rules, kept free of the screen so they're unit-tested directly. */
@@ -80,14 +122,45 @@ object ApartmentRules {
     }
 
     /**
-     * Two-step tap: the first tap on a station looks at it, a tap on the station the camera is already
-     * looking at opens its screen. [focused] is null in Overview.
+     * Two-step tap: tapping the station the camera is already framing opens its screen (in Manual or
+     * Follow). Tapping any other station looks at it, which switches to Manual, so Follow stops until you
+     * choose it again. Starai's task is never touched.
      */
-    fun onTap(station: Station, focused: Station?): TapResult =
-        if (station == focused) TapResult.Open(destinationFor(station)) else TapResult.Focus(station)
+    fun onTap(station: Station, camera: CameraState, staraiStation: Station): TapResult =
+        if (station == camera.framedStation(staraiStation)) TapResult.Open(destinationFor(station))
+        else TapResult.Look(CameraState.manual(station))
 
-    /** Applies a test-button press. The camera is not part of this: her state never moves the camera here. */
+    /** Applies a test-button press. The camera is not part of this; only Follow reacts to where she is. */
     fun simulate(task: SimTask, event: SimEvent): StaraiState = StaraiState(task, event)
+
+    /** Test button: moves her to [station] with no task. */
+    fun moveTo(station: Station): StaraiState = StaraiState(movedTo = station)
+
+    /**
+     * Whether the "Starai is over there" chip shows: only when she is outside what the camera is showing.
+     * [frame] is where the camera is heading (not a mid-glide position), so the chip doesn't flicker.
+     */
+    fun indicatorVisible(blueprint: Blueprint, starai: StaraiState, frame: CameraFrame): Boolean =
+        directionTo(blueprint, starai, frame) != null
+
+    /** Which way she is from the camera's view, or null when she's in view. Judged by her marker's centre. */
+    fun directionTo(blueprint: Blueprint, starai: StaraiState, frame: CameraFrame): Direction? {
+        val anchor = blueprint.zone(starai.station).staraiAnchor ?: return null
+        val x = anchor.x
+        val y = anchor.y - blueprint.staraiHeightFrac / 2f
+        val right = frame.left + frame.span
+        val bottom = frame.top + frame.span
+        return when {
+            x < frame.left -> Direction.LEFT
+            x > right -> Direction.RIGHT
+            y < frame.top -> Direction.UP
+            y > bottom -> Direction.DOWN
+            else -> null
+        }
+    }
+
+    /** The chip's text, e.g. "Starai · Workstation · Researching…". */
+    fun indicatorText(starai: StaraiState): String = "Starai · ${starai.station.label} · ${starai.text}"
 }
 
 /** Time-of-day bands from the blueprint (device local time), for the static tint. */

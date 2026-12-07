@@ -6,7 +6,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -74,7 +75,9 @@ class ApartmentScreenTest {
         rule.onNodeWithTag("apartment_viewport").assertIsDisplayed()
         rule.onNodeWithTag("apartment_starai_marker").assertExists()
         rule.onNodeWithTag("apartment_state").assertTextEquals("Relaxing on the couch")
-        rule.onNodeWithTag("apartment_overview_button").assertIsNotEnabled()
+        rule.onNodeWithTag("apartment_overview_button").assertIsSelected()
+        rule.onNodeWithTag("apartment_follow_button").assertIsNotSelected()
+        rule.onNodeWithTag("apartment_starai_chip").assertDoesNotExist()
         for (s in Station.entries) rule.onNodeWithTag("apartment_hotspot_${s.id}").assertExists()
         // Test buttons are off unless switched on in Settings.
         rule.onNodeWithTag("apartment_test_controls").assertDoesNotExist()
@@ -99,7 +102,7 @@ class ApartmentScreenTest {
         rule.waitForIdle()
         rule.onNodeWithTag("apartment_overview_button").performClick()
         rule.waitForIdle()
-        assertNull(ApartmentPrefs(app).cameraStation)
+        assertEquals(com.example.apartment.CameraMode.OVERVIEW, ApartmentPrefs(app).camera.mode)
         rule.onNodeWithTag("apartment_hotspot_easel").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("apartment_chat_button").performClick()
@@ -142,6 +145,52 @@ class ApartmentScreenTest {
         rule.waitForIdle()
         rule.onNodeWithTag("apartment_state").assertTextEquals("Research failed")
         capture("apartment_test_buttons")
+    }
+
+    @Test fun `Follow glides after her, a tap switches to Manual, and the chip finds her without moving the camera back`() {
+        ApartmentPrefs(app).testButtons = true
+        ApartmentPrefs(app).reduceMotion = true
+        open()
+        rule.onNodeWithTag("apartment_follow_button").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("apartment_camera_mode").assertTextEquals("Camera: Following Starai · reduced motion")
+        // Following her at the couch: she's in view, no chip.
+        rule.onNodeWithTag("apartment_starai_chip").assertDoesNotExist()
+        // She moves to the workstation: Follow goes with her; still no chip.
+        rule.onNodeWithTag("apartment_sim_move_workstation").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(com.example.apartment.CameraMode.FOLLOW, ApartmentPrefs(app).camera.mode)
+        rule.onNodeWithTag("apartment_starai_chip").assertDoesNotExist()
+        capture("apartment_follow_workstation")
+        // From Overview, tapping the bookshelf looks there (Manual).
+        rule.onNodeWithTag("apartment_overview_button").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("apartment_hotspot_bookshelf").performClick()
+        rule.waitForIdle()
+        assertEquals(com.example.apartment.CameraState.manual(Station.BOOKSHELF), ApartmentPrefs(app).camera)
+        rule.onNodeWithTag("apartment_state").assertTextEquals("Standing by the workstation")
+        // She is off to the right now, so the chip shows where she is.
+        rule.onNodeWithTag("apartment_starai_chip_text", useUnmergedTree = true).assertTextEquals("Starai · Workstation · Standing by the workstation")
+        capture("apartment_manual_chip")
+        // A new task elsewhere doesn't move the Manual camera.
+        rule.onNodeWithTag("apartment_sim_task_image").performScrollTo().performClick()
+        rule.onNodeWithTag("apartment_sim_start").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(com.example.apartment.CameraState.manual(Station.BOOKSHELF), ApartmentPrefs(app).camera)
+        rule.onNodeWithTag("apartment_starai_chip_text", useUnmergedTree = true).assertTextEquals("Starai · Easel · Making a picture…")
+        // Tapping the chip looks at her station (Manual), it doesn't start following.
+        rule.onNodeWithTag("apartment_starai_chip").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(com.example.apartment.CameraState.manual(Station.EASEL), ApartmentPrefs(app).camera)
+        rule.onNodeWithTag("apartment_starai_chip").assertDoesNotExist()
+        rule.onNodeWithTag("apartment_state").assertTextEquals("Making a picture…")
+    }
+
+    @Test fun `the camera mode is remembered`() {
+        ApartmentPrefs(app).camera = com.example.apartment.CameraState.FOLLOW
+        open()
+        rule.onNodeWithTag("apartment_follow_button").assertIsSelected()
+        rule.onNodeWithTag("apartment_chat_button").assertExists()
     }
 
     @Test fun `the two Settings switches are saved`() {

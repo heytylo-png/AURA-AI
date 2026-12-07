@@ -105,9 +105,11 @@ class ApartmentCameraTest {
     }
 
     @Test fun `first tap looks, second tap on the same station opens its existing screen`() {
-        assertEquals(TapResult.Focus(Station.COUCH), ApartmentRules.onTap(Station.COUCH, focused = null))
-        assertEquals(TapResult.Focus(Station.EASEL), ApartmentRules.onTap(Station.EASEL, focused = Station.COUCH))
-        assertEquals(TapResult.Open(Destination.CHAT), ApartmentRules.onTap(Station.COUCH, focused = Station.COUCH))
+        val overview = com.example.apartment.CameraState.OVERVIEW
+        val couch = com.example.apartment.CameraState.manual(Station.COUCH)
+        assertEquals(TapResult.Look(couch), ApartmentRules.onTap(Station.COUCH, overview, Station.COUCH))
+        assertEquals(TapResult.Look(com.example.apartment.CameraState.manual(Station.EASEL)), ApartmentRules.onTap(Station.EASEL, couch, Station.COUCH))
+        assertEquals(TapResult.Open(Destination.CHAT), ApartmentRules.onTap(Station.COUCH, couch, Station.COUCH))
         val tabs = mapOf(
             Station.COUCH to 1, Station.WORKSTATION to 2, Station.CORKBOARD to 3, Station.BOOKSHELF to 4,
             Station.TURNTABLE to null, Station.EASEL to null

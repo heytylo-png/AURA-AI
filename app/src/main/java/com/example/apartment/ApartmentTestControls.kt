@@ -40,6 +40,7 @@ import com.example.ui.theme.auraSwitchColors
 fun ApartmentTestControls(
     state: StaraiState,
     onSimulate: (SimTask, SimEvent) -> Unit,
+    onMove: (Station) -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -70,6 +71,20 @@ fun ApartmentTestControls(
                 OutlinedButton(onClick = { onSimulate(task, SimEvent.COMPLETED) }, modifier = Modifier.testTag("apartment_sim_complete")) { Text("Complete") }
                 OutlinedButton(onClick = { onSimulate(task, SimEvent.FAILED) }, modifier = Modifier.testTag("apartment_sim_error")) { Text("Error") }
                 TextButton(onClick = onReset, modifier = Modifier.testTag("apartment_sim_reset")) { Text("Reset") }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Move her to (for trying Follow):",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Station.entries.forEach { s ->
+                    FilterChip(
+                        selected = state.station == s, onClick = { onMove(s) }, label = { Text(s.label) },
+                        modifier = Modifier.testTag("apartment_sim_move_${s.id}")
+                    )
+                }
             }
         }
     }
@@ -103,7 +118,7 @@ fun ApartmentSettingsCard() {
             Spacer(Modifier.height(12.dp))
             SettingSwitch(
                 title = "Show apartment test buttons",
-                detail = "Pretend task buttons (start, complete, error) and faint outlines around the places you can tap. " +
+                detail = "Pretend task buttons (start, complete, error, move her) and faint outlines around the places you can tap. " +
                     "For trying the apartment out; nothing is sent or made.",
                 checked = testButtons,
                 onChange = { testButtons = it; prefs.testButtons = it },
