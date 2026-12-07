@@ -108,6 +108,27 @@ class ScreensRenderTest {
         capture("settings")
     }
 
+    @Test fun apartmentShellNavigatesAndRestoresSelection() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        app.getSharedPreferences("aura_apartment", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        seed(app)
+        val viewModel = AuraViewModel(app)
+        rule.setContent { AuraTheme(darkTheme = true) { MainScreen(viewModel = viewModel) } }
+        rule.onNodeWithTag("open_apartment_dashboard").performClick()
+        rule.onNodeWithTag("apartment_screen").assertExists()
+        rule.onNodeWithTag("apartment_starai").assertExists()
+        rule.onNodeWithTag("apartment_hotspot_easel").performClick()
+        rule.onNodeWithTag("apartment_selected").assertTextEquals("Selected: Easel")
+        rule.onNodeWithTag("apartment_close").performClick()
+        rule.onNodeWithTag("nav_tab_chat").performClick()
+        rule.onNodeWithTag("open_apartment_chat").performClick()
+        rule.onNodeWithTag("apartment_selected").assertTextEquals("Selected: Easel")
+        rule.onNodeWithTag("apartment_hotspot_bookshelf").performClick()
+        rule.onNodeWithTag("apartment_open_feature").performClick()
+        rule.onNodeWithTag("memory_section_tab").assertExists()
+        assertEquals(4, viewModel.selectedTab.value)
+    }
+
     @Test fun driveScreenMutesAndSwitchesToPushToTalk() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
