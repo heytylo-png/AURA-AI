@@ -1589,6 +1589,59 @@ class AuraViewModel @JvmOverloads constructor(
     private val _chatMessages = MutableStateFlow<List<ChatMessageEntity>>(emptyList())
     val chatMessages: StateFlow<List<ChatMessageEntity>> = _chatMessages.asStateFlow()
 
+    // ---- Summarize this chat ----
+    private val chatSummaryPrefs = com.example.data.local.ChatSummaryPrefs(privacyPrefs)
+
+    /** The user's "Offer to summarize quiet chats" switch. */
+    val summaryAutoOffer: StateFlow<Boolean> = chatSummaryPrefs.autoOffer
+    fun setSummaryAutoOffer(enabled: Boolean) = chatSummaryPrefs.setAutoOffer(enabled)
+
+    private val summaryClock: Flow<Long> = kotlinx.coroutines.flow.flow {
+        while (true) {
+            emit(System.currentTimeMillis())
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
+
+    /**
+     * Whether the chat on screen should show the small "Summarize this chat?" offer: it has gone quiet (or the user
+     * came back to it later), is long enough, hasn't been offered before and no reply is being written.
+     */
+    val summaryOffer: StateFlow<Boolean> = kotlinx.coroutines.flow.combine(
+        _chatMessages, _activeSession, chatSummaryPrefs.handled, chatSummaryPrefs.autoOffer, summaryClock
+    ) { messages, session, handled, enabled, now ->
+        session != null && com.example.data.model.ChatSummary.shouldOffer(
+            messages, now, handled = session.id in handled, enabled = enabled
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    /** "Not now": this chat is not offered a summary again. */
+    fun dismissSummaryOffer() {
+        _activeSession.value?.let { chatSummaryPrefs.markHandled(it.id) }
+    }
+
+    /**
+     * "Summarize this chat": asks Claude for the summary in the fixed template and shows it as a draft Notebook
+     * entry card. Nothing is saved until the user approves the card (they can edit it first). Returns false when it
+     * can't start (and says why); the chat is marked so it isn't offered a summary again.
+     */
+    fun summarizeChat(): Boolean {
+        val session = _activeSession.value
+        val messages = _chatMessages.value
+        when {
+            _isGenerating.value -> return false
+            session == null || messages.none { it.sender == Sender.USER } -> { voiceNotice("There's nothing to summarize yet."); return false }
+            !cloudChatEnabled.value -> { voiceNotice("Summaries are written by Claude. Turn on \"Cloud chat\" in Settings first."); return false }
+            messages.none { it.sender == Sender.AI && it.modelUsed == AiModelUsed.CLOUD } -> {
+                voiceNotice("There's nothing from Claude in this chat to summarize yet."); return false
+            }
+        }
+        val started = sendMessage(com.example.data.model.ChatSummary.REQUEST_TEXT, summarize = true)
+        if (started) chatSummaryPrefs.markHandled(session!!.id)
+        return started
+    }
+
+
     init {
         loadChatMessages()
         seedInitialDataIfNeeded()
@@ -1686,6 +1739,7 @@ class AuraViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             if (_activeSession.value?.id == session.id) cancelSend()
             chatRepository.deleteSession(session.id)
+            chatSummaryPrefs.forget(session.id)
             if (_activeSession.value?.id == session.id) {
                 val remaining = recentSessions.value.filter { it.id != session.id }
                 if (remaining.isNotEmpty()) {
@@ -1744,7 +1798,9 @@ class AuraViewModel @JvmOverloads constructor(
         text: String,
         images: List<com.example.data.model.ChatImages.Prepared> = emptyList(),
         video: com.example.data.model.ChatVideos.Prepared? = null,
-        audio: com.example.data.model.ChatAudio.Heard? = null
+        audio: com.example.data.model.ChatAudio.Heard? = null,
+        /** "Summarize this chat": Claude answers in the summary template and the reply becomes a draft Notebook card. */
+        summarize: Boolean = false
     ): Boolean {
         if ((text.isBlank() && images.isEmpty() && video == null && audio == null) || _isGenerating.value) return false
         val currentProj = _activeProject.value
@@ -1771,7 +1827,10 @@ class AuraViewModel @JvmOverloads constructor(
                 val earlier = chatRepository.getMessagesForSession(currentSessionId).first()
                 val linkedActions = earlier.mapNotNull { it.proposedActionId }.distinct()
                     .mapNotNull { taskActionDao.getActionById(it) }.associateBy { it.id }
-                val cloudHistory = CloudHistory.fromMessages(earlier, actions = linkedActions, since = historyCutoff())
+                val cloudHistory = CloudHistory.fromMessages(
+                    earlier, actions = linkedActions, since = historyCutoff(),
+                    maxExchanges = if (summarize) com.example.data.model.ChatSummary.MAX_EXCHANGES else CloudHistory.MAX_EXCHANGES
+                )
                 val openTodosNow = if (shareTodos.value) todoDao.getOpen() else emptyList()
                 val sharedTodoList = com.example.ai.CloudTodos.from(openTodosNow)
                 val sharedTodoTotal = com.example.ai.CloudTodos.openCount(openTodosNow)
@@ -1818,7 +1877,7 @@ class AuraViewModel @JvmOverloads constructor(
                     // With a clip, what the listener heard goes with the words (it's stored the same way).
                     prompt = if (audio == null) text else (text.trim() + "\n\n" + com.example.data.model.ChatAudio.messageText(audio)).trim(),
                     // A clip is for Starai (Claude): in Auto it isn't answered by the phone's keyword replies.
-                    mode = if (audio != null && _routingMode.value == HybridRoutingMode.AUTO_HYBRID) HybridRoutingMode.FORCE_CLOUD else _routingMode.value,
+                    mode = if (summarize || (audio != null && _routingMode.value == HybridRoutingMode.AUTO_HYBRID)) HybridRoutingMode.FORCE_CLOUD else _routingMode.value,
                     identity = _identity.value,
                     activeMemories = memories,
                     projects = projects,
@@ -1827,13 +1886,14 @@ class AuraViewModel @JvmOverloads constructor(
                     allowCloudRequest = cloudChatEnabled.value,
                     history = cloudHistory,
                     sharePersonalContext = sharePersonalContext.value,
-                    allowProposals = claudeProposals.value,
+                    // A summary request uses no tools and no extras: just the chat, answered in the template.
+                    allowProposals = claudeProposals.value && !summarize,
                     sharedTodos = sharedTodoList,
                     sharedTodosTotal = sharedTodoTotal,
                     sharedProject = sharedProject,
-                    allowWebSearch = webSearch.value,
-                    allowLinkReading = linkReading.value,
-                    allowMedia = mediaGeneration.value,
+                    allowWebSearch = webSearch.value && !summarize,
+                    allowLinkReading = linkReading.value && !summarize,
+                    allowMedia = mediaGeneration.value && !summarize,
                     allowLibrarySave = imageNames.isNotEmpty(),
                     images = images.map { it.jpeg } + video?.frames.orEmpty().map { it.jpeg },
                     videoFrames = video?.frames?.size ?: 0,
@@ -1845,7 +1905,7 @@ class AuraViewModel @JvmOverloads constructor(
                         audio?.let { com.example.data.model.ChatAudio.noteForClaude(it) }
                     ).joinToString("\n\n").ifEmpty { null },
                     references = references,
-                    allowPrograms = programsEnabled.value && cloudChatEnabled.value,
+                    allowPrograms = programsEnabled.value && cloudChatEnabled.value && !summarize,
                     programs = programDao.getAll(),
                     programAttached = program != null,
                     // The newest picture Starai made in this chat, so it can offer to save it (with approval).
@@ -1854,13 +1914,14 @@ class AuraViewModel @JvmOverloads constructor(
                             com.example.data.model.ChatImages.isValidName(it.imageName)
                     }?.imageName,
                     // Named library items and programs, so Claude can propose tidying them (both switches needed).
-                    ownItems = if (claudeProposals.value && sharePersonalContext.value) {
+                    ownItems = if (claudeProposals.value && sharePersonalContext.value && !summarize) {
                         val dao = db.savedMediaDao()
                         com.example.ai.CloudItems.from(dao.getAll(), dao.getFolders(), programDao.getAll())
                     } else null,
-                    allowExpressions = _expressionStickers.value,
-                    notebook = if (_shareNotebook.value) com.example.ai.CloudNotebook.from(notebookDao.getAll()) else null,
-                    drive = _driveMode.value
+                    allowExpressions = _expressionStickers.value && !summarize,
+                    notebook = if (_shareNotebook.value && !summarize) com.example.ai.CloudNotebook.from(notebookDao.getAll()) else null,
+                    drive = _driveMode.value && !summarize,
+                    summaryGuide = if (summarize) com.example.data.model.ChatSummary.guide() else null
                 ).collect { state ->
                     when (state) {
                         is HybridAiState.Starting -> {}
@@ -1879,13 +1940,34 @@ class AuraViewModel @JvmOverloads constructor(
                             _streamingModelUsed.value = null
 
                             // Save proposed action if any
+                            // A summary reply becomes a draft Notebook card made on the phone from the template;
+                            // anything else Claude said (or no Claude answer at all) is not turned into a card.
+                            val summaryDraft = if (summarize && state.modelUsed == AiModelUsed.CLOUD) {
+                                val sess = _activeSession.value
+                                com.example.data.model.ChatSummary.draft(
+                                    state.fullText,
+                                    chatTitle = sess?.title.orEmpty(),
+                                    dateMillis = (earlier.maxOfOrNull { it.timestamp } ?: System.currentTimeMillis())
+                                )
+                            } else null
+                            val cardToSave = if (summarize) summaryDraft else state.proposedAction
                             var actionId: Long? = null
-                            if (state.proposedAction != null) {
-                                actionId = taskActionDao.insertAction(state.proposedAction)
+                            if (cardToSave != null) {
+                                actionId = taskActionDao.insertAction(cardToSave)
                             }
 
                             // The <<mood:...>> tag never reaches the chat; its expression is kept only when allowed.
-                            val tagged = com.example.ai.ExpressionTag.parse(state.fullText)
+                            val tagged = com.example.ai.ExpressionTag.parse(state.fullText).let { parsed ->
+                                if (!summarize) parsed
+                                else parsed.copy(
+                                    text = if (summaryDraft != null) {
+                                        "I've drafted a summary of this chat below. Read it, edit it if you like, then approve it to save it in your Notebook. Nothing is saved until you approve."
+                                    } else if (state.modelUsed == AiModelUsed.CLOUD) {
+                                        "I couldn't turn that into a summary this time, so nothing was drafted. You can try \u201cSummarize this chat\u201d again."
+                                    } else "I couldn't reach Claude, so no summary was drafted. Try \u201cSummarize this chat\u201d again when you're online.",
+                                    expression = null
+                                )
+                            }
                             val expression = if (!_expressionStickers.value) null else com.example.ai.ExpressionRules.keep(
                                 tagged.expression,
                                 previousReplyExpression = earlier.lastOrNull { it.sender == Sender.AI }?.expression,

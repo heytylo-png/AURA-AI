@@ -82,7 +82,8 @@ class ClaudeRelayProvider(
                     savePicture = request.allowSavePicture,
                     expressions = request.allowExpressions,
                     notebook = request.notebook,
-                    drive = request.drive
+                    drive = request.drive,
+                    summaryGuide = request.summaryGuide
                 )
             )
             .put("messages", messagesJson(request))

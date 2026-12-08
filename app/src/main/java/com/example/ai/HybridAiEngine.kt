@@ -127,7 +127,9 @@ class HybridAiEngine(
         /** The Notebook entries to send (the user's notebook switch); null = none. */
         notebook: CloudNotebook? = null,
         /** Drive mode is on. */
-        drive: Boolean = false
+        drive: Boolean = false,
+        /** "Summarize this chat": the task and template for Claude (see ChatSummary.guide); null = a normal message. */
+        summaryGuide: String? = null
     ): Flow<HybridAiState> = flow {
         emit(HybridAiState.Starting)
         val online = isOnline()
@@ -246,7 +248,8 @@ class HybridAiEngine(
             ownItems = ownItems,
             allowExpressions = allowExpressions,
             notebook = notebook,
-            drive = drive
+            drive = drive,
+            summaryGuide = summaryGuide
         ).forCloud(sharePersonalContext).copy(
             openTodos = sharedTodos.take(CloudTodos.MAX),
             openTodosTotal = if (sharedTodos.isEmpty()) 0 else maxOf(sharedTodosTotal, sharedTodos.take(CloudTodos.MAX).size),

@@ -52,7 +52,9 @@ object AuraPrompt {
         /** The user's Notebook, if they share it (see [CloudNotebook]). */
         notebook: CloudNotebook? = null,
         /** The user is driving: short, spoken, unhurried replies (see [com.example.voice.DriveMode]). */
-        drive: Boolean = false
+        drive: Boolean = false,
+        /** This request is "Summarize this chat" (see [com.example.data.model.ChatSummary]): the task and template. */
+        summaryGuide: String? = null
     ): String = buildString {
         val items = ownItems?.takeIf { proposalsEnabled && !it.isEmpty }
         // Chat-saved memories Claude is shown get an id, so it can propose changing or removing them.
@@ -69,6 +71,7 @@ object AuraPrompt {
                 (if (savePicture) " The library has folders: give propose_save_picture a folder when the user names one or the " +
                     "picture belongs with a set they keep together (e.g. \"Starai stickers\"), using the same folder name each time." else "")
         )
+        if (summaryGuide != null) appendLine(summaryGuide)
         if (drive) appendLine(com.example.voice.DriveMode.GUIDE)
         // Nothing to see while driving, so no stickers either.
         if (expressions && !drive) appendLine(EXPRESSION_GUIDE)

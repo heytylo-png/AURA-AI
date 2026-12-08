@@ -74,6 +74,7 @@ fun MemoryTab(viewModel: AuraViewModel) {
 fun NotebookScreen(viewModel: AuraViewModel) {
     val entries by viewModel.notebookEntries.collectAsState()
     val sharing by viewModel.shareNotebook.collectAsState()
+    val summaryOffers by viewModel.summaryAutoOffer.collectAsState()
     val importOffer by viewModel.notebookImportOffer.collectAsState()
     var openOnly by rememberSaveable { mutableStateOf(false) }
     var editing by remember { mutableStateOf<NotebookEntryEntity?>(null) }
@@ -114,6 +115,25 @@ fun NotebookScreen(viewModel: AuraViewModel) {
                             )
                         }
                         Switch(sharing, viewModel::setShareNotebook, colors = auraSwitchColors(), modifier = Modifier.testTag("share_notebook_switch"))
+                    }
+                }
+            }
+            item(key = "summary_offers") {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Offer to summarize quiet chats", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(
+                                if (summaryOffers) "A long chat that goes quiet gets one small offer to draft a summary for this Notebook. You approve it first."
+                                else "Off. You can still choose \u201cSummarize this chat\u201d from a chat's menu.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(summaryOffers, viewModel::setSummaryAutoOffer, colors = auraSwitchColors(), modifier = Modifier.testTag("summary_offer_switch"))
                     }
                 }
             }

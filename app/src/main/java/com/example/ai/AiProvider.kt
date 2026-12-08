@@ -54,7 +54,9 @@ data class AiProviderRequest(
     /** The Notebook, bounded (the user's "Share Notebook with Starai" switch); null = not sent. */
     val notebook: CloudNotebook? = null,
     /** Drive mode is on: replies are spoken, short and unhurried. */
-    val drive: Boolean = false
+    val drive: Boolean = false,
+    /** This request is "Summarize this chat": the task and template Claude is told (see ChatSummary.guide). */
+    val summaryGuide: String? = null
 )
 
 /** A named library item Claude may propose changing or removing. [fileName] stays on the phone (card thumbnail). */

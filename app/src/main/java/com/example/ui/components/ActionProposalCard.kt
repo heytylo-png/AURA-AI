@@ -254,6 +254,7 @@ fun ActionProposalCard(
                                 }
                             )
                         },
+                        minLines = if (action.actionType == ActionType.ADD_NOTEBOOK_ENTRY) 6 else 1,
                         modifier = Modifier.fillMaxWidth().testTag("action_edit_secondary_${action.id}")
                     )
                 }
