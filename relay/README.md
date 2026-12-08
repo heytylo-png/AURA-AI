@@ -24,6 +24,15 @@ With `"actions": true` in the body, the relay adds its own four `propose_*` tool
 (save memory, create project, add milestone, add to-do), one per reply. They only describe a change;
 the app shows it as an approval card. Tools sent by the app are ignored.
 
+When the body also includes a `notebook` list — every entry, with `id`, `title`, `date`, `body`,
+`open_question` and `resolved` — the relay adds a read-only `read_notebook_entry` tool. Claude can
+ask for one entry by id, or search by title or keyword (including older entries the preview doesn't
+list). The relay reads it here: nothing is changed and no approval card is shown. It then calls
+Claude again with that text, so she can answer in the same reply. At most 3 entries come back in
+full per reply. Several matches come back as ids and titles only. A missing id or a search with no
+match comes back as not found. The list is not copied into the system prompt, so the shortened
+preview the app already sends stays the same size. Until the app sends `notebook`, chat is unchanged.
+
 The newest user message may instead be a list of blocks: one base64 image (JPEG, PNG, WebP or
 GIF, at most 4,000,000 base64 characters) followed by an optional text block. The relay rebuilds
 the blocks from those fields only; images anywhere else, image URLs and file references are refused.
