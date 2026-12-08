@@ -228,6 +228,40 @@ export const PROPOSAL_TOOLS = [
     },
   },
   {
+    name: "propose_move_picture",
+    description:
+      "Suggest filing one or more library pictures, stickers or videos listed as [picture id N] into a library folder, " +
+      "e.g. \"Starai anim - sitting\". Use each picture's id and name exactly as listed. The folders that exist are listed " +
+      "too: reuse an existing folder's name (names ignore capital letters) rather than making a lookalike. Set create_folder " +
+      "true only when the folder is not in the list. Several pictures can go in one proposal. The user sees each picture's " +
+      "folder before and after and approves it in the app; nothing moves (and no folder is made) until then.",
+    input_schema: {
+      type: "object",
+      properties: {
+        pictures: {
+          type: "array",
+          minItems: 1,
+          maxItems: 20,
+          description: "The pictures to move.",
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "integer", minimum: 1, description: "The id shown as [picture id N]." },
+              name: { type: "string", minLength: 1, maxLength: 60, description: "Its current name exactly as listed." },
+            },
+            required: ["id", "name"],
+            additionalProperties: false,
+          },
+        },
+        folder: { type: "string", minLength: 1, maxLength: 40, description: "The folder to move them into." },
+        create_folder: { type: "boolean", description: "True to create the folder when it doesn't exist yet." },
+        reason: REASON,
+      },
+      required: ["pictures", "folder", "create_folder", "reason"],
+      additionalProperties: false,
+    },
+  },
+  {
     name: "propose_edit_memory",
     description:
       "Suggest new text for one of the user's memories marked [memory id N] (memories saved from chat). Use it to fix " +

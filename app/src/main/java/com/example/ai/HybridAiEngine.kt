@@ -319,6 +319,7 @@ class HybridAiEngine(
                         save != null -> "Saved to your library as \u201c${save.label}\u201d."
                         card != null && isProgramCall -> "I've made a program for you below. Preview it, then save it if you like it."
                         card?.actionType == com.example.data.model.ActionType.SAVE_PICTURE -> "I've suggested saving it to your library below. It isn't saved until you approve."
+                        card?.actionType == com.example.data.model.ActionType.MOVE_PICTURE -> "I've suggested moving ${if (card.description.contains("\u2192")) "those pictures" else "that picture"} into a folder below. Nothing moves until you approve."
                         card != null -> "I've suggested a change below. Nothing happens unless you approve it."
                         mediaCall != null -> "Claude tried to create an image or video, but Aura couldn't read the request."
                         else -> "Claude suggested a change that Aura couldn't show."
@@ -428,6 +429,7 @@ class HybridAiEngine(
             val listed = mutableListOf<String>()
             if (items.library.isNotEmpty()) listed += plural(items.library.size, "library item") +
                 (if (items.libraryTotal > items.library.size) " of ${items.libraryTotal}" else "")
+            if (items.folders.isNotEmpty()) listed += plural(items.folders.size, "library folder")
             if (items.programs.isNotEmpty()) listed += plural(items.programs.size, "program")
             if (listed.isNotEmpty()) parts += "the names of ${listed.joinToString(" and ")} (so Claude can suggest tidying them)"
         }

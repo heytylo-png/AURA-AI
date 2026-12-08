@@ -230,7 +230,7 @@ test("proposal tools are added only when the app asks, and only the relay's own"
   assert.deepEqual(
     withActions.tools.map((t) => t.name),
     ["propose_save_memory", "propose_create_project", "propose_add_milestone", "propose_add_todo",
-      "propose_complete_todo", "propose_edit_todo", "propose_edit_picture", "propose_edit_memory",
+      "propose_complete_todo", "propose_edit_todo", "propose_edit_picture", "propose_move_picture", "propose_edit_memory",
       "propose_add_notebook_entry", "propose_song", "propose_edit_notebook_entry", "propose_delete_item",
       "propose_upgrade"]
   );
@@ -268,6 +268,15 @@ test("proposal tools are tightly bounded", () => {
     assert.ok(tool.input_schema.required.includes(id) && tool.input_schema.required.includes(label));
     assert.equal(tool.input_schema.additionalProperties, false);
   }
+  // Moving pictures into a folder: a bounded list of listed pictures (id and name), a folder name and whether to create it.
+  const move = PROPOSAL_TOOLS.find((t) => t.name === "propose_move_picture");
+  assert.equal(move.input_schema.properties.pictures.maxItems, 20);
+  assert.equal(move.input_schema.properties.pictures.items.properties.id.minimum, 1);
+  assert.deepEqual(move.input_schema.properties.pictures.items.required, ["id", "name"]);
+  assert.equal(move.input_schema.properties.pictures.items.additionalProperties, false);
+  assert.equal(move.input_schema.properties.folder.maxLength, 40);
+  assert.deepEqual(move.input_schema.required, ["pictures", "folder", "create_folder", "reason"]);
+  assert.equal(move.input_schema.additionalProperties, false);
   assert.deepEqual(PROPOSAL_TOOLS.find((t) => t.name === "propose_delete_item").input_schema.properties.kind.enum, ["picture", "memory", "program"]);
   const editMemory = PROPOSAL_TOOLS.find((t) => t.name === "propose_edit_memory");
   assert.equal(editMemory.input_schema.properties.new_text.maxLength, 500);
