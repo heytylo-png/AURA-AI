@@ -52,7 +52,10 @@ class ApartmentPoseTest {
             // Something opaque (her feet) just above the anchor, and nothing much below it.
             val ax = (f.anchor.x * bmp.width).toInt()
             val ay = (f.anchor.y * bmp.height).toInt().coerceAtMost(bmp.height - 1)
-            val above = (ax - 30..ax + 30).any { x -> (ay - 12 until ay).any { y -> (bmp.getPixel(x, y) ushr 24) > 128 } }
+            // Wide stances (done, fist pump) have a gap between the shoes right at the anchor, so look either side.
+            val reach = (bmp.width * 0.35f).toInt()
+            val above = ((ax - reach).coerceAtLeast(0)..(ax + reach).coerceAtMost(bmp.width - 1))
+                .any { x -> (ay - 12 until ay).any { y -> (bmp.getPixel(x, y) ushr 24) > 128 } }
             assertTrue("$art: no feet just above the anchor", above)
             // The sitting picture is anchored at the seat under her hips, so her legs and shoes are below it.
             if (art == "sitting") continue

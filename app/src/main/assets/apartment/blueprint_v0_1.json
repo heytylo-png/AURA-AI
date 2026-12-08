@@ -135,7 +135,7 @@
   {"id": "wall_items", "file": "apt_04_wall_items", "holds": ["corkboard", "wall shelves", "posters"]},
   {"id": "furniture_back", "file": "apt_05_furniture_back", "holds": ["bookshelf", "couch body", "turntable cabinet", "desk", "easel"]},
   {"id": "props_dynamic", "file": "apt_06_prop_{name}", "animated": "platter spin, monitor glow, easel image, corkboard notes"},
-  {"id": "starai", "file": "apartment_starai_{pose}", "animated": "pose swap and 300 ms cross-fade", "note": "each station picks where she goes in this order with starai.draw_after_layer"},
+  {"id": "starai", "file": "apartment_chibi_{pose}", "animated": "pose swap and 300 ms cross-fade", "note": "each station picks where she goes in this order with starai.draw_after_layer"},
   {"id": "furniture_front", "file": "apt_08_furniture_front", "holds": ["couch arm and front cushion"], "purpose": "seated Starai sits inside the couch"},
   {"id": "fg_overlays", "file": "apt_09_fg", "animated": "string-light twinkle 4 s", "rule": "no opaque art over any anchor box (anchor.x +/- 0.06, y 0.50 to 0.82)"},
   {"id": "light_glow", "file": "apt_10_glow_{source}", "px": [1024, 512], "blend": "screen", "animated": "lamp breathe 6 s"},
