@@ -25,6 +25,8 @@ object CloudProposals {
     const val MAX_PROJECT_DESCRIPTION = 1000
     const val MAX_MILESTONE_TITLE = 120
     const val MAX_REASON = 300
+    /** Most pictures one "move to folder" card may carry. */
+    const val MAX_MOVE_PICTURES = 20
 
     sealed interface Result {
         data class Card(val action: TaskActionEntity) : Result
@@ -274,6 +276,7 @@ object CloudProposals {
                 }
             }
             "propose_edit_picture" -> editPicture(input, ownItems, reason, now)
+            "propose_move_picture" -> movePicture(input, ownItems, reason, now)
             "propose_edit_memory" -> {
                 val id = if (input.has("memory_id")) input.optLong("memory_id", -1) else -1
                 val target = sharedMemories.firstOrNull { it.id == id }
@@ -446,6 +449,86 @@ object CloudProposals {
         }
     }
 
+    /**
+     * A proposal to file listed library pictures into a folder. Pictures must be ones Claude was shown, by id and
+     * name; the folder is matched to an existing one ignoring case (so there are never lookalikes) and is only made
+     * on approval, and only if Claude said to. Pictures already in the folder are left off the card.
+     */
+    private fun movePicture(input: JSONObject, items: CloudItems?, reason: String, now: Long): Result {
+        val L = com.example.data.model.LibraryFolders
+        val typed = L.clean(input.optString("folder"))
+        val create = input.optBoolean("create_folder", false)
+        val entries = input.optJSONArray("pictures")
+        val existing = items?.folders?.firstOrNull { it.equals(typed, ignoreCase = true) }
+        val problem = when {
+            entries == null || entries.length() == 0 -> "it didn't say which pictures to move"
+            entries.length() > MAX_MOVE_PICTURES -> "it tried to move more than $MAX_MOVE_PICTURES pictures at once"
+            typed.isEmpty() -> "it didn't name a folder"
+            typed.length > L.MAX_NAME -> "the folder name was too long"
+            typed.equals(L.UNSORTED, ignoreCase = true) -> "\u201c${L.UNSORTED}\u201d is not a folder"
+            items == null -> "no library was shared"
+            existing == null && !create -> "the folder \u201c${typed.take(40)}\u201d doesn't exist and it didn't ask to create it"
+            else -> null
+        }
+        if (problem != null) return Result.Dropped(problem)
+        val folder = existing ?: typed
+        val moving = mutableListOf<CloudLibraryItem>()
+        for (i in 0 until entries!!.length()) {
+            val entry = entries.optJSONObject(i) ?: return Result.Dropped("a picture in its list wasn't readable")
+            val id = if (entry.has("id")) entry.optLong("id", -1) else -1
+            val target = items!!.library.firstOrNull { it.id == id }
+            when {
+                id < 1 -> return Result.Dropped("it didn't give a picture id")
+                target == null -> return Result.Dropped("it named a picture that wasn't in the list Aura shared")
+                !com.example.data.model.ItemRemoval.same(target.name, entry.optString("name")) ->
+                    return Result.Dropped("a picture's id and name didn't match")
+            }
+            if (target!!.folder?.equals(folder, ignoreCase = true) == true || moving.any { it.id == target.id }) continue
+            moving += target
+        }
+        if (moving.isEmpty()) return Result.Dropped("every one of those pictures is already in \u201c$folder\u201d")
+        val list = org.json.JSONArray()
+        moving.forEach {
+            list.put(JSONObject().put("itemId", it.id).put("name", it.name).put("fileName", it.fileName).put("from", it.folder ?: ""))
+        }
+        return Result.Card(
+            TaskActionEntity(
+                title = "Move to folder",
+                description = if (moving.size == 1) moving[0].name.take(120) else "${moving.size} pictures \u2192 $folder",
+                actionType = ActionType.MOVE_PICTURE,
+                reasoning = reason,
+                payloadJson = JSONObject().put("folder", folder).put("createFolder", existing == null).put("items", list).toString(),
+                status = ActionStatus.PROPOSED,
+                createdAt = now
+            )
+        )
+    }
+
+    /** The before/after lines of a "Move to folder" card: each picture's folder now and after, then a new-folder note. */
+    private fun moveLines(p: JSONObject): List<String> {
+        val folder = p.optString("folder")
+        val entries = p.optJSONArray("items") ?: return emptyList()
+        val shown = (0 until minOf(entries.length(), MAX_MOVE_LINES)).map { i ->
+            val e = entries.getJSONObject(i)
+            val from = e.optString("from").ifBlank { com.example.data.model.LibraryFolders.UNSORTED }
+            "\u201c${e.optString("name")}\u201d: $from \u2192 $folder"
+        }
+        return buildList {
+            addAll(shown)
+            if (entries.length() > MAX_MOVE_LINES) add("\u2026and ${entries.length() - MAX_MOVE_LINES} more \u2192 $folder")
+            if (p.optBoolean("createFolder", false)) add("New folder \u201c$folder\u201d will be created when you approve.")
+        }
+    }
+
+    private const val MAX_MOVE_LINES = 8
+
+    /** The library files a "Move to folder" card moves (for thumbnails), in order. */
+    fun movedPictures(action: TaskActionEntity): List<String> {
+        if (action.actionType != ActionType.MOVE_PICTURE) return emptyList()
+        val entries = runCatching { JSONObject(action.payloadJson).optJSONArray("items") }.getOrNull() ?: return emptyList()
+        return (0 until entries.length()).mapNotNull { entries.optJSONObject(it)?.optString("fileName")?.takeIf { f -> f.isNotBlank() } }
+    }
+
     private fun deleteItem(
         input: JSONObject,
         items: CloudItems?,
@@ -498,6 +581,7 @@ object CloudProposals {
                         if (p.optBoolean("newReference")) "yes" else "no"
                 )
             }
+            ActionType.MOVE_PICTURE -> moveLines(p)
             ActionType.EDIT_MEMORY -> listOf("Before: ${shown(p.optString("oldText"))}", "After: ${shown(p.optString("newText"))}")
             ActionType.EDIT_NOTEBOOK_ENTRY -> buildList {
                 if (p.has("newTitle")) add("Title: ${shown(p.optString("oldTitle"))} \u2192 ${shown(p.optString("newTitle"))}")
@@ -652,7 +736,7 @@ object CloudProposals {
             // Changes to an existing to-do are approved as proposed; the card shows the before and after.
             ActionType.COMPLETE_TODO, ActionType.EDIT_TODO -> action
             // Changes and removals of existing items are approved as proposed, after the before/after or warning.
-            ActionType.EDIT_PICTURE, ActionType.EDIT_MEMORY,
+            ActionType.EDIT_PICTURE, ActionType.MOVE_PICTURE, ActionType.EDIT_MEMORY,
             ActionType.DELETE_PICTURE, ActionType.DELETE_MEMORY, ActionType.DELETE_PROGRAM -> action
             ActionType.ADD_NOTEBOOK_ENTRY -> {
                 val clean = com.example.data.model.NotebookRules.clean(main, extra, old.optString("openQuestion")) ?: return null

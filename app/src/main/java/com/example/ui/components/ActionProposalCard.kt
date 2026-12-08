@@ -174,6 +174,7 @@ fun ActionProposalCard(
                                 action.actionType == ActionType.PROPOSE_UPGRADE -> "Approved"
                                 removal && com.example.data.model.ItemRemoval.undone(action) -> "Undone"
                                 removal -> "Removed"
+                                action.actionType == ActionType.MOVE_PICTURE -> "Moved"
                                 action.actionType == ActionType.EDIT_PICTURE || action.actionType == ActionType.EDIT_MEMORY ||
                                     action.actionType == ActionType.EDIT_NOTEBOOK_ENTRY -> "Changed"
                                 else -> "Saved"
@@ -342,6 +343,15 @@ fun ActionProposalCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (action.actionType == ActionType.MOVE_PICTURE && isPending) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "Nothing moves until you approve.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("move_picture_note_${action.id}")
+                )
+            }
             val todoChanges = remember(action.id, action.payloadJson) { CloudProposals.todoChanges(action) + CloudProposals.itemChanges(action) }
             if (todoChanges.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
@@ -443,6 +453,29 @@ fun ActionProposalCard(
                         contentDescription = "The picture this is about",
                         modifier = Modifier.size(96.dp).clip(RoundedCornerShape(10.dp)).testTag("library_picture_thumb_${action.id}")
                     )
+                }
+            }
+
+            // Moving pictures to a folder: the pictures themselves (up to four), so the user can see which ones.
+            val movedFiles = remember(action.id, action.payloadJson) { CloudProposals.movedPictures(action) }
+            if (movedFiles.isNotEmpty() && isPending) {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    movedFiles.take(4).forEachIndexed { i, file ->
+                        val thumb = remember(file) {
+                            com.example.data.model.MediaLibrary.file(context, file)
+                                ?.takeIf { !com.example.data.model.MediaLibrary.isVideoName(it.name) }
+                                ?.let { com.example.data.model.ChatImages.thumbnail(it, 320) }
+                        }
+                        if (thumb != null) {
+                            androidx.compose.foundation.Image(
+                                bitmap = thumb.asImageBitmap(),
+                                contentDescription = "A picture to move",
+                                modifier = Modifier.size(72.dp).clip(RoundedCornerShape(10.dp)).testTag("move_picture_thumb_${action.id}_$i")
+                            )
+                        }
+                    }
                 }
             }
 

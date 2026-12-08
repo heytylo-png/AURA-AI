@@ -9,7 +9,9 @@ import com.example.data.model.ActionType
 import com.example.data.model.MemoryCategory
 import com.example.data.model.MemoryEntity
 import com.example.data.model.MemorySource
+import com.example.ai.CloudProposals
 import com.example.data.model.ItemRemoval
+import com.example.data.model.LibraryFolders
 import com.example.data.model.MilestoneEntity
 import com.example.data.model.ProjectEntity
 import com.example.data.model.ProjectStatus
@@ -266,6 +268,27 @@ class ActionExecutor(
                 val reference = if (payload.has("newReference")) payload.optBoolean("newReference") else item.isReference
                 dao.update(item.copy(label = label, description = description, isReference = reference && !item.isVideo))
             }
+            ActionType.MOVE_PICTURE -> {
+                val dao = db.savedMediaDao()
+                val entries = payload.optJSONArray("items")
+                require(entries != null && entries.length() in 1..CloudProposals.MAX_MOVE_PICTURES) { "There's nothing to move." }
+                // Everything is checked before anything moves, so one missing picture means nothing is moved.
+                val pictures = (0 until entries.length()).map { i ->
+                    val entry = entries.getJSONObject(i)
+                    val item = dao.getById(entry.optLong("itemId", -1)) ?: error("A picture is no longer in your library, so nothing was moved.")
+                    check(ItemRemoval.same(item.label, entry.optString("name"))) {
+                        "\u201c${entry.optString("name").take(40)}\u201d was renamed since Starai suggested this, so nothing was moved."
+                    }
+                    item
+                }
+                val folder = LibraryFolders.clean(payload.optString("folder"))
+                // Found by name (ignoring case); only made when the card said it would be created.
+                val folderId = dao.folderNamed(folder)?.id ?: run {
+                    check(payload.optBoolean("createFolder", false)) { "The folder \u201c${folder.take(40)}\u201d is gone, so nothing was moved." }
+                    requireNotNull(dao.folderIdFor(folder)) { "Give the folder a name." }
+                }
+                pictures.forEach { dao.moveToFolder(it.id, folderId) }
+            }
             ActionType.EDIT_MEMORY -> {
                 val memory = memoryDao.getMemoryByIdSnapshot(payload.optLong("memoryId", -1))
                     ?: error("That memory no longer exists, so nothing was changed.")
@@ -381,7 +404,7 @@ class ActionExecutor(
             ActionType.SAVE_MEMORY, ActionType.CREATE_PROJECT, ActionType.ADD_MILESTONE, ActionType.CREATE_TODO,
             ActionType.CREATE_PROGRAM, ActionType.UPDATE_PROGRAM, ActionType.PROPOSE_UPGRADE,
             ActionType.COMPLETE_TODO, ActionType.EDIT_TODO, ActionType.SAVE_PICTURE,
-            ActionType.EDIT_PICTURE, ActionType.EDIT_MEMORY,
+            ActionType.EDIT_PICTURE, ActionType.MOVE_PICTURE, ActionType.EDIT_MEMORY,
             ActionType.DELETE_PICTURE, ActionType.DELETE_MEMORY, ActionType.DELETE_PROGRAM,
             ActionType.ADD_NOTEBOOK_ENTRY, ActionType.EDIT_NOTEBOOK_ENTRY, ActionType.ADD_SONG
         )
