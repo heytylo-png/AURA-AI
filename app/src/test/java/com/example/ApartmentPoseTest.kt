@@ -40,7 +40,7 @@ class ApartmentPoseTest {
             assertEquals(s.id, "furniture_back", p.drawAfterLayer)
             assertEquals(s.id, 1f, p.scale, 0.0001f)
         }
-        assertEquals(setOf("standing", "walking", "sitting", "painting", "sad", "done", "flustered", "fist_pump"), b.poses.keys)
+        assertEquals(setOf("standing", "walking", "sitting", "painting", "sad", "done", "flustered", "fist_pump", "listening", "reading"), b.poses.keys)
     }
 
     @Test fun `each pose image is bundled, matches its table size, and has her feet at the table's anchor`() {
@@ -137,8 +137,10 @@ class ApartmentPoseTest {
         assertEquals("painting", art(Pose.IDLE, Station.EASEL, false))
         assertEquals("sitting", art(Pose.WORKING, Station.WORKSTATION, false))
         assertEquals("standing", art(Pose.THINKING, Station.CORKBOARD, false))
-        assertEquals("standing", art(Pose.STUDYING, Station.BOOKSHELF, false))
-        assertEquals("standing", art(Pose.WORKING, Station.TURNTABLE, false))
+        assertEquals("reading", art(Pose.STUDYING, Station.BOOKSHELF, false))
+        assertEquals("reading", art(Pose.IDLE, Station.BOOKSHELF, false))
+        assertEquals("listening", art(Pose.WORKING, Station.TURNTABLE, false))
+        assertEquals("listening", art(Pose.IDLE, Station.TURNTABLE, false))
         // Moods and results keep their own picture at every station.
         for (s in Station.entries) {
             assertEquals("done", art(Pose.COMPLETE, s, false))
@@ -149,15 +151,17 @@ class ApartmentPoseTest {
             assertEquals("standing", art(Pose.STANDING, s, false))
             assertEquals("sitting", art(Pose.SITTING, s, false))
             assertEquals("painting", art(Pose.PAINTING, s, false))
+            assertEquals("listening", art(Pose.LISTENING, s, false))
+            assertEquals("reading", art(Pose.READING, s, false))
             // Moving between stations: walking.
             for (p in Pose.entries) assertEquals("walking", art(p, s, true))
         }
-        // The mood test row shows all eight chibi pictures.
+        // The mood test row shows all ten chibi pictures.
         assertEquals(
-            setOf("standing", "walking", "sitting", "painting", "sad", "done", "flustered", "fist_pump"),
+            setOf("standing", "walking", "sitting", "painting", "sad", "done", "flustered", "fist_pump", "listening", "reading"),
             Pose.MOODS.map { it.art }.toSet()
         )
-        assertEquals(8, Pose.MOODS.size)
+        assertEquals(10, Pose.MOODS.size)
     }
 
     @Test fun `a pose change never moves her or the camera's target`() {

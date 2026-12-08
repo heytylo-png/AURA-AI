@@ -190,16 +190,18 @@ object ApartmentRules {
         const val SITTING = "sitting"
         const val PAINTING = "painting"
         const val SAD = "sad"
+        const val LISTENING = "listening"
+        const val READING = "reading"
     }
 
     /**
      * Which chibi picture she shows for [pose] at [station].
      * - Moving (cross-fading) between stations: walking.
      * - A mood or result with its own picture wins: done, sad, flustered/sulking, fist pump, and the
-     *   test-button moods standing, walking, sitting and painting.
+     *   test-button moods standing, walking, sitting, painting, listening and reading.
      * - Otherwise (idle, thinking, working, studying) the station decides: sitting on the couch,
-     *   painting at the easel, the chibi sitting picture at the workstation (instead of the old
-     *   full-body seated-from-behind sprite), standing elsewhere.
+     *   painting at the easel, the chibi sitting picture at the workstation, listening (humming) at the
+     *   turntable, reading at the bookshelf, standing at the corkboard.
      */
     fun artFor(pose: Pose, station: Station, moving: Boolean = false): String {
         if (moving || pose == Pose.WALKING) return ChibiArt.WALKING
@@ -207,6 +209,8 @@ object ApartmentRules {
             Pose.IDLE, Pose.THINKING, Pose.WORKING, Pose.STUDYING -> when (station) {
                 Station.COUCH, Station.WORKSTATION -> ChibiArt.SITTING
                 Station.EASEL -> ChibiArt.PAINTING
+                Station.TURNTABLE -> ChibiArt.LISTENING
+                Station.BOOKSHELF -> ChibiArt.READING
                 else -> ChibiArt.STANDING
             }
             else -> pose.art

@@ -124,7 +124,9 @@
   "sad": {"image": "apartment_chibi_sad", "size_px": [295,  512], "anchor": [0.3, 1.0], "offset": [0.0, 0.0], "scale": 0.85, "faces": "front", "stand_in_from": "chibi sticker 5_sad_raincloud_sitting.png"},
   "done": {"image": "apartment_chibi_done", "size_px": [276,  512], "anchor": [0.576, 1.0], "offset": [0.0, 0.0], "scale": 1.0, "faces": "front", "stand_in_from": "chibi sticker 6_smug_sparkle_arms_crossed.png"},
   "flustered": {"image": "apartment_chibi_flustered", "size_px": [220,  512], "anchor": [0.48, 1.0], "offset": [0.0, 0.0], "scale": 1.0, "faces": "front", "stand_in_from": "chibi sticker 7_flustered_pout_arms_crossed.png"},
-  "fist_pump": {"image": "apartment_chibi_fist_pump", "size_px": [314,  512], "anchor": [0.537, 1.0], "offset": [0.0, 0.0], "scale": 0.9, "faces": "front", "stand_in_from": "chibi sticker 8_fist_pump_stars.png"}
+  "fist_pump": {"image": "apartment_chibi_fist_pump", "size_px": [314,  512], "anchor": [0.537, 1.0], "offset": [0.0, 0.0], "scale": 0.9, "faces": "front", "stand_in_from": "chibi sticker 8_fist_pump_stars.png"},
+  "listening": {"image": "apartment_chibi_listening", "size_px": [210,  512], "anchor": [0.646, 1.0], "offset": [0.0, 0.0], "scale": 0.9, "faces": "front", "stand_in_from": "chibi sticker 9_listening_music.png"},
+  "reading": {"image": "apartment_chibi_reading", "size_px": [239,  512], "anchor": [0.567, 1.0], "offset": [0.0, 0.0], "scale": 0.85, "faces": "front", "stand_in_from": "chibi sticker 10_reading_book.png"}
  },
  "later_zones": ["wardrobe (customization)", "bed (standby)"],
  "layers_back_to_front": [
@@ -159,9 +161,9 @@
   "thinking": {"anchor": "couch seat", "pose": "star pose - thinking", "trigger": "model call running, no tool call yet", "priority": 3},
   "researching_or_coding": {"anchor": "workstation foot", "pose": "star pose - thinking", "trigger": "research, code or project task started", "priority": 5},
   "creating_image": {"anchor": "easel foot", "pose": "star sticker - motivated", "trigger": "image task started", "priority": 6},
-  "remembering": {"anchor": "bookshelf foot", "pose": "star sticker - studying", "trigger": "memory or Notebook task started", "priority": 4},
+  "remembering": {"anchor": "bookshelf foot", "pose": "chibi reading (book in hands)", "trigger": "memory or Notebook task started", "priority": 4},
   "checking_todos": {"anchor": "corkboard foot", "pose": "star pose - thinking", "trigger": "reminder or to-do task started", "priority": 4},
-  "playing_music": {"anchor": "turntable foot", "pose": "star idle - peace signs", "trigger": "music task started", "priority": 4},
+  "playing_music": {"anchor": "turntable foot", "pose": "chibi listening (humming, music note)", "trigger": "music task started", "priority": 4},
   "task_complete": {"anchor": "stay at task station", "pose": "NEW: smirk or celebrate", "trigger": "completed event", "priority": "holds until next state change", "fallback": "star idle - peace signs"},
   "task_error": {"anchor": "stay at task station", "pose": "NEW: sulking or flustered, not a plain scowl", "trigger": "failed event", "priority": "holds until next state change", "fallback": "star pose - thinking, and the state pill must read Failed"},
   "offline": {"anchor": "couch seat", "pose": "star pose - idle", "trigger": "no connection", "priority": 7, "status": "proposal", "effect": "state pill reads Offline"},

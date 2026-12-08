@@ -43,7 +43,7 @@ data class PoseFrame(
 )
 
 /**
- * Starai's poses (Build 05: chibi stickers only). [art] is the chibi picture she uses when nothing else
+ * Starai's poses (chibi stickers only). [art] is the chibi picture she uses when nothing else
  * decides it; see [ApartmentRules.artFor], which also looks at her station (couch: sitting, easel:
  * painting) and at moving between stations (walking).
  */
@@ -61,11 +61,14 @@ enum class Pose(val id: String, val label: String, val art: String) {
     STANDING("standing", "Standing", "standing"),
     WALKING("walking", "Walking", "walking"),
     SITTING("sitting", "Sitting", "sitting"),
-    PAINTING("painting", "Painting", "painting");
+    PAINTING("painting", "Painting", "painting"),
+    /** Build 06: her own pictures for the turntable and the bookshelf. */
+    LISTENING("listening", "Listening", "listening"),
+    READING("reading", "Reading", "reading");
 
     companion object {
-        /** The mood test row: all eight chibi pictures. */
-        val MOODS = listOf(STANDING, WALKING, SITTING, PAINTING, ERROR, COMPLETE, FLUSTERED, MOTIVATED)
+        /** The mood test row: all ten chibi pictures. */
+        val MOODS = listOf(STANDING, WALKING, SITTING, PAINTING, LISTENING, READING, ERROR, COMPLETE, FLUSTERED, MOTIVATED)
     }
 }
 
@@ -83,7 +86,9 @@ object PoseArt {
         "apartment_chibi_sad" to R.drawable.apartment_chibi_sad,
         "apartment_chibi_done" to R.drawable.apartment_chibi_done,
         "apartment_chibi_flustered" to R.drawable.apartment_chibi_flustered,
-        "apartment_chibi_fist_pump" to R.drawable.apartment_chibi_fist_pump
+        "apartment_chibi_fist_pump" to R.drawable.apartment_chibi_fist_pump,
+        "apartment_chibi_listening" to R.drawable.apartment_chibi_listening,
+        "apartment_chibi_reading" to R.drawable.apartment_chibi_reading
     )
 
     @DrawableRes fun drawable(frame: PoseFrame): Int? = drawables[frame.image]
