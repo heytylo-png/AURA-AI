@@ -124,8 +124,10 @@ class HybridAiEngine(
         ownItems: CloudItems? = null,
         /** The user's expression stickers switch. */
         allowExpressions: Boolean = false,
-        /** The Notebook entries to send (the user's notebook switch); null = none. */
+        /** The shortened Notebook preview (the user's notebook switch); null = none. */
         notebook: CloudNotebook? = null,
+        /** Every Notebook entry, in full, for the read tool. Empty when the notebook isn't shared. */
+        notebookEntries: List<NotebookReadEntry> = emptyList(),
         /** Drive mode is on. */
         drive: Boolean = false,
         /** "Summarize this chat": the task and template for Claude (see ChatSummary.guide); null = a normal message. */
@@ -248,6 +250,7 @@ class HybridAiEngine(
             ownItems = ownItems,
             allowExpressions = allowExpressions,
             notebook = notebook,
+            notebookEntries = notebookEntries,
             drive = drive,
             summaryGuide = summaryGuide
         ).forCloud(sharePersonalContext).copy(
@@ -301,7 +304,8 @@ class HybridAiEngine(
                     ?.let { CloudProposals.toAction(
                         it, projects, programs = programs, sharedTodos = providerRequest.openTodos, newestPicture = newestPicture,
                         ownItems = providerRequest.ownItems, sharedMemories = CloudProposals.changeableMemories(providerRequest),
-                        notebook = providerRequest.notebook
+                        notebook = providerRequest.notebook,
+                        notebookEntries = providerRequest.notebookEntries
                     ) }
                 val card = (proposal as? CloudProposals.Result.Card)?.action
                 val dropped = (proposal as? CloudProposals.Result.Dropped)?.let {
@@ -426,7 +430,8 @@ class HybridAiEngine(
             val n = nb.recent.size + nb.older.size
             parts += "your Notebook (" + (if (n == 1) "1 entry" else "$n entries") +
                 (if (nb.leftOut > 0) " of ${nb.total}" else "") +
-                (if (nb.older.isNotEmpty()) ", older ones as titles only" else "") + ")"
+                (if (nb.older.isNotEmpty()) ", older ones as titles only" else "") +
+                (if (sent.notebookEntries.isNotEmpty()) "; she can read any entry in full" else "") + ")"
         }
         sent.ownItems?.let { items ->
             val listed = mutableListOf<String>()

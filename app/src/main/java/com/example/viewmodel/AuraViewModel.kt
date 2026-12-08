@@ -1872,6 +1872,7 @@ class AuraViewModel @JvmOverloads constructor(
                 val references = referencesFor(text)
                 val memories = memoryRepository.getActiveMemories()
                 val projects = projectRepository.getAllProjectsSnapshot()
+                val sharedNotebook = if (_shareNotebook.value && !summarize) notebookDao.getAll() else emptyList()
 
                 hybridAiEngine.processHybridRequest(
                     // With a clip, what the listener heard goes with the words (it's stored the same way).
@@ -1919,7 +1920,8 @@ class AuraViewModel @JvmOverloads constructor(
                         com.example.ai.CloudItems.from(dao.getAll(), dao.getFolders(), programDao.getAll())
                     } else null,
                     allowExpressions = _expressionStickers.value && !summarize,
-                    notebook = if (_shareNotebook.value && !summarize) com.example.ai.CloudNotebook.from(notebookDao.getAll()) else null,
+                    notebook = com.example.ai.CloudNotebook.from(sharedNotebook),
+                    notebookEntries = com.example.ai.CloudNotebook.readEntries(sharedNotebook),
                     drive = _driveMode.value && !summarize,
                     summaryGuide = if (summarize) com.example.data.model.ChatSummary.guide() else null
                 ).collect { state ->

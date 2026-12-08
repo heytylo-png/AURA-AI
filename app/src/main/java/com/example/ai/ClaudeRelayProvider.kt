@@ -94,6 +94,14 @@ class ClaudeRelayProvider(
             .apply { if (request.allowLibrarySave) put("library", true) }
             .apply { if (request.allowPrograms) put("programs", true) }
             .apply { if (request.allowSavePicture) put("madePicture", true) }
+            .apply {
+                // Full entries for the read tool. The shortened preview stays in the system prompt only.
+                if (request.notebookEntries.isNotEmpty()) {
+                    val notebook = JSONArray()
+                    request.notebookEntries.forEach { notebook.put(it.toJson()) }
+                    put("notebook", notebook)
+                }
+            }
             .toString()
 
         val startedAt = clock()

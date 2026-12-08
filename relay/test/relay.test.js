@@ -205,7 +205,7 @@ test("request bodies are validated", () => {
 
   assert.deepEqual(
     validateChatBody({ messages: [{ role: "user", content: "a", extra: 1 }, { role: "assistant", content: "b" }, { role: "user", content: "c" }] }),
-    { system: undefined, messages: [{ role: "user", content: "a" }, { role: "assistant", content: "b" }, { role: "user", content: "c" }], actions: false, web: false, fetch: false, media: false, library: false, programs: false, madePicture: false }
+    { system: undefined, messages: [{ role: "user", content: "a" }, { role: "assistant", content: "b" }, { role: "user", content: "c" }], actions: false, web: false, fetch: false, media: false, library: false, programs: false, madePicture: false, notebook: [] }
   );
   assert.throws(() => validateChatBody({ messages: [{ role: "user", content: "x" }], actions: "yes" }), RelayError);
 });
@@ -1102,6 +1102,296 @@ test("listen: OpenAI errors are passed on readably, and a rejected key names the
   const r2 = await listen(bad.handle, bad.env, { audio: "UklGRg==", format: "wav" });
   assert.equal(r2.status, 502);
   assert.match(JSON.stringify(await r2.json()), /OPENAI_API_KEY/);
+});
+
+function sse(events) {
+  return events.map((obj) => `event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`).join("");
+}
+
+/** A small Claude stream: optional preamble text, optional tool call (input split across two deltas), then stop. */
+function claudeReply({ text = "", tool = null } = {}) {
+  const events = [{ type: "message_start", message: { id: "msg", type: "message", role: "assistant", content: [] } }];
+  let index = 0;
+  if (text) {
+    events.push(
+      { type: "content_block_start", index, content_block: { type: "text", text: "" } },
+      { type: "content_block_delta", index, delta: { type: "text_delta", text } },
+      { type: "content_block_stop", index },
+    );
+    index += 1;
+  }
+  if (tool) {
+    const json = JSON.stringify(tool.input);
+    const mid = Math.ceil(json.length / 2);
+    events.push(
+      { type: "content_block_start", index, content_block: { type: "tool_use", id: tool.id, name: tool.name, input: {} } },
+      { type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: json.slice(0, mid) } },
+      { type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json: json.slice(mid) } },
+      { type: "content_block_stop", index },
+    );
+  }
+  events.push(
+    { type: "message_delta", delta: { stop_reason: tool ? "tool_use" : "end_turn", stop_sequence: null }, usage: { output_tokens: 2 } },
+    { type: "message_stop" },
+  );
+  return new Response(sse(events), { headers: { "content-type": "text/event-stream" } });
+}
+
+const NOTEBOOK_ENTRIES = [
+  { id: 3, title: "Master animation brief", date: "2026-03-01", body: "The tail is a question mark. CUTOFF_DETAIL", open_question: "Which pose?", resolved: false },
+  { id: 8, title: "Old grocery list", date: "2025-06-01", body: "milk and bread", open_question: "", resolved: false },
+  { id: 9, title: "Star colors", date: "2025-07-01", body: "mostly warm grey", resolved: false },
+  { id: 11, title: "Chat summary: Tuesday", date: "2026-12-08", body: "We settled the coat color.", open_question: null, resolved: false },
+];
+
+function anthropicBodies(calls) {
+  return calls.filter((c) => c.url.startsWith("https://api.anthropic.com")).map((c) => JSON.parse(c.init.body));
+}
+
+test("a notebook list adds the read tool without putting entry text in the prompt", async () => {
+  const { handle, env, calls } = setup({
+    upstream: () => new Response('event: message_stop\ndata: {"type":"message_stop"}\n\n', { headers: { "content-type": "text/event-stream" } }),
+  });
+  const token = await makeToken();
+  const res = await post(handle, env, {
+    token,
+    body: { system: "SHORT PREVIEW", messages: [{ role: "user", content: "Hello" }], actions: true, notebook: NOTEBOOK_ENTRIES },
+  });
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /message_stop/);
+  const [sent] = anthropicBodies(calls);
+  assert.equal(sent.system, "SHORT PREVIEW");
+  assert.equal(JSON.stringify(sent).includes("CUTOFF_DETAIL"), false);
+  assert.ok(sent.tools.some((t) => t.name === "read_notebook_entry"));
+  assert.ok(sent.tools.some((t) => t.name === "propose_edit_notebook_entry"));
+  assert.deepEqual(sent.tool_choice, { type: "auto", disable_parallel_tool_use: true });
+
+  const withWeb = setup({
+    upstream: () => new Response('event: message_stop\ndata: {"type":"message_stop"}\n\n'),
+  });
+  await post(withWeb.handle, withWeb.env, {
+    token,
+    body: { ...chatBody, actions: true, web: true, notebook: NOTEBOOK_ENTRIES },
+  });
+  const webSent = anthropicBodies(withWeb.calls).at(-1);
+  assert.equal(webSent.tool_choice, undefined, "web search still can't be combined with disable_parallel_tool_use");
+  assert.ok(webSent.tools.some((t) => t.name === "read_notebook_entry"));
+});
+
+test("reading an entry calls Claude again and the phone never sees the read tool", async () => {
+  const { handle, env, calls } = setup({
+    upstream: (init) => {
+      const body = JSON.parse(init.body);
+      const n = anthropicBodies(calls).length;
+      if (n === 1) {
+        return claudeReply({
+          text: "I'll open it.",
+          tool: { name: "read_notebook_entry", id: "toolu_1", input: { search: "animation brief" } },
+        });
+      }
+      assert.equal(body.tools.some((t) => t.name === "read_notebook_entry"), true);
+      return claudeReply({ text: "The brief says the tail is a question mark. CUTOFF_DETAIL" });
+    },
+  });
+  const res = await post(handle, env, {
+    token: await makeToken(),
+    body: { system: "SHORT PREVIEW", messages: [{ role: "user", content: "Pull up the master animation brief" }], actions: true, notebook: NOTEBOOK_ENTRIES },
+  });
+  assert.equal(res.status, 200);
+  const client = await res.text();
+  assert.match(client, /message_stop/);
+  assert.ok(client.indexOf("I'll open it.") < client.indexOf("CUTOFF_DETAIL"));
+  assert.doesNotMatch(client, /read_notebook_entry/);
+  assert.doesNotMatch(client, /tool_result/);
+
+  const [first, second] = anthropicBodies(calls);
+  assert.equal(anthropicBodies(calls).length, 2);
+  assert.equal(first.system, "SHORT PREVIEW");
+  assert.equal(JSON.stringify(first).includes("CUTOFF_DETAIL"), false);
+  const result = second.messages.at(-1).content[0];
+  assert.equal(result.type, "tool_result");
+  assert.equal(result.tool_use_id, "toolu_1");
+  const entry = JSON.parse(result.content);
+  assert.equal(entry.found, true);
+  assert.equal(entry.id, 3);
+  assert.match(entry.body, /CUTOFF_DETAIL/);
+  assert.equal(entry.open_question, "Which pose?");
+  assert.equal(entry.resolved, false);
+  assert.equal(second.messages.at(-2).content.some((block) => block.type === "tool_use" && block.name === "read_notebook_entry"), true);
+});
+
+test("a missing id or a search with no match is not found, and several matches omit the text", async () => {
+  const scripts = [
+    { input: { entry_id: 99 }, answer: "I can't find an entry with that id." },
+    { input: { search: "purple unicorn" }, answer: "Nothing in the notebook matches that." },
+    { input: { search: "the" }, answer: "A few entries mention that." },
+  ];
+  for (const script of scripts) {
+    const { handle, env, calls } = setup({
+      upstream: () => {
+        const n = anthropicBodies(calls).length;
+        if (n === 1) return claudeReply({ tool: { name: "read_notebook_entry", id: "toolu_x", input: script.input } });
+        return claudeReply({ text: script.answer });
+      },
+    });
+    const res = await post(handle, env, {
+      token: await makeToken(),
+      body: { ...chatBody, actions: true, notebook: NOTEBOOK_ENTRIES },
+    });
+    const client = await res.text();
+    assert.match(client, new RegExp(script.answer.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.doesNotMatch(client, /CUTOFF_DETAIL/);
+    assert.doesNotMatch(client, /read_notebook_entry/);
+    const result = JSON.parse(anthropicBodies(calls)[1].messages.at(-1).content[0].content);
+    assert.equal(result.found, false);
+    assert.equal("body" in result, false);
+    if (script.input.entry_id || script.input.search === "purple unicorn") {
+      assert.equal(result.error, "not_found");
+      assert.equal(anthropicBodies(calls)[1].messages.at(-1).content[0].is_error, true);
+    } else {
+      assert.equal(result.error, "multiple_matches");
+      assert.ok(result.matches.every((match) => Object.keys(match).join() === "id,title"));
+      assert.ok(anthropicBodies(calls)[1].tools.some((t) => t.name === "read_notebook_entry"), "a list of matches does not use up a full read");
+    }
+  }
+});
+
+test("three full reads is the limit; the next call has no read tool", async () => {
+  const ids = [3, 8, 9];
+  const { handle, env, calls } = setup({
+    upstream: () => {
+      const n = anthropicBodies(calls).length;
+      if (n <= 3) return claudeReply({ tool: { name: "read_notebook_entry", id: `toolu_${n}`, input: { entry_id: ids[n - 1] } } });
+      return claudeReply({ text: "That's as far as I can read." });
+    },
+  });
+  const res = await post(handle, env, {
+    token: await makeToken(),
+    body: { ...chatBody, actions: true, notebook: NOTEBOOK_ENTRIES },
+  });
+  const client = await res.text();
+  assert.match(client, /That's as far as I can read/);
+  assert.doesNotMatch(client, /read_notebook_entry|CUTOFF_DETAIL|milk and bread/);
+  const sent = anthropicBodies(calls);
+  assert.equal(sent.length, 4);
+  for (const body of sent.slice(0, 3)) assert.ok(body.tools.some((t) => t.name === "read_notebook_entry"));
+  assert.equal(sent[3].tools.some((t) => t.name === "read_notebook_entry"), false);
+  assert.match(JSON.parse(sent[3].messages.at(-1).content[0].content).body, /mostly warm grey/);
+});
+
+test("a proposal is still one call and still reaches the phone when a notebook is attached", async () => {
+  const { handle, env, calls } = setup({
+    upstream: () => claudeReply({
+      text: "Sure.",
+      tool: { name: "propose_save_memory", id: "toolu_mem", input: { text: "Likes cobalt", category: "PREFERENCE", importance: 3, reason: "They said so." } },
+    }),
+  });
+  const res = await post(handle, env, {
+    token: await makeToken(),
+    body: { ...chatBody, actions: true, notebook: NOTEBOOK_ENTRIES },
+  });
+  const client = await res.text();
+  assert.equal(anthropicBodies(calls).length, 1);
+  assert.ok(client.indexOf("Sure.") < client.indexOf("propose_save_memory"));
+  assert.match(client, /message_stop/);
+  assert.doesNotMatch(client, /CUTOFF_DETAIL/);
+});
+
+test("after a read, a suggested edit is what the phone sees", async () => {
+  const { handle, env, calls } = setup({
+    upstream: () => {
+      const n = anthropicBodies(calls).length;
+      if (n === 1) return claudeReply({ tool: { name: "read_notebook_entry", id: "toolu_1", input: { entry_id: 3 } } });
+      return claudeReply({
+        text: "I suggested a small change.",
+        tool: {
+          name: "propose_edit_notebook_entry",
+          id: "toolu_edit",
+          input: { entry_id: 3, entry_title: "Master animation brief", new_body: "The tail is a question mark. CUTOFF_DETAIL Updated.", reason: "You asked to add a line." },
+        },
+      });
+    },
+  });
+  const res = await post(handle, env, {
+    token: await makeToken(),
+    body: { ...chatBody, actions: true, notebook: NOTEBOOK_ENTRIES },
+  });
+  const client = await res.text();
+  assert.match(client, /I suggested a small change/);
+  assert.match(client, /propose_edit_notebook_entry/);
+  assert.doesNotMatch(client, /read_notebook_entry/);
+  assert.match(client, /message_stop/);
+  assert.equal(anthropicBodies(calls).length, 2);
+});
+
+test("a web search before a notebook read is kept for the follow-up call", async () => {
+  const first = sse([
+    { type: "message_start", message: { id: "m", type: "message", role: "assistant", content: [] } },
+    { type: "content_block_start", index: 0, content_block: { type: "server_tool_use", id: "srv_1", name: "web_search", input: {} } },
+    { type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json: "{\"query\":\"weather\"}" } },
+    { type: "content_block_stop", index: 0 },
+    { type: "content_block_start", index: 1, content_block: { type: "web_search_tool_result", tool_use_id: "srv_1", content: [] } },
+    { type: "content_block_stop", index: 1 },
+    { type: "content_block_start", index: 2, content_block: { type: "text", text: "" } },
+    { type: "content_block_delta", index: 2, delta: { type: "text_delta", text: "Looking." } },
+    { type: "content_block_stop", index: 2 },
+    { type: "content_block_start", index: 3, content_block: { type: "tool_use", id: "toolu_9", name: "read_notebook_entry", input: {} } },
+    { type: "content_block_delta", index: 3, delta: { type: "input_json_delta", partial_json: "{\"entry_id\":3}" } },
+    { type: "content_block_stop", index: 3 },
+    { type: "message_delta", delta: { stop_reason: "tool_use", stop_sequence: null }, usage: { output_tokens: 1 } },
+    { type: "message_stop" },
+  ]);
+  const { handle, env, calls } = setup({
+    upstream: () => {
+      const n = anthropicBodies(calls).length;
+      if (n === 1) return new Response(first, { headers: { "content-type": "text/event-stream" } });
+      return claudeReply({ text: "The brief's cutoff line is CUTOFF_DETAIL." });
+    },
+  });
+  const res = await post(handle, env, {
+    token: await makeToken(),
+    body: { ...chatBody, actions: true, web: true, notebook: NOTEBOOK_ENTRIES },
+  });
+  const client = await res.text();
+  assert.match(client, /web_search/);
+  assert.match(client, /Looking\./);
+  assert.match(client, /CUTOFF_DETAIL/);
+  assert.doesNotMatch(client, /read_notebook_entry/);
+  const assistant = anthropicBodies(calls)[1].messages.at(-2).content;
+  assert.deepEqual(assistant.map((block) => block.type), ["server_tool_use", "web_search_tool_result", "text", "tool_use"]);
+  assert.deepEqual(assistant[0].input, { query: "weather" });
+  assert.equal(assistant[3].name, "read_notebook_entry");
+  assert.deepEqual(assistant[3].input, { entry_id: 3 });
+});
+
+test("a bad notebook list is rejected before Claude is called", async () => {
+  const { handle, env, calls } = setup();
+  const res = await post(handle, env, {
+    token: await makeToken(),
+    body: { ...chatBody, notebook: { id: 1 } },
+  });
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error.message, /notebook must be a list/);
+  assert.equal(calls.filter((c) => c.url.startsWith("https://api.anthropic.com")).length, 0);
+});
+
+test("if the follow-up call fails, the phone gets an error in the stream", async () => {
+  const { handle, env, calls } = setup({
+    upstream: () => {
+      const n = anthropicBodies(calls).length;
+      if (n === 1) return claudeReply({ tool: { name: "read_notebook_entry", id: "toolu_1", input: { entry_id: 3 } } });
+      return new Response(JSON.stringify({ error: { type: "overloaded_error", message: "overloaded" } }), { status: 529, headers: { "content-type": "application/json" } });
+    },
+  });
+  const res = await post(handle, env, {
+    token: await makeToken(),
+    body: { ...chatBody, notebook: NOTEBOOK_ENTRIES },
+  });
+  assert.equal(res.status, 200);
+  const client = await res.text();
+  assert.match(client, /overloaded/);
+  assert.doesNotMatch(client, /CUTOFF_DETAIL/);
+  assert.doesNotMatch(client, /read_notebook_entry/);
 });
 
 test("listen: the listener's reply is split and capped, and 'none' means no words", () => {

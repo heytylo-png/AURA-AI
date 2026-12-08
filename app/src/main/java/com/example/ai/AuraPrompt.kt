@@ -125,7 +125,8 @@ object AuraPrompt {
                     "optional open question) when the user wants something written down for later" +
                     (if (notebook != null) ", or a change to an entry listed below with [entry id N] (propose_edit_notebook_entry: " +
                         "new title, new text, a new open question, or marking its question resolved or open again), using its id " +
-                        "and title exactly as listed. You can only replace an entry's text when it was shown to you in full."
+                        "and title exactly as listed. Replace an entry's text only when you have read it in full this chat " +
+                        "(shown in full below, or fetched with read_notebook_entry)."
                     else ".") + " Never say an entry was saved or changed before an [Aura:] note confirms it."
             )
             if (today != null) appendLine("Today's date for the user is $today; use it to turn words like \"tomorrow\" into a due date.")

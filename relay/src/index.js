@@ -1,8 +1,10 @@
 // Aura relay: lets the Android app talk to Claude without putting the Anthropic API key in the app.
 //
 // POST /v1/chat   Authorization: Bearer <Firebase ID token>
-//   body: { "system": "...", "messages": [{ "role": "user" | "assistant", "content": "..." }] }
-//   response: Anthropic Messages API server-sent events, passed through unchanged.
+//   body: { "system": "...", "messages": [...], "notebook": [ optional full entries ] }
+//   response: Anthropic Messages API server-sent events. Passed through unchanged, unless Claude
+//             calls read_notebook_entry: the relay runs that read and calls Claude again with the
+//             result, still inside this one response (see notebook.js).
 // POST /v1/speak  same sign-in; body: { "text": "..." }; response: MP3 audio from ElevenLabs.
 // POST /v1/image, /v1/video, GET /v1/video/status, /v1/video/content: images and videos made by
 //                 OpenAI, same sign-in (see media.js).
@@ -28,6 +30,7 @@
 import { MEDIA_TOOLS, MEDIA_PATHS, MediaError, handleMedia, mediaConfigured } from "./media.js";
 import { keyRejectedMessage } from "./keys.js";
 import { handleListen } from "./listen.js";
+import { READ_NOTEBOOK_TOOL, NotebookInputError, cleanNotebook, notebookReadStream } from "./notebook.js";
 
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
@@ -315,9 +318,12 @@ export const PROPOSAL_TOOLS = [
   {
     name: "propose_edit_notebook_entry",
     description:
-      "Suggest a change to a Notebook entry listed as [entry id N]: a new title, new text (only for an entry whose text " +
-      "you were shown in full), a new open question (empty to remove it), or marking its question resolved (or open " +
-      "again). Give only what changes. The user sees the before and after and approves it in the app.",
+      "Suggest a change to a Notebook entry: a new title, new text, a new open question (empty to remove it), or " +
+      "marking its question resolved (or open again). Give only what changes, and use the entry's id and its current " +
+      "title. You may send new_body only when you have read that entry in full during this chat: either its text was " +
+      "shown in full in the notebook section (not marked […shortened], and not a title-only line) or read_notebook_entry " +
+      "returned its full body. Otherwise leave the text out of the proposal. The user sees the before and after and " +
+      "approves it in the app; nothing changes until then.",
     input_schema: {
       type: "object",
       properties: {
@@ -724,8 +730,59 @@ export function validateChatBody(body) {
   if (body.madePicture !== undefined && typeof body.madePicture !== "boolean") {
     throw new RelayError(400, "invalid_request", "madePicture must be true or false.");
   }
+  let notebook;
+  try {
+    notebook = cleanNotebook(body.notebook);
+  } catch (e) {
+    if (e instanceof NotebookInputError) {
+      throw new RelayError(e.status, e.status === 413 ? "request_too_large" : "invalid_request", e.message);
+    }
+    throw e;
+  }
   // Anything else the app sends (model, tools, max_tokens...) is ignored.
-  return { system: system || undefined, messages: clean, actions: body.actions === true, web: body.web === true, fetch: body.fetch === true, media: body.media === true, library: body.library === true, programs: body.programs === true, madePicture: body.madePicture === true };
+  // The notebook list is NOT copied into the system prompt. It is only used if Claude calls read_notebook_entry.
+  return {
+    system: system || undefined,
+    messages: clean,
+    actions: body.actions === true,
+    web: body.web === true,
+    fetch: body.fetch === true,
+    media: body.media === true,
+    library: body.library === true,
+    programs: body.programs === true,
+    madePicture: body.madePicture === true,
+    notebook,
+  };
+}
+
+/** Tools for one Claude call. The read tool is omitted once this reply has used its full-entry reads. */
+function chatTools(chat, env, { offerRead }) {
+  return [
+    ...(chat.actions ? PROPOSAL_TOOLS : []),
+    ...(offerRead ? [READ_NOTEBOOK_TOOL] : []),
+    ...(chat.web ? [webSearchTool(env)] : []),
+    ...(chat.fetch ? [webFetchTool(env)] : []),
+    ...(chat.media && mediaConfigured(env) ? MEDIA_TOOLS : []),
+    ...(chat.library ? [LIBRARY_TOOL] : []),
+    ...(chat.programs ? PROGRAM_TOOLS : []),
+    ...(chat.madePicture ? [SAVE_PICTURE_TOOL] : []),
+  ];
+}
+
+function anthropicRequest({ env, system, messages, tools, oneToolCall, programs }) {
+  const baseMaxTokens = Number(env.MAX_OUTPUT_TOKENS) || DEFAULT_MAX_OUTPUT_TOKENS;
+  return {
+    model: env.ANTHROPIC_MODEL || DEFAULT_MODEL,
+    max_tokens: programs ? Math.max(baseMaxTokens, PROGRAM_MAX_OUTPUT_TOKENS) : baseMaxTokens,
+    ...(system ? { system } : {}),
+    messages,
+    ...(tools.length ? { tools } : {}),
+    // At most one proposal or creation per reply. The Claude API refuses disable_parallel_tool_use together
+    // with web search or web fetch (their result filtering uses programmatic tool calling), so with
+    // either on it is left out; the app still keeps only the first proposal in a reply.
+    ...(oneToolCall && tools.length ? { tool_choice: { type: "auto", disable_parallel_tool_use: true } } : {}),
+    stream: true,
+  };
 }
 
 export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => Date.now() } = {}) {
@@ -878,59 +935,49 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
       const system = chat.media && !mediaConfigured(env)
         ? [chat.system, MEDIA_UNAVAILABLE_NOTE].filter(Boolean).join("\n\n")
         : chat.system;
-      const tools = [
-        ...(chat.actions ? PROPOSAL_TOOLS : []),
-        ...(chat.web ? [webSearchTool(env)] : []),
-        ...(chat.fetch ? [webFetchTool(env)] : []),
-        // Only offered when the relay can actually create them.
-        ...(chat.media && mediaConfigured(env) ? MEDIA_TOOLS : []),
-        ...(chat.library ? [LIBRARY_TOOL] : []),
-        ...(chat.programs ? PROGRAM_TOOLS : []),
-        ...(chat.madePicture ? [SAVE_PICTURE_TOOL] : []),
-      ];
-      const oneToolCall = (chat.actions || chat.library || chat.programs || chat.madePicture || (chat.media && mediaConfigured(env))) && !chat.web && !chat.fetch;
-      const baseMaxTokens = Number(env.MAX_OUTPUT_TOKENS) || DEFAULT_MAX_OUTPUT_TOKENS;
+      const offerNotebook = chat.notebook.length > 0;
+      const oneToolCall = (chat.actions || chat.library || chat.programs || chat.madePicture || (chat.media && mediaConfigured(env)) || offerNotebook) && !chat.web && !chat.fetch;
 
-      const upstream = await fetchImpl(ANTHROPIC_URL, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-api-key": env.ANTHROPIC_API_KEY,
-          "anthropic-version": ANTHROPIC_VERSION,
-        },
-        body: JSON.stringify({
-          model: env.ANTHROPIC_MODEL || DEFAULT_MODEL,
-          max_tokens: chat.programs ? Math.max(baseMaxTokens, PROGRAM_MAX_OUTPUT_TOKENS) : baseMaxTokens,
-          ...(system ? { system } : {}),
-          messages: chat.messages,
-          ...(tools.length ? { tools } : {}),
-          // At most one proposal or creation per reply. The Claude API refuses disable_parallel_tool_use together
-          // with web search or web fetch (their result filtering uses programmatic tool calling), so with
-          // either on it is left out; the app still keeps only the first proposal in a reply.
-          ...(oneToolCall ? { tool_choice: { type: "auto", disable_parallel_tool_use: true } } : {}),
-          stream: true,
-        }),
-      });
-
-      if (upstream.status === 401) {
-        // Anthropic's own message is dropped: it can quote part of the key.
-        throw new RelayError(502, "relay_key_rejected", keyRejectedMessage("ANTHROPIC_API_KEY"));
-      }
-      if (!upstream.ok) {
-        let detail = `Claude API returned HTTP ${upstream.status}.`;
-        try {
-          const e = await upstream.json();
-          if (e?.error?.message) detail = `Claude API: ${e.error.message}`;
-        } catch {}
-        // 403 from Anthropic means the relay's key lacks permission: a relay problem, not the user's.
-        const status = upstream.status === 403 ? 502 : upstream.status;
-        throw new RelayError(status, "upstream_error", detail);
+      async function callAnthropic(messages, tools) {
+        const upstream = await fetchImpl(ANTHROPIC_URL, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-api-key": env.ANTHROPIC_API_KEY,
+            "anthropic-version": ANTHROPIC_VERSION,
+          },
+          body: JSON.stringify(anthropicRequest({
+            env, system, messages, tools, oneToolCall, programs: chat.programs,
+          })),
+        });
+        if (upstream.status === 401) {
+          // Anthropic's own message is dropped: it can quote part of the key.
+          throw new RelayError(502, "relay_key_rejected", keyRejectedMessage("ANTHROPIC_API_KEY"));
+        }
+        if (!upstream.ok) {
+          let detail = `Claude API returned HTTP ${upstream.status}.`;
+          try {
+            const e = await upstream.json();
+            if (e?.error?.message) detail = `Claude API: ${e.error.message}`;
+          } catch {}
+          // 403 from Anthropic means the relay's key lacks permission: a relay problem, not the user's.
+          const status = upstream.status === 403 ? 502 : upstream.status;
+          throw new RelayError(status, "upstream_error", detail);
+        }
+        if (!upstream.body) throw new RelayError(502, "upstream_error", "Claude API returned an empty response.");
+        return upstream;
       }
 
-      return new Response(upstream.body, {
-        status: 200,
-        headers: { "content-type": "text/event-stream", "cache-control": "no-store" },
-      });
+      const upstream = await callAnthropic(chat.messages, chatTools(chat, env, { offerRead: offerNotebook }));
+      const sseHeaders = { "content-type": "text/event-stream", "cache-control": "no-store" };
+      // No notebook list from the phone: stream Claude straight through, exactly as before.
+      if (!offerNotebook) return new Response(upstream.body, { status: 200, headers: sseHeaders });
+      return new Response(notebookReadStream({
+        firstResponse: upstream,
+        entries: chat.notebook,
+        messages: chat.messages,
+        callModel: (messages, { offerRead }) => callAnthropic(messages, chatTools(chat, env, { offerRead })),
+      }), { status: 200, headers: sseHeaders });
     } catch (e) {
       if (e instanceof RelayError) return errorResponse(e);
       return errorResponse(new RelayError(500, "relay_error", "The relay failed unexpectedly."));
