@@ -51,8 +51,13 @@ data class AiProviderRequest(
     val ownItems: CloudItems? = null,
     /** Starai may end the reply with a `<<mood:...>>` tag (the user's expression stickers switch). */
     val allowExpressions: Boolean = false,
-    /** The Notebook, bounded (the user's "Share Notebook with Starai" switch); null = not sent. */
+    /** The Notebook preview, bounded (the user's "Share Notebook with Starai" switch); null = not sent. */
     val notebook: CloudNotebook? = null,
+    /**
+     * Every Notebook entry, in full, for the relay's read tool. Not copied into the system prompt.
+     * Empty when the notebook isn't shared.
+     */
+    val notebookEntries: List<NotebookReadEntry> = emptyList(),
     /** Drive mode is on: replies are spoken, short and unhurried. */
     val drive: Boolean = false,
     /** This request is "Summarize this chat": the task and template Claude is told (see ChatSummary.guide). */

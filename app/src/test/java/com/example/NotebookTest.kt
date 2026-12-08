@@ -5,16 +5,22 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.actions.ActionExecutor
 import com.example.actions.ActionResult
 import com.example.ai.AuraPrompt
+import com.example.ai.AiProviderRequest
+import com.example.ai.ClaudeRelayProvider
 import com.example.ai.CloudNotebook
 import com.example.ai.CloudProposals
 import com.example.ai.ToolCall
+import com.example.auth.RelayTokenSource
 import com.example.data.local.AppDatabase
 import com.example.data.model.ActionType
 import com.example.data.model.AiIdentityConfig
 import com.example.data.model.NotebookEntryEntity
 import com.example.data.model.NotebookRules
 import com.example.data.model.TodoEntity
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -151,7 +157,121 @@ class NotebookTest {
 
     @Test fun relayOffersTheNotebookTools() {
         val relay = listOf(File("relay/src/index.js"), File("../relay/src/index.js")).first { it.exists() }.readText()
+        val readTool = listOf(File("relay/src/notebook.js"), File("../relay/src/notebook.js")).first { it.exists() }.readText()
         assertTrue(relay.contains("\"propose_add_notebook_entry\""))
         assertTrue(relay.contains("\"propose_edit_notebook_entry\""))
+        assertTrue(readTool.contains("read_notebook_entry"))
+    }
+
+    @Test fun fullEntriesIncludeWhatThePreviewCutsOffAndStayOutOfThePrompt() {
+        val tail = "HIDDEN_TAIL"
+        val summary = entry(1, title = "Chat summary: Tuesday", body = "w".repeat(800) + tail, at = 1)
+        val rest = (2L..80L).map { entry(it, title = "Note $it", body = "b".repeat(700), at = it * 1000) }
+        val all = rest + summary
+        val preview = CloudNotebook.from(all)!!
+        assertTrue(preview.leftOut > 0)
+        assertFalse(preview.has(summary.id))
+        assertTrue(preview.recent.all { it.clipped })
+        val full = CloudNotebook.readEntries(all)
+        assertTrue(full.any { it.id == summary.id && it.body.endsWith(tail) && it.title == "Chat summary: Tuesday" })
+        val prompt = AuraPrompt.system(AiIdentityConfig(), notebook = preview)
+        assertFalse(prompt.contains(tail))
+        assertTrue("prompt grew to ${prompt.length}", prompt.length < 16_000)
+        // The newest 500 fit; an older one past that is not sent, so the chat request can't be rejected.
+        val tooMany = (1L..CloudNotebook.MAX_READ_ENTRIES + 1).map { entry(it, body = "n$it", at = it) }
+        val sent = CloudNotebook.readEntries(tooMany)
+        assertEquals(CloudNotebook.MAX_READ_ENTRIES, sent.size)
+        assertEquals(CloudNotebook.MAX_READ_ENTRIES + 1L, sent.first().id)
+        assertFalse(sent.any { it.id == 1L })
+    }
+
+    @Test fun aReadEntryCanBeEditedAndTheCardShowsTheRealText() = runBlocking {
+        val tail = "CUTOFF_DETAIL"
+        val body = "a".repeat(700) + tail
+        val saved = entry(5, title = "Master animation brief", body = body, q = "Which pose?", at = 5_000)
+        dao.insert(saved)
+        val full = CloudNotebook.readEntries(dao.getAll())
+        val preview = CloudNotebook.from(dao.getAll())!!
+        assertTrue(preview.recent.single().clipped)
+        // The preview alone still refuses to replace text it only partly showed.
+        assertTrue(
+            CloudProposals.toAction(
+                call("propose_edit_notebook_entry", "entry_id" to 5, "entry_title" to "Master animation brief", "new_body" to "shorter"),
+                emptyList(),
+                notebook = preview
+            ) is CloudProposals.Result.Dropped
+        )
+        val updated = body.replace(tail, "NEW_ENDING")
+        val action = card(
+            CloudProposals.toAction(
+                call("propose_edit_notebook_entry", "entry_id" to 5, "entry_title" to "master animation brief", "new_body" to updated),
+                emptyList(),
+                notebook = preview,
+                notebookEntries = full
+            )
+        )
+        val payload = JSONObject(action.payloadJson)
+        assertEquals(body, payload.getString("oldBody"))
+        assertEquals(updated, payload.getString("newBody"))
+        val shown = CloudProposals.itemChanges(action).single()
+        assertTrue(shown.contains(tail))
+        assertTrue(shown.contains("NEW_ENDING"))
+        // An entry the preview left out can still be changed, because the full list has it.
+        val hidden = entry(1, title = "Chat summary: Tuesday", body = "Settled the coat.", at = 1)
+        val crowd = (10L..90L).map { entry(it, body = "b".repeat(700), at = it * 1000) }
+        dao.insert(hidden)
+        crowd.forEach { dao.insert(it) }
+        val all = CloudNotebook.readEntries(dao.getAll())
+        val crowdedPreview = CloudNotebook.from(dao.getAll())!!
+        assertFalse(crowdedPreview.has(hidden.id))
+        val hiddenCard = card(
+            CloudProposals.toAction(
+                call("propose_edit_notebook_entry", "entry_id" to 1, "entry_title" to "Chat summary: Tuesday", "new_body" to "Settled the coat. Next: draw it."),
+                emptyList(),
+                notebook = crowdedPreview,
+                notebookEntries = all
+            )
+        )
+        assertEquals("Settled the coat.", JSONObject(hiddenCard.payloadJson).getString("oldBody"))
+        assertEquals(ActionResult.Succeeded, executor.execute(db.taskActionDao().insertAction(action)))
+        assertEquals(updated, dao.getById(5)!!.body)
+    }
+
+    @Test fun theRelayRequestCarriesFullEntriesOutsideTheSystemPrompt() = runBlocking {
+        val server = MockWebServer()
+        server.start()
+        try {
+            server.enqueue(
+                MockResponse().setHeader("content-type", "text/event-stream")
+                    .setBody("event: x\ndata: {\"type\":\"message_stop\"}\n\n")
+            )
+            val tail = "ONLY_IN_THE_FULL_ENTRY"
+            val entries = CloudNotebook.readEntries(listOf(entry(7, title = "Brief", body = "x".repeat(700) + tail, q = "Why?", resolved = true, at = 86_400_000)))
+            val preview = CloudNotebook.from(listOf(entry(7, title = "Brief", body = "x".repeat(700) + tail, q = "Why?", resolved = true, at = 86_400_000)))
+            val tokens = object : RelayTokenSource {
+                override fun accessId() = "uid"
+                override suspend fun idToken(forceRefresh: Boolean) = "token"
+            }
+            ClaudeRelayProvider(server.url("/").toString(), tokens).generateStream(
+                AiProviderRequest(
+                    prompt = "Pull up the brief",
+                    identity = AiIdentityConfig(),
+                    allowProposals = true,
+                    notebook = preview,
+                    notebookEntries = entries
+                )
+            ).toList()
+            val body = JSONObject(server.takeRequest().body.readUtf8())
+            assertFalse(body.getString("system").contains(tail))
+            val sent = body.getJSONArray("notebook").getJSONObject(0)
+            assertEquals(7, sent.getInt("id"))
+            assertEquals("Brief", sent.getString("title"))
+            assertTrue(sent.getString("body").endsWith(tail))
+            assertEquals("Why?", sent.getString("open_question"))
+            assertTrue(sent.getBoolean("resolved"))
+            assertEquals(10, sent.getString("date").length)
+        } finally {
+            server.shutdown()
+        }
     }
 }

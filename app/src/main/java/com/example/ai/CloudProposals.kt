@@ -49,8 +49,10 @@ object CloudProposals {
         ownItems: CloudItems? = null,
         /** The chat-saved memories Claude was shown, with ids; only these can be changed or removed. */
         sharedMemories: List<com.example.data.model.MemoryEntity> = emptyList(),
-        /** The notebook entries Claude was shown; only these can be changed. */
-        notebook: CloudNotebook? = null
+        /** The shortened notebook preview Claude was shown. Used when [notebookEntries] is empty. */
+        notebook: CloudNotebook? = null,
+        /** Every notebook entry in full. When this lists an entry, its real text is what a card may change. */
+        notebookEntries: List<NotebookReadEntry> = emptyList()
     ): Result {
         val input = runCatching { JSONObject(call.inputJson.ifBlank { "{}" }) }.getOrNull()
             ?: return Result.Dropped("its details weren't valid JSON")
@@ -321,7 +323,7 @@ object CloudProposals {
                     )
                 }
             }
-            "propose_edit_notebook_entry" -> notebookEdit(input, notebook, reason, now)
+            "propose_edit_notebook_entry" -> notebookEdit(input, notebook, notebookEntries, reason, now)
             "propose_song" -> {
                 val title = input.optString("title").trim().replace(Regex("\\s+"), " ")
                 val artist = input.optString("artist").trim().replace(Regex("\\s+"), " ")
@@ -346,11 +348,20 @@ object CloudProposals {
     }
 
     /**
-     * A change to a notebook entry Claude was shown. The text can only be replaced when Claude saw all of it, so
-     * nothing it couldn't read is lost. The card keeps what was shown, so approving can tell if the entry changed.
+     * A change to a notebook entry. When the full entry was sent for the read tool, the card uses that real
+     * text as "before", including entries the preview shortened or left out, so approving compares the real
+     * entry. Without that list, the text can only be replaced when the preview showed all of it.
      */
-    private fun notebookEdit(input: JSONObject, notebook: CloudNotebook?, reason: String, now: Long): Result {
+    private fun notebookEdit(
+        input: JSONObject,
+        notebook: CloudNotebook?,
+        entries: List<NotebookReadEntry>,
+        reason: String,
+        now: Long
+    ): Result {
         val id = if (input.has("entry_id")) input.optLong("entry_id", -1) else -1
+        val full = entries.firstOrNull { it.id == id }
+        if (full != null) return notebookEditFull(input, full, reason, now)
         val target = notebook?.all?.firstOrNull { it.id == id }
         val shownTitle = input.optString("entry_title").trim()
         val newTitle = input.optString("new_title").trim().takeIf { input.has("new_title") }
@@ -367,27 +378,67 @@ object CloudProposals {
             newBody != null && newBody.length > rules.MAX_BODY -> Result.Dropped("the new text was too long")
             newQuestion != null && newQuestion.length > rules.MAX_QUESTION -> Result.Dropped("the open question was too long")
             newResolved == true && (newQuestion?.isEmpty() ?: (target.openQuestion == null)) -> Result.Dropped("there is no open question to resolve")
-            else -> {
-                val p = JSONObject().put("entryId", id).put("oldTitle", target.title)
-                if (newTitle != null && !com.example.data.model.ItemRemoval.same(newTitle, target.title)) p.put("newTitle", newTitle)
-                if (newBody != null && newBody != target.body) p.put("oldBody", target.body).put("newBody", newBody)
-                if (newQuestion != null && newQuestion != (target.openQuestion ?: "")) p.put("oldQuestion", target.openQuestion ?: "").put("newQuestion", newQuestion)
-                if (newResolved != null && newResolved != target.resolved) p.put("oldResolved", target.resolved).put("newResolved", newResolved)
-                if (!(p.has("newTitle") || p.has("newBody") || p.has("newQuestion") || p.has("newResolved"))) {
-                    Result.Dropped("it didn't change anything")
-                } else Result.Card(
-                    TaskActionEntity(
-                        title = "Change notebook entry",
-                        description = target.title,
-                        actionType = ActionType.EDIT_NOTEBOOK_ENTRY,
-                        reasoning = reason,
-                        payloadJson = p.toString(),
-                        status = ActionStatus.PROPOSED,
-                        createdAt = now
-                    )
-                )
-            }
+            else -> notebookCard(
+                id, target.title, target.body, target.openQuestion, target.resolved,
+                newTitle, newBody, newQuestion, newResolved, reason, now
+            )
         }
+    }
+
+    /** A change whose "before" text is the entry stored on the phone, not the shortened preview. */
+    private fun notebookEditFull(input: JSONObject, entry: NotebookReadEntry, reason: String, now: Long): Result {
+        val shownTitle = input.optString("entry_title").trim()
+        val newTitle = input.optString("new_title").trim().takeIf { input.has("new_title") }
+        val newBody = input.optString("new_body").trim().takeIf { input.has("new_body") }
+        val newQuestion = input.optString("new_open_question").trim().takeIf { input.has("new_open_question") }
+        val newResolved = if (input.has("resolved")) input.optBoolean("resolved") else null
+        val rules = com.example.data.model.NotebookRules
+        val question = entry.openQuestion.takeIf { it.isNotEmpty() }
+        return when {
+            !com.example.data.model.ItemRemoval.same(shownTitle, entry.title) -> Result.Dropped("the entry title didn't match the one listed")
+            newTitle != null && (newTitle.isEmpty() || newTitle.length > rules.MAX_TITLE) -> Result.Dropped("the new title was empty or too long")
+            newBody != null && newBody.length > rules.MAX_BODY -> Result.Dropped("the new text was too long")
+            newQuestion != null && newQuestion.length > rules.MAX_QUESTION -> Result.Dropped("the open question was too long")
+            newResolved == true && (newQuestion?.isEmpty() ?: (question == null)) -> Result.Dropped("there is no open question to resolve")
+            else -> notebookCard(
+                entry.id, entry.title, entry.body, question, entry.resolved,
+                newTitle, newBody, newQuestion, newResolved, reason, now
+            )
+        }
+    }
+
+    private fun notebookCard(
+        id: Long,
+        title: String,
+        body: String?,
+        question: String?,
+        resolved: Boolean,
+        newTitle: String?,
+        newBody: String?,
+        newQuestion: String?,
+        newResolved: Boolean?,
+        reason: String,
+        now: Long
+    ): Result {
+        val p = JSONObject().put("entryId", id).put("oldTitle", title)
+        if (newTitle != null && !com.example.data.model.ItemRemoval.same(newTitle, title)) p.put("newTitle", newTitle)
+        if (newBody != null && newBody != (body ?: "").trim()) p.put("oldBody", body ?: "").put("newBody", newBody)
+        if (newQuestion != null && newQuestion != (question ?: "")) p.put("oldQuestion", question ?: "").put("newQuestion", newQuestion)
+        if (newResolved != null && newResolved != resolved) p.put("oldResolved", resolved).put("newResolved", newResolved)
+        if (!(p.has("newTitle") || p.has("newBody") || p.has("newQuestion") || p.has("newResolved"))) {
+            return Result.Dropped("it didn't change anything")
+        }
+        return Result.Card(
+            TaskActionEntity(
+                title = "Change notebook entry",
+                description = title,
+                actionType = ActionType.EDIT_NOTEBOOK_ENTRY,
+                reasoning = reason,
+                payloadJson = p.toString(),
+                status = ActionStatus.PROPOSED,
+                createdAt = now
+            )
+        )
     }
 
     /** The open question on an "Add notebook entry" card. */
@@ -585,7 +636,11 @@ object CloudProposals {
             ActionType.EDIT_MEMORY -> listOf("Before: ${shown(p.optString("oldText"))}", "After: ${shown(p.optString("newText"))}")
             ActionType.EDIT_NOTEBOOK_ENTRY -> buildList {
                 if (p.has("newTitle")) add("Title: ${shown(p.optString("oldTitle"))} \u2192 ${shown(p.optString("newTitle"))}")
-                if (p.has("newBody")) add("Text: ${shown(p.optString("oldBody").take(200))} \u2192 ${shown(p.optString("newBody").take(200))}")
+                // The whole entry (up to its length limit), so a change past the shortened preview is visible.
+                if (p.has("newBody")) add(
+                    "Text: ${shown(p.optString("oldBody").take(com.example.data.model.NotebookRules.MAX_BODY))} \u2192 " +
+                        shown(p.optString("newBody").take(com.example.data.model.NotebookRules.MAX_BODY))
+                )
                 if (p.has("newQuestion")) add("Open question: ${shown(p.optString("oldQuestion"))} \u2192 ${shown(p.optString("newQuestion"))}")
                 if (p.has("newResolved")) add(if (p.optBoolean("newResolved")) "Mark the open question resolved" else "Reopen the open question")
             }
