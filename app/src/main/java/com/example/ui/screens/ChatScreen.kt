@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AlertDialog
@@ -126,6 +127,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
     val identity by viewModel.identity.collectAsState()
     val messages by viewModel.chatMessages.collectAsState()
     val anyReplyInProgress by viewModel.isGenerating.collectAsState()
+    val summaryOffer by viewModel.summaryOffer.collectAsState()
     val generatingSessionId by viewModel.generatingSessionId.collectAsState()
     val currentStreamingText by viewModel.currentStreamingText.collectAsState()
     val streamingActivity by viewModel.streamingActivity.collectAsState()
@@ -473,6 +475,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
                 hasMessages = messages.isNotEmpty() || currentStreamingText != null,
                 onExitProjectContext = { viewModel.setActiveProject(null) },
                 onClearChat = { showClearChatDialog = true },
+                onSummarizeChat = { viewModel.summarizeChat() },
                 onOpenSettings = { viewModel.setShowSettings(true) },
                 onOpenLibrary = { libraryOpen = true },
                 onStartDrive = { viewModel.startDrive() },
@@ -582,6 +585,27 @@ fun ChatScreen(viewModel: AuraViewModel) {
                     .padding(bottom = 8.dp)
                     .testTag("chat_snackbar_host")
             )
+        }
+
+        // A quiet, long chat: one small offer (never a popup) to save a summary in the Notebook.
+        if (summaryOffer && !isGenerating) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).testTag("summary_offer")
+            ) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text(
+                        "This chat has gone quiet. Want a short summary drafted for your Notebook, so Starai can pick up where you left off?",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(onClick = { viewModel.dismissSummaryOffer() }, modifier = Modifier.testTag("summary_offer_dismiss")) { Text("Not now") }
+                        TextButton(onClick = { viewModel.summarizeChat() }, modifier = Modifier.testTag("summary_offer_accept")) { Text("Summarize") }
+                    }
+                }
+            }
         }
 
         // Voice Orb & Input Deck
@@ -880,6 +904,8 @@ fun ChatTopHeader(
     hasMessages: Boolean,
     onExitProjectContext: () -> Unit,
     onClearChat: () -> Unit,
+    /** "Summarize this chat" in the chat menu. */
+    onSummarizeChat: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenLibrary: () -> Unit = {},
     /** Starts hands-free drive mode. */
@@ -889,6 +915,7 @@ fun ChatTopHeader(
     onOpenDrawer: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    var chatMenuExpanded by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -1013,6 +1040,37 @@ fun ChatTopHeader(
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(19.dp)
                     )
+                }
+
+                // Chat menu: "Summarize this chat".
+                Box {
+                    IconButton(
+                        onClick = { chatMenuExpanded = true },
+                        enabled = hasMessages,
+                        modifier = Modifier.size(38.dp).testTag("chat_menu_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = "Chat menu",
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = if (hasMessages) 1f else 0.4f),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    DropdownMenu(expanded = chatMenuExpanded, onDismissRequest = { chatMenuExpanded = false }) {
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text("Summarize this chat", fontWeight = FontWeight.Bold)
+                                    Text("A draft Notebook entry you can edit first", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            },
+                            onClick = {
+                                chatMenuExpanded = false
+                                onSummarizeChat()
+                            },
+                            modifier = Modifier.testTag("summarize_chat_item")
+                        )
+                    }
                 }
 
                 // Settings Button
