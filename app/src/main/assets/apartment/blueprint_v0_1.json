@@ -71,7 +71,7 @@
    "focus_rect": [0.14, 0.32, 0.56, 0.56],
    "seat_anchor": [0.4, 0.78],
    "foot_anchor": null,
-   "starai": {"scale": 1.0, "facing": "right", "draw_after_layer": "furniture_back", "note": "stands at the seat spot until a sitting pose exists"},
+   "starai": {"scale": 1.0, "facing": "right", "draw_after_layer": "furniture_back", "note": "the chibi sitting pose sits here, hips on the cushion"},
    "interactive": true,
    "opens": "screen:chat"
   },
@@ -115,15 +115,16 @@
   "height_frac_of_room": 0.3,
   "est_width_frac_of_room": 0.1
  },
- "starai_poses_note": "Per-pose frame table. anchor = feet bottom-centre inside the image (fractions of the image); scale = image height per figure height, so every pose stands the same height; offset = extra nudge [x, y] in figure heights; faces = front (never mirrored), left or right. Replacing the art means replacing the files and these numbers only.",
+ "starai_poses_note": "Per-pose frame table for the chibi stickers. anchor = the point inside the image that sits on the station's spot (fractions of the image): feet bottom-centre for standing poses, the seat under her hips for the couch sitting pose, the bottom of her shoes for the sad pose, which always sits on the floor line. scale = image height per standing figure height, so heads match across poses. offset = extra nudge [x, y] in figure heights; faces = front (never mirrored), left or right. New art means replacing the files and these numbers only.",
  "starai_poses": {
-  "idle": {"image": "apartment_starai_idle", "size_px": [360, 640], "anchor": [0.4958, 0.9844], "offset": [0.0, 0.0], "scale": 1.0207, "faces": "front", "stand_in_from": "star-app-2-live/public/rai/idle.png"},
-  "thinking": {"image": "apartment_starai_thinking", "size_px": [365, 640], "anchor": [0.5041, 0.9938], "offset": [0.0, 0.0], "scale": 1.0095, "faces": "front", "stand_in_from": "star-app-2-live/public/rai/think_official.png"},
-  "working": {"image": "apartment_starai_working", "size_px": [360, 640], "anchor": [0.4972, 0.9844], "offset": [0.0, 0.0], "scale": 1.0224, "faces": "front", "stand_in_from": "star-app-2-live/public/rai/talk_official.png"},
-  "complete": {"image": "apartment_starai_complete", "size_px": [360, 640], "anchor": [0.5042, 0.9859], "offset": [0.0, 0.0], "scale": 1.0224, "faces": "front", "stand_in_from": "star-app-2-live/public/rai/peace.png"},
-  "error": {"image": "apartment_starai_error", "size_px": [360, 640], "anchor": [0.4986, 0.9844], "offset": [0.0, 0.0], "scale": 1.024, "faces": "front", "stand_in_from": "star-app-2-live/public/rai/sad_official.png"},
-  "excited": {"image": "apartment_starai_excited", "size_px": [360, 640], "anchor": [0.5028, 0.9859], "offset": [0.0, 0.0], "scale": 1.0159, "faces": "front", "stand_in_from": "star-app-2-live/public/rai/laugh_official.png"},
-  "annoyed": {"image": "apartment_starai_annoyed", "size_px": [360, 640], "anchor": [0.5472, 0.9844], "offset": [0.0, 0.0], "scale": 1.0273, "faces": "front", "stand_in_from": "star-app-2-live/public/rai/pout_official.png"}
+  "standing": {"image": "apartment_chibi_standing", "size_px": [189,  512], "anchor": [0.653, 1.0], "offset": [0.0, 0.0], "scale": 1.0, "faces": "front", "stand_in_from": "chibi sticker 4_standing_hands_behind.png"},
+  "walking": {"image": "apartment_chibi_walking", "size_px": [236,  512], "anchor": [0.489, 1.0], "offset": [0.0, 0.0], "scale": 0.92, "faces": "front", "stand_in_from": "chibi sticker 1_walking.png"},
+  "sitting": {"image": "apartment_chibi_sitting", "size_px": [236,  512], "anchor": [0.445, 0.66], "offset": [0.0, 0.0], "scale": 0.92, "faces": "front", "stand_in_from": "chibi sticker 3_sitting.png"},
+  "painting": {"image": "apartment_chibi_painting", "size_px": [317,  512], "anchor": [0.544, 1.0], "offset": [0.0, 0.0], "scale": 0.95, "faces": "front", "stand_in_from": "chibi sticker 2_painting_back.png"},
+  "sad": {"image": "apartment_chibi_sad", "size_px": [295,  512], "anchor": [0.3, 1.0], "offset": [0.0, 0.0], "scale": 0.85, "faces": "front", "stand_in_from": "chibi sticker 5_sad_raincloud_sitting.png"},
+  "done": {"image": "apartment_chibi_done", "size_px": [276,  512], "anchor": [0.576, 1.0], "offset": [0.0, 0.0], "scale": 1.0, "faces": "front", "stand_in_from": "chibi sticker 6_smug_sparkle_arms_crossed.png"},
+  "flustered": {"image": "apartment_chibi_flustered", "size_px": [220,  512], "anchor": [0.48, 1.0], "offset": [0.0, 0.0], "scale": 1.0, "faces": "front", "stand_in_from": "chibi sticker 7_flustered_pout_arms_crossed.png"},
+  "fist_pump": {"image": "apartment_chibi_fist_pump", "size_px": [314,  512], "anchor": [0.537, 1.0], "offset": [0.0, 0.0], "scale": 0.9, "faces": "front", "stand_in_from": "chibi sticker 8_fist_pump_stars.png"}
  },
  "later_zones": ["wardrobe (customization)", "bed (standby)"],
  "layers_back_to_front": [

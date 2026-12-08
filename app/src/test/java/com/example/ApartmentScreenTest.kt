@@ -278,7 +278,7 @@ class ApartmentScreenTest {
         rule.waitForIdle()
         assertEquals("the camera stays in Overview", CameraState.OVERVIEW, ApartmentPrefs(app).camera)
         rule.onNodeWithTag("apartment_overview_button").assertIsSelected()
-        rule.onNodeWithTag("apartment_sim_pose").assertTextEquals("Pose: Working. Try a mood (stand-in images):")
+        rule.onNodeWithTag("apartment_sim_pose").assertTextEquals("Pose: Working. Try a chibi pose:")
         rule.onNodeWithTag("apartment_sim_mood_flustered").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(1, spriteCount(Pose.FLUSTERED))
@@ -286,7 +286,7 @@ class ApartmentScreenTest {
         assertEquals(CameraState.OVERVIEW, ApartmentPrefs(app).camera)
     }
 
-    @Test fun `at the desk she cross-fades from standing to seated, between the desk and the chair back`() {
+    @Test fun `moving to the desk she cross-fades through the walking chibi, then shows the sitting chibi`() {
         ApartmentPrefs(app).testButtons = true
         open()
         rule.onNodeWithTag("apartment_sim_task_research").performScrollTo().performClick()
@@ -295,16 +295,16 @@ class ApartmentScreenTest {
         rule.mainClock.autoAdvance = false
         rule.onNodeWithTag("apartment_sim_start").performClick()
         rule.mainClock.advanceTimeBy(150)
-        assertEquals("standing at the couch, fading out", 1, spriteCount(Pose.IDLE))
-        assertEquals(1, rule.onAllNodesWithTag("apartment_starai_sitting", useUnmergedTree = true).fetchSemanticsNodes().size)
+        assertEquals("at the couch, fading out", 1, spriteCount(Pose.IDLE))
+        assertEquals("walking chibi while moving to the desk", 1, spriteCount(Pose.WORKING))
         rule.mainClock.advanceTimeBy(400)
         assertEquals(0, spriteCount(Pose.IDLE))
-        assertEquals("no standing sprite at the desk", 0, spriteCount(Pose.WORKING))
+        assertEquals("chibi sitting picture at the desk", 1, spriteCount(Pose.WORKING))
         rule.mainClock.autoAdvance = true
         rule.waitForIdle()
         assertEquals(CameraState.OVERVIEW, ApartmentPrefs(app).camera)
-        // Taps on her (seated) still reach the workstation.
-        val r = com.example.apartment.FurnitureLayout.STARAI_SITTING.rect()
+        // Taps on her (chibi sitting at the desk) still reach the workstation.
+        val r = ApartmentRules.sprite(ApartmentBlueprint.load(app), Station.WORKSTATION, Pose.WORKING)!!.rect
         tapRoom(r.centerX, r.centerY)
         assertEquals(CameraState.manual(Station.WORKSTATION), ApartmentPrefs(app).camera)
     }
@@ -370,7 +370,7 @@ class ApartmentScreenTest {
 
     // ---- Build 04: furniture art ----
 
-    @Test fun `preview - room in Overview and the workstation close-up with her seated`() {
+    @Test fun `preview - room in Overview and the workstation close-up with the chibi`() {
         ApartmentPrefs(app).testButtons = true
         ApartmentPrefs(app).reduceMotion = true
         open()
@@ -380,8 +380,7 @@ class ApartmentScreenTest {
         rule.onNodeWithTag("apartment_sim_task_research").performScrollTo().performClick()
         rule.onNodeWithTag("apartment_sim_start").performScrollTo().performClick()
         rule.waitForIdle()
-        rule.onNodeWithTag("apartment_starai_sitting", useUnmergedTree = true).assertExists()
-        assertEquals("standing sprite hidden at the desk", 0, spriteCount(Pose.WORKING))
+        assertEquals("the chibi sitting picture at the desk", 1, spriteCount(Pose.WORKING))
         rule.onNodeWithTag("apartment_hotspot_workstation").performScrollTo().performClick()
         rule.waitForIdle()
         captureNode("apartment_viewport", "preview_workstation")

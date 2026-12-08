@@ -42,42 +42,48 @@ data class PoseFrame(
     val faces: Facing?
 )
 
-/** Starai's poses. Several share one stand-in image until their own art exists. */
+/**
+ * Starai's poses (Build 05: chibi stickers only). [art] is the chibi picture she uses when nothing else
+ * decides it; see [ApartmentRules.artFor], which also looks at her station (couch: sitting, easel:
+ * painting) and at moving between stations (walking).
+ */
 enum class Pose(val id: String, val label: String, val art: String) {
-    IDLE("idle", "Idle", "idle"),
-    THINKING("thinking", "Thinking", "thinking"),
-    WORKING("working", "Working", "working"),
-    COMPLETE("complete", "Done", "complete"),
-    ERROR("error", "Error", "error"),
-    /** Stand-in: the excited / cheer image. */
-    MOTIVATED("motivated", "Motivated", "excited"),
-    /** Stand-in: the thinking image. */
-    STUDYING("studying", "Studying", "thinking"),
-    /** Stand-in: the annoyed image. */
-    SULKING("sulking", "Sulking", "annoyed"),
-    /** Stand-in: the annoyed image. */
-    FLUSTERED("flustered", "Flustered", "annoyed");
+    IDLE("idle", "Idle", "standing"),
+    THINKING("thinking", "Thinking", "standing"),
+    WORKING("working", "Working", "standing"),
+    COMPLETE("complete", "Done", "done"),
+    ERROR("error", "Sad", "sad"),
+    MOTIVATED("motivated", "Fist pump", "fist_pump"),
+    STUDYING("studying", "Studying", "standing"),
+    SULKING("sulking", "Sulking", "flustered"),
+    FLUSTERED("flustered", "Flustered", "flustered"),
+    /** Test-button moods that show one chibi picture whatever the station. */
+    STANDING("standing", "Standing", "standing"),
+    WALKING("walking", "Walking", "walking"),
+    SITTING("sitting", "Sitting", "sitting"),
+    PAINTING("painting", "Painting", "painting");
 
     companion object {
-        /** The extra moods the test buttons can show (the others come from tasks). */
-        val MOODS = listOf(MOTIVATED, STUDYING, SULKING, FLUSTERED)
+        /** The mood test row: all eight chibi pictures. */
+        val MOODS = listOf(STANDING, WALKING, SITTING, PAINTING, ERROR, COMPLETE, FLUSTERED, MOTIVATED)
     }
 }
 
 /**
  * The bundled pose images, by file name. Referenced through R so resource shrinking keeps them.
- * Only canon art: short messy black hair to the jaw, one ahoge, tan skin, amber eyes, star earrings,
+ * Only canon chibi art: short messy black hair to the jaw, one ahoge, tan skin, amber eyes, star earrings,
  * sailor uniform with a red bow.
  */
 object PoseArt {
     val drawables: Map<String, Int> = mapOf(
-        "apartment_starai_idle" to R.drawable.apartment_starai_idle,
-        "apartment_starai_thinking" to R.drawable.apartment_starai_thinking,
-        "apartment_starai_working" to R.drawable.apartment_starai_working,
-        "apartment_starai_complete" to R.drawable.apartment_starai_complete,
-        "apartment_starai_error" to R.drawable.apartment_starai_error,
-        "apartment_starai_excited" to R.drawable.apartment_starai_excited,
-        "apartment_starai_annoyed" to R.drawable.apartment_starai_annoyed
+        "apartment_chibi_standing" to R.drawable.apartment_chibi_standing,
+        "apartment_chibi_walking" to R.drawable.apartment_chibi_walking,
+        "apartment_chibi_sitting" to R.drawable.apartment_chibi_sitting,
+        "apartment_chibi_painting" to R.drawable.apartment_chibi_painting,
+        "apartment_chibi_sad" to R.drawable.apartment_chibi_sad,
+        "apartment_chibi_done" to R.drawable.apartment_chibi_done,
+        "apartment_chibi_flustered" to R.drawable.apartment_chibi_flustered,
+        "apartment_chibi_fist_pump" to R.drawable.apartment_chibi_fist_pump
     )
 
     @DrawableRes fun drawable(frame: PoseFrame): Int? = drawables[frame.image]

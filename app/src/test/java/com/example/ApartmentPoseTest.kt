@@ -40,7 +40,7 @@ class ApartmentPoseTest {
             assertEquals(s.id, "furniture_back", p.drawAfterLayer)
             assertEquals(s.id, 1f, p.scale, 0.0001f)
         }
-        assertEquals(setOf("idle", "thinking", "working", "complete", "error", "excited", "annoyed"), b.poses.keys)
+        assertEquals(setOf("standing", "walking", "sitting", "painting", "sad", "done", "flustered", "fist_pump"), b.poses.keys)
     }
 
     @Test fun `each pose image is bundled, matches its table size, and has her feet at the table's anchor`() {
@@ -54,16 +54,20 @@ class ApartmentPoseTest {
             val ay = (f.anchor.y * bmp.height).toInt().coerceAtMost(bmp.height - 1)
             val above = (ax - 30..ax + 30).any { x -> (ay - 12 until ay).any { y -> (bmp.getPixel(x, y) ushr 24) > 128 } }
             assertTrue("$art: no feet just above the anchor", above)
+            // The sitting picture is anchored at the seat under her hips, so her legs and shoes are below it.
+            if (art == "sitting") continue
             val below = (0 until bmp.width).count { x -> (ay + 2 until bmp.height).any { y -> (bmp.getPixel(x, y) ushr 24) > 128 } }
             assertTrue("$art: art below the anchor ($below columns)", below == 0)
         }
     }
 
-    @Test fun `every pose stands on the same spot at the same height, though the images differ`() {
+    @Test fun `every pose stands on its station's spot, except the sad pose which sits on the floor`() {
         for (s in Station.entries) {
-            val anchor = b.zone(s).staraiAnchor!!
+            val zone = b.zone(s)
             val sprites = Pose.entries.map { assertNotNullAnd(ApartmentRules.sprite(b, s, it)) }
             for (sp in sprites) {
+                val sad = sp.frame.id == "sad"
+                val anchor = if (sad) RoomPoint((zone.footAnchor ?: zone.seatAnchor)!!.x, b.floorLineY) else zone.staraiAnchor!!
                 assertEquals("${s.id}/${sp.pose.id}", anchor.x, sp.feet.x, 0.0001f)
                 assertEquals("${s.id}/${sp.pose.id}", anchor.y, sp.feet.y, 0.0001f)
                 assertEquals(b.staraiHeightFrac, sp.figureHeight, 0.0001f)
@@ -76,7 +80,7 @@ class ApartmentPoseTest {
     }
 
     @Test fun `the maths for one pose`() {
-        val f = b.poses.getValue("annoyed")
+        val f = b.poses.getValue("flustered")
         val sp = ApartmentRules.sprite(b, Station.EASEL, Pose.SULKING)!!
         val h = b.staraiHeightFrac * f.scale
         val w = h * f.widthPx / f.heightPx / b.aspectRatio
@@ -116,11 +120,41 @@ class ApartmentPoseTest {
             assertEquals(Pose.ERROR, ApartmentRules.poseFor(ApartmentRules.simulate(t, SimEvent.FAILED)))
         }
         assertEquals(Pose.SULKING, ApartmentRules.poseFor(StaraiState(mood = Pose.SULKING)))
-        // The stand-in images.
-        assertEquals("excited", Pose.MOTIVATED.art)
-        assertEquals("thinking", Pose.STUDYING.art)
-        assertEquals("annoyed", Pose.SULKING.art)
-        assertEquals("annoyed", Pose.FLUSTERED.art)
+        // The chibi pictures each pose uses on its own.
+        assertEquals("fist_pump", Pose.MOTIVATED.art)
+        assertEquals("standing", Pose.STUDYING.art)
+        assertEquals("flustered", Pose.SULKING.art)
+        assertEquals("flustered", Pose.FLUSTERED.art)
+    }
+
+    @Test fun `the station picks the chibi picture, moods win, and moving uses walking`() {
+        fun art(p: Pose, s: Station, m: Boolean) = ApartmentRules.artFor(p, s, m)
+        // Idle, thinking, working, studying: by station.
+        assertEquals("sitting", art(Pose.IDLE, Station.COUCH, false))
+        assertEquals("painting", art(Pose.IDLE, Station.EASEL, false))
+        assertEquals("sitting", art(Pose.WORKING, Station.WORKSTATION, false))
+        assertEquals("standing", art(Pose.THINKING, Station.CORKBOARD, false))
+        assertEquals("standing", art(Pose.STUDYING, Station.BOOKSHELF, false))
+        assertEquals("standing", art(Pose.WORKING, Station.TURNTABLE, false))
+        // Moods and results keep their own picture at every station.
+        for (s in Station.entries) {
+            assertEquals("done", art(Pose.COMPLETE, s, false))
+            assertEquals("sad", art(Pose.ERROR, s, false))
+            assertEquals("flustered", art(Pose.SULKING, s, false))
+            assertEquals("flustered", art(Pose.FLUSTERED, s, false))
+            assertEquals("fist_pump", art(Pose.MOTIVATED, s, false))
+            assertEquals("standing", art(Pose.STANDING, s, false))
+            assertEquals("sitting", art(Pose.SITTING, s, false))
+            assertEquals("painting", art(Pose.PAINTING, s, false))
+            // Moving between stations: walking.
+            for (p in Pose.entries) assertEquals("walking", art(p, s, true))
+        }
+        // The mood test row shows all eight chibi pictures.
+        assertEquals(
+            setOf("standing", "walking", "sitting", "painting", "sad", "done", "flustered", "fist_pump"),
+            Pose.MOODS.map { it.art }.toSet()
+        )
+        assertEquals(8, Pose.MOODS.size)
     }
 
     @Test fun `a pose change never moves her or the camera's target`() {
@@ -134,8 +168,8 @@ class ApartmentPoseTest {
         expectProblem(json.replace("\"draw_after_layer\": \"furniture_back\"}", "\"draw_after_layer\": \"sofa\"}"), "isn't a layer")
         expectProblem(json.replaceFirst("\"draw_after_layer\": \"furniture_back\"", "\"draw_after_layer\": \"grade\""), "behind the foreground")
         expectProblem(json.replaceFirst("\"scale\": 1.0, \"facing\"", "\"scale\": 9.0, \"facing\""), "scale must be between 0.25 and 3")
-        expectProblem(json.replace("\"annoyed\": {", "\"grumpy\": {"), "pose annoyed: no entry")
-        expectProblem(json.replace("\"image\": \"apartment_starai_idle\"", "\"image\": \"starai_content\""), "isn't a bundled pose image")
+        expectProblem(json.replace("\"flustered\": {", "\"grumpy\": {"), "pose flustered: no entry")
+        expectProblem(json.replace("\"image\": \"apartment_chibi_standing\"", "\"image\": \"starai_content\""), "isn't a bundled pose image")
         expectProblem(json.replace(Regex("\"anchor\": \\[[0-9.]+, ([0-9.]+)\\]"), "\"anchor\": [1.4, $1]"), "anchor must be inside the image")
         expectProblem(json.replace("\"offset\": [0.0, 0.0]", "\"offset\": [0.0, 0.9]"), "offset must be within")
         expectProblem(json.replace("\"faces\": \"front\"", "\"faces\": \"sideways\""), "faces must be")

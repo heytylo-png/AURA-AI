@@ -183,16 +183,49 @@ object ApartmentRules {
         }
     }
 
+    /** The chibi pictures in the blueprint's "starai_poses" table (Build 05). */
+    object ChibiArt {
+        const val STANDING = "standing"
+        const val WALKING = "walking"
+        const val SITTING = "sitting"
+        const val PAINTING = "painting"
+        const val SAD = "sad"
+    }
+
+    /**
+     * Which chibi picture she shows for [pose] at [station].
+     * - Moving (cross-fading) between stations: walking.
+     * - A mood or result with its own picture wins: done, sad, flustered/sulking, fist pump, and the
+     *   test-button moods standing, walking, sitting and painting.
+     * - Otherwise (idle, thinking, working, studying) the station decides: sitting on the couch,
+     *   painting at the easel, the chibi sitting picture at the workstation (instead of the old
+     *   full-body seated-from-behind sprite), standing elsewhere.
+     */
+    fun artFor(pose: Pose, station: Station, moving: Boolean = false): String {
+        if (moving || pose == Pose.WALKING) return ChibiArt.WALKING
+        return when (pose) {
+            Pose.IDLE, Pose.THINKING, Pose.WORKING, Pose.STUDYING -> when (station) {
+                Station.COUCH, Station.WORKSTATION -> ChibiArt.SITTING
+                Station.EASEL -> ChibiArt.PAINTING
+                else -> ChibiArt.STANDING
+            }
+            else -> pose.art
+        }
+    }
+
     /**
      * Where her sprite is drawn, in room fractions: her station's foot (or seat) point, the station's size
-     * and facing, and the pose image's own frame (feet point, height correction, nudge). Null when the
-     * blueprint lacks something; [placementProblems] reports that.
+     * and facing, and the pose image's own frame (feet point, height correction, nudge). The sad picture
+     * (sitting on the floor) always sits on the floor line, even at the couch. Null when the blueprint
+     * lacks something; [placementProblems] reports that.
      */
-    fun sprite(blueprint: Blueprint, station: Station, pose: Pose): SpritePlacement? {
+    fun sprite(blueprint: Blueprint, station: Station, pose: Pose, moving: Boolean = false): SpritePlacement? {
         val zone = blueprint.zone(station.id) ?: return null
-        val anchor = zone.staraiAnchor ?: return null
         val place = zone.placement ?: return null
-        val frame = blueprint.poses[pose.art] ?: return null
+        val frame = blueprint.poses[artFor(pose, station, moving)] ?: return null
+        val anchor = if (frame.id == ChibiArt.SAD) {
+            RoomPoint((zone.footAnchor ?: zone.seatAnchor ?: return null).x, blueprint.floorLineY)
+        } else zone.staraiAnchor ?: return null
         if (frame.widthPx <= 0 || frame.heightPx <= 0) return null
         val figureH = blueprint.staraiHeightFrac * place.scale
         val imageH = figureH * frame.scale

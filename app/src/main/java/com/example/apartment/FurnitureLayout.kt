@@ -99,15 +99,6 @@ object FurnitureLayout {
         "chair_back", R.drawable.apartment_furniture_chair_back, 586, 1024, Station.WORKSTATION, FurnitureLayer.FRONT,
         height = 0.175f, base = RoomPoint(0.795f, 0.851f)
     )
-    /**
-     * Starai seated at the desk, seen from behind; shown instead of her standing sprite at the workstation.
-     * Anchored at the bottom-centre of the picture; the chair back hides her lower half.
-     */
-    val STARAI_SITTING = FurniturePiece(
-        "starai_sitting", R.drawable.apartment_starai_sitting_back, 702, 977, Station.WORKSTATION, FurnitureLayer.SEATED,
-        height = 0.085f, base = RoomPoint(0.795f, 0.698f)
-    )
-
     /** The window's glass inside its picture (fractions of the picture), tinted by time of day. */
     val WINDOW_GLASS = RoomRect(0.21f, 0.13f, 0.58f, 0.72f)
 
@@ -116,13 +107,10 @@ object FurnitureLayout {
 
     fun piecesIn(layer: FurnitureLayer): List<FurniturePiece> = PIECES.filter { it.layer == layer }
 
-    /** Whether Starai is drawn seated (from behind) at [station] instead of standing. */
-    fun seatedAt(station: Station): Boolean = station == STARAI_SITTING.station
-
     /** Everything wrong with the layout; empty when it's usable. Unit-tested. */
     fun problems(roomAspect: Float = 2f): List<String> {
         val out = mutableListOf<String>()
-        for (p in PIECES + STARAI_SITTING) {
+        for (p in PIECES) {
             val r = p.rect(roomAspect)
             if (!(p.height > 0.02f && p.height <= 0.9f)) out += "${p.id}: height must be between 0.02 and 0.9"
             if (!(p.anchor.x in 0f..1f && p.anchor.y in 0f..1f)) out += "${p.id}: anchor must be inside the picture"

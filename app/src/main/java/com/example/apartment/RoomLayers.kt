@@ -1,6 +1,9 @@
+@file:OptIn(androidx.compose.animation.ExperimentalAnimationApi::class)
 package com.example.apartment
 
+
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -58,13 +61,12 @@ fun PlaceholderRoom(
         for (piece in FurnitureLayout.piecesIn(FurnitureLayer.WALL)) Piece(piece, aspect, roomW, roomH)
         WindowTint(band, aspect, roomW, roomH)
 
-        // 5-6. Furniture and Starai. Standing, she goes just after her station's draw_after_layer. At the
-        // workstation she sits instead: desk, then her (from behind), then the chair back over her.
+        // 5-6. Furniture and Starai. She goes just after her station's draw_after_layer (after the furniture
+        // and the workstation chair back, so the chibi at the desk is never hidden by the chair).
         val herLayer = blueprint.zone(starai.station.id)?.placement?.drawAfterLayer
         val inFrontOfFurniture = blueprint.layers.indexOf(herLayer) >= blueprint.layers.indexOf("furniture_back")
         if (!inFrontOfFurniture) StaraiSprite(blueprint, starai, roomW, roomH)
         for (piece in FurnitureLayout.piecesIn(FurnitureLayer.FURNITURE)) Piece(piece, aspect, roomW, roomH)
-        SeatedStarai(starai, aspect, roomW, roomH)
         for (piece in FurnitureLayout.piecesIn(FurnitureLayer.FRONT)) Piece(piece, aspect, roomW, roomH)
         if (inFrontOfFurniture) StaraiSprite(blueprint, starai, roomW, roomH)
 
@@ -98,32 +100,6 @@ private fun WindowTint(band: TimeBand, aspect: Float, roomW: Dp, roomH: Dp) {
 }
 
 /**
- * Starai seated at the desk, from behind, when she's at the workstation. Same cross-fade (or instant swap
- * with reduced motion) as her standing sprite, which shows everywhere else. Drawing only.
- */
-@Composable
-private fun SeatedStarai(starai: StaraiState, aspect: Float, roomW: Dp, roomH: Dp) {
-    val motion = LocalApartmentMotion.current
-    Crossfade(
-        targetState = SpriteKey(starai.station, ApartmentRules.poseFor(starai)),
-        animationSpec = motion.fade(),
-        label = "starai seated",
-        modifier = Modifier.fillMaxSize()
-    ) { key ->
-        if (!FurnitureLayout.seatedAt(key.station)) return@Crossfade
-        val piece = FurnitureLayout.STARAI_SITTING
-        Box(Modifier.fillMaxSize()) {
-            Image(
-                painter = painterResource(piece.art),
-                contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier.at(piece.rect(aspect), roomW, roomH).testTag("apartment_starai_sitting")
-            )
-        }
-    }
-}
-
-/**
  * Starai's sprite at her station, in the pose for her state. A change of pose or station cross-fades
  * (300 ms), or swaps at once when motion is off. Drawing only: no touch handling and no semantics, so taps
  * fall through to the station touch areas above, and nothing here moves the camera.
@@ -132,15 +108,15 @@ private fun SeatedStarai(starai: StaraiState, aspect: Float, roomW: Dp, roomH: D
 private fun StaraiSprite(blueprint: Blueprint, starai: StaraiState, roomW: Dp, roomH: Dp) {
     val motion = LocalApartmentMotion.current
     val target = SpriteKey(starai.station, ApartmentRules.poseFor(starai))
-    Crossfade(
-        targetState = target,
+    val transition = updateTransition(targetState = target, label = "starai pose")
+    // While she cross-fades from one station to another, both sides of the fade use the walking chibi.
+    val moving = transition.currentState.station != transition.targetState.station
+    transition.Crossfade(
         animationSpec = motion.fade(),
-        label = "starai pose",
         modifier = Modifier.fillMaxSize().testTag("apartment_starai_marker")
     ) { key ->
         Box(Modifier.fillMaxSize()) {
-            if (FurnitureLayout.seatedAt(key.station)) return@Box // drawn seated, between desk and chair
-            val sprite = ApartmentRules.sprite(blueprint, key.station, key.pose) ?: return@Box
+            val sprite = ApartmentRules.sprite(blueprint, key.station, key.pose, moving) ?: return@Box
             val art = PoseArt.drawable(sprite.frame) ?: return@Box
             Image(
                 painter = painterResource(art),
@@ -187,12 +163,7 @@ private fun AnchorsOverlay(blueprint: Blueprint, starai: StaraiState) {
             }
             drawPath(path, FURNITURE_MARK)
         }
-        if (FurnitureLayout.seatedAt(starai.station)) {
-            val r = FurnitureLayout.STARAI_SITTING.rect(aspect)
-            drawRect(SPRITE_BOX, Offset(r.x * size.width, r.y * size.height), Size(r.w * size.width, r.h * size.height), style = Stroke(line))
-            val b = FurnitureLayout.STARAI_SITTING.anchorInRoom
-            drawCircle(ANCHOR_FEET, mark * 0.8f, Offset(b.x * size.width, b.y * size.height))
-        } else sprite?.let { sp ->
+        sprite?.let { sp ->
             val r = sp.rect
             drawRect(
                 SPRITE_BOX, Offset(r.x * size.width, r.y * size.height), Size(r.w * size.width, r.h * size.height),

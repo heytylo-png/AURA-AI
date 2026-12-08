@@ -89,7 +89,7 @@ fun ApartmentTestControls(
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                "Pose: ${ApartmentRules.poseFor(state).label}. Try a mood (stand-in images):",
+                "Pose: ${ApartmentRules.poseFor(state).label}. Try a chibi pose:",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("apartment_sim_pose")

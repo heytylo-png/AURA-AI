@@ -25,7 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 class FurnitureLayoutTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val b = ApartmentBlueprint.load(app)
-    private val all = FurnitureLayout.PIECES + FurnitureLayout.STARAI_SITTING
+    private val all = FurnitureLayout.PIECES
 
     @Test fun `the layout passes its checks and every station has furniture`() {
         assertTrue(FurnitureLayout.problems(b.aspectRatio).toString(), FurnitureLayout.problems(b.aspectRatio).isEmpty())
@@ -84,17 +84,8 @@ class FurnitureLayoutTest {
         }
     }
 
-    @Test fun `at the workstation she sits between the desk and the chair back, and the chair hides her lower half`() {
-        val order = FurnitureLayer.entries
-        assertTrue(order.indexOf(FurnitureLayout.DESK.layer) < order.indexOf(FurnitureLayout.STARAI_SITTING.layer))
-        assertTrue(order.indexOf(FurnitureLayout.STARAI_SITTING.layer) < order.indexOf(FurnitureLayout.CHAIR_BACK.layer))
-        assertTrue(FurnitureLayout.seatedAt(Station.WORKSTATION))
-        for (s in Station.entries - Station.WORKSTATION) assertTrue(!FurnitureLayout.seatedAt(s))
-        val her = FurnitureLayout.STARAI_SITTING.rect(b.aspectRatio)
-        val chair = FurnitureLayout.CHAIR_BACK.rect(b.aspectRatio)
-        assertTrue("her head shows above the chair", her.y < chair.y)
-        assertTrue("her lower half is behind the chair", her.bottom > chair.y && her.bottom < chair.bottom)
-        assertTrue("she's narrower than the chair", her.x >= chair.x && her.right <= chair.right)
+    @Test fun `the chair back is drawn with the front furniture, in front of the desk`() {
+        assertTrue(FurnitureLayout.CHAIR_BACK in FurnitureLayout.piecesIn(FurnitureLayer.FRONT))
         assertTrue("the chair stands in front of the desk", FurnitureLayout.CHAIR_BACK.anchorInRoom.y > FurnitureLayout.DESK.anchorInRoom.y)
     }
 
