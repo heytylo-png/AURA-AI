@@ -66,7 +66,7 @@ class ApartmentBlueprintTest {
     @Test fun `a missing station, overlapping touch areas or a rect outside the room are caught`() {
         expectProblem(json.replace("\"id\": \"easel\"", "\"id\": \"plant\""), "interactive zones must be exactly")
         // Grow the couch's touch area into the turntable's.
-        expectProblem(json.replace("\"hit_rect\": [0.3, 0.55, 0.235, 0.29]", "\"hit_rect\": [0.3, 0.55, 0.4, 0.29]"), "overlap")
+        expectProblem(json.replace("\"hit_rect\": [0.3, 0.57, 0.235, 0.27]", "\"hit_rect\": [0.3, 0.57, 0.4, 0.27]"), "overlap")
         expectProblem(json.replace("\"focus_rect\": [0.0, 0.28, 0.6, 0.6]", "\"focus_rect\": [0.6, 0.28, 0.6, 0.6]"), "focus_rect is outside the room")
     }
 

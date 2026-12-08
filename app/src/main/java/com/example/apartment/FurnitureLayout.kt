@@ -86,7 +86,7 @@ object FurnitureLayout {
     /** Wall pieces, anchored at the bottom edge of their frame on the wall. */
     val CORKBOARD = FurniturePiece(
         "corkboard", R.drawable.apartment_furniture_corkboard, 1024, 662, Station.CORKBOARD, FurnitureLayer.WALL,
-        height = 0.26f, base = RoomPoint(0.31f, 0.58f)
+        height = 0.26f, base = RoomPoint(0.31f, 0.60f)
     )
     /** Decoration only: no touch area. Its glass gets the static time-of-day tint ([WINDOW_GLASS]). */
     val WINDOW = FurniturePiece(

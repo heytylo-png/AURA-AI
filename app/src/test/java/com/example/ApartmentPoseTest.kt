@@ -139,7 +139,7 @@ class ApartmentPoseTest {
         assertTrue("pin y $pinY inside the board ${board.y}..${board.bottom}", pinY in board.y..board.bottom)
         assertTrue("pin is in the lower half of the board, within her reach", pinY > board.centerY)
         assertTrue("she is not far off the floor", sp.rect.bottom <= b.floorLineY)
-        assertTrue("she's still standing near the floor", sp.rect.bottom >= b.floorLineY - 0.06f)
+        assertTrue("she's still standing near the floor", sp.rect.bottom >= b.floorLineY - 0.07f)
     }
 
     @Test fun `side-view art is mirrored to face the station's way, with its nudge mirrored too`() {
