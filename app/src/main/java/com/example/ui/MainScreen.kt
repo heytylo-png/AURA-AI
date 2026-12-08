@@ -190,7 +190,8 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
                     onNavigateToProjects = { viewModel.setSelectedTab(2) },
                     onNavigateToTasks = { viewModel.setSelectedTab(3) },
                     onNavigateToMemory = { viewModel.setSelectedTab(4) },
-                    onNavigateToIdentity = { viewModel.setSelectedTab(5) }
+                    onNavigateToIdentity = { viewModel.setSelectedTab(5) },
+                    onNavigateToApartment = { viewModel.setSelectedTab(6) }
                 )
                 1 -> ChatScreen(viewModel = viewModel)
                 2 -> ProjectsScreen(
@@ -200,6 +201,8 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
                 3 -> TasksScreen(viewModel = viewModel)
                 4 -> MemoryTab(viewModel = viewModel)
                 5 -> IdentityScreen(viewModel = viewModel)
+                // Starai's apartment, opened from its Dashboard card (no bottom-bar button).
+                6 -> com.example.apartment.ApartmentScreen(viewModel = viewModel)
             }
         }
     }

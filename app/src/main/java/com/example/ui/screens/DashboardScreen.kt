@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
@@ -101,7 +102,9 @@ fun DashboardScreen(
     onNavigateToProjects: () -> Unit,
     onNavigateToTasks: () -> Unit,
     onNavigateToMemory: () -> Unit,
-    onNavigateToIdentity: () -> Unit
+    onNavigateToIdentity: () -> Unit,
+    /** Opens Starai's apartment (tab 6, no bottom-bar button). */
+    onNavigateToApartment: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val identity by viewModel.identity.collectAsState()
@@ -210,6 +213,13 @@ fun DashboardScreen(
                             onNavigateToChat()
                         }
                     )
+                }
+            }
+
+            // 2b. Starai's apartment
+            item {
+                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    ApartmentEntryCard(onOpen = onNavigateToApartment)
                 }
             }
 
@@ -1153,5 +1163,34 @@ private fun StatusPill(label: String, count: Int, color: Color) {
             fontSize = 10.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+/** The way into Starai's apartment. */
+@Composable
+private fun ApartmentEntryCard(onOpen: () -> Unit) {
+    Card(
+        onClick = onOpen,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth().testTag("dashboard_apartment_card")
+    ) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = Icons.Default.Home,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Apartment", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "See what Starai is up to and jump to her stations. Early test version with placeholder boxes.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
