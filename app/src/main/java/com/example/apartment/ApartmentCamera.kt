@@ -62,19 +62,32 @@ object ApartmentCamera {
     )
 
     /**
-     * A station's touch area on screen: its hit rect under the camera, grown around its centre to at least
-     * [minSize] each way, then nudged back inside the viewport when it fits, so edge stations stay tappable.
+     * A station's touch area on screen: its hit rect under the camera.
+     * - A rect bigger than [minSize] (each way separately) is cut off at the edge of the view, never moved,
+     *   so a station that's only half in view keeps just its own visible part and can't spill over its
+     *   neighbours (this was the wide couch box stretching over the turntable and the desk in zoomed views).
+     * - A rect smaller than [minSize] grows around its centre to [minSize], then is nudged back inside the
+     *   viewport when it fits, so small stations at an edge stay tappable.
+     * - A rect completely outside the view stays outside (grown if small, never moved into view).
      */
     fun hotspot(hit: RoomRect, frame: CameraFrame, viewW: Float, viewH: Float, minSize: Float): ScreenRect {
         val r = toScreen(hit, frame, viewW, viewH)
-        val w = maxOf(r.width, minSize)
-        val h = maxOf(r.height, minSize)
-        var left = r.centerX - w / 2f
-        var top = r.centerY - h / 2f
-        // Only nudge areas that are at least partly in view; stations off screen stay off screen.
-        if (r.right > 0f && r.left < viewW && w <= viewW) left = left.coerceIn(0f, viewW - w)
-        if (r.bottom > 0f && r.top < viewH && h <= viewH) top = top.coerceIn(0f, viewH - h)
-        return ScreenRect(left, top, w, h)
+        val (left, width) = axis(r.left, r.width, viewW, minSize)
+        val (top, height) = axis(r.top, r.height, viewH, minSize)
+        return ScreenRect(left, top, width, height)
+    }
+
+    /** One direction of [hotspot]: where the area starts and how long it is, for a view [view] long. */
+    private fun axis(start: Float, length: Float, view: Float, minSize: Float): Pair<Float, Float> {
+        val inView = start + length > 0f && start < view
+        if (length >= minSize) {
+            if (!inView) return start to length
+            val from = maxOf(start, 0f)
+            return from to (minOf(start + length, view) - from)
+        }
+        var from = start + length / 2f - minSize / 2f
+        if (inView && minSize <= view) from = from.coerceIn(0f, view - minSize)
+        return from to minSize
     }
 
     /** All stations' touch areas for [frame]. */

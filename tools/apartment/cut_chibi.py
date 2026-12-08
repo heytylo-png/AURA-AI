@@ -1,4 +1,4 @@
-"""Cut out the 10 chibi Starai stickers: drop the white die-cut sticker outline (background is already
+"""Cut out the 11 chibi Starai stickers: drop the white die-cut sticker outline (background is already
 transparent), keep the shirt, socks, rain cloud, sparkles and stars. Trims and writes out/*.webp with alpha,
 plus dark/light checks in check/. Run: python3 cut.py"""
 import numpy as np, os, json, glob
@@ -17,6 +17,7 @@ NAMES = {
  '8_fist_pump_stars.png': 'apartment_chibi_fist_pump',
  '9_listening_music.png': 'apartment_chibi_listening',
  '10_reading_book.png': 'apartment_chibi_reading',
+ '11_pinning_note_corkboard.png': 'apartment_chibi_pinning',
 }
 # The small loop at the top of the ahoge is its own white piece; everything white at the very top
 # within the sticker outline is outline too.
@@ -84,15 +85,15 @@ def cut(rgba):
 # Build 06: the two newer stickers have small white sticker-outline crescents trapped between hair strands.
 # Remove light specks that sit in the head area, touch the cut-out edge, and are small (eye whites and
 # collar/shirt are far from the edge or large, so they stay).
-CLEAN = {'9_listening_music.png', '10_reading_book.png'}
-def clean_hair(arr):
+CLEAN = {'9_listening_music.png', '10_reading_book.png', '11_pinning_note_corkboard.png'}
+def clean_hair(arr, reach=5, head=0.40):
     a = arr[..., 3] / 255.0
     solid = a > 0.5
     rgb = arr[..., :3].astype(np.float32)
     light = solid & (rgb.min(-1) > 215) & (rgb.max(-1) - rgb.min(-1) < 30)
     ys = np.where(solid.any(1))[0]
-    head_bottom = ys[0] + 0.40 * (ys[-1] - ys[0])
-    near_edge = ndi.binary_dilation(~solid, iterations=5)
+    head_bottom = ys[0] + head * (ys[-1] - ys[0])
+    near_edge = ndi.binary_dilation(~solid, iterations=reach)
     lab, n = ndi.label(light)
     out = arr.copy()
     for i in range(1, n + 1):
@@ -107,7 +108,7 @@ meta = {}
 for src, name in NAMES.items():
     rgba = np.array(Image.open(os.path.join(D, 'src', src)).convert('RGBA'))
     arr = cut(rgba)
-    if src in CLEAN: arr = clean_hair(arr)
+    if src in CLEAN: arr = clean_hair(arr, *((16, 0.30) if src.startswith('11_') else ()))
     im = Image.fromarray(arr, 'RGBA')
     im = im.crop(Image.fromarray((arr[..., 3] > 30).astype(np.uint8) * 255).getbbox())
     s = min(1.0, MAX / max(im.size))

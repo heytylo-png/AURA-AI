@@ -62,13 +62,14 @@ enum class Pose(val id: String, val label: String, val art: String) {
     WALKING("walking", "Walking", "walking"),
     SITTING("sitting", "Sitting", "sitting"),
     PAINTING("painting", "Painting", "painting"),
-    /** Build 06: her own pictures for the turntable and the bookshelf. */
+    /** Build 06: her own pictures for the turntable, the bookshelf and the corkboard. */
     LISTENING("listening", "Listening", "listening"),
-    READING("reading", "Reading", "reading");
+    READING("reading", "Reading", "reading"),
+    PINNING("pinning", "Pinning a note", "pinning");
 
     companion object {
-        /** The mood test row: all ten chibi pictures. */
-        val MOODS = listOf(STANDING, WALKING, SITTING, PAINTING, LISTENING, READING, ERROR, COMPLETE, FLUSTERED, MOTIVATED)
+        /** The mood test row: all eleven chibi pictures. */
+        val MOODS = listOf(STANDING, WALKING, SITTING, PAINTING, LISTENING, READING, PINNING, ERROR, COMPLETE, FLUSTERED, MOTIVATED)
     }
 }
 
@@ -88,7 +89,8 @@ object PoseArt {
         "apartment_chibi_flustered" to R.drawable.apartment_chibi_flustered,
         "apartment_chibi_fist_pump" to R.drawable.apartment_chibi_fist_pump,
         "apartment_chibi_listening" to R.drawable.apartment_chibi_listening,
-        "apartment_chibi_reading" to R.drawable.apartment_chibi_reading
+        "apartment_chibi_reading" to R.drawable.apartment_chibi_reading,
+        "apartment_chibi_pinning" to R.drawable.apartment_chibi_pinning
     )
 
     @DrawableRes fun drawable(frame: PoseFrame): Int? = drawables[frame.image]

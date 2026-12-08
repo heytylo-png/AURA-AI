@@ -192,16 +192,17 @@ object ApartmentRules {
         const val SAD = "sad"
         const val LISTENING = "listening"
         const val READING = "reading"
+        const val PINNING = "pinning"
     }
 
     /**
      * Which chibi picture she shows for [pose] at [station].
      * - Moving (cross-fading) between stations: walking.
      * - A mood or result with its own picture wins: done, sad, flustered/sulking, fist pump, and the
-     *   test-button moods standing, walking, sitting, painting, listening and reading.
+     *   test-button moods standing, walking, sitting, painting, listening, reading and pinning.
      * - Otherwise (idle, thinking, working, studying) the station decides: sitting on the couch,
      *   painting at the easel, the chibi sitting picture at the workstation, listening (humming) at the
-     *   turntable, reading at the bookshelf, standing at the corkboard.
+     *   turntable, reading at the bookshelf, pinning a note at the corkboard.
      */
     fun artFor(pose: Pose, station: Station, moving: Boolean = false): String {
         if (moving || pose == Pose.WALKING) return ChibiArt.WALKING
@@ -211,6 +212,7 @@ object ApartmentRules {
                 Station.EASEL -> ChibiArt.PAINTING
                 Station.TURNTABLE -> ChibiArt.LISTENING
                 Station.BOOKSHELF -> ChibiArt.READING
+                Station.CORKBOARD -> ChibiArt.PINNING
                 else -> ChibiArt.STANDING
             }
             else -> pose.art
@@ -227,9 +229,13 @@ object ApartmentRules {
         val zone = blueprint.zone(station.id) ?: return null
         val place = zone.placement ?: return null
         val frame = blueprint.poses[artFor(pose, station, moving)] ?: return null
-        val anchor = if (frame.id == ChibiArt.SAD) {
-            RoomPoint((zone.footAnchor ?: zone.seatAnchor ?: return null).x, blueprint.floorLineY)
-        } else zone.staraiAnchor ?: return null
+        // The sitting picture goes on the station's seat (couch cushion, desk chair); every other picture
+        // stands on its foot spot, or on the seat when the station has no foot spot (the couch).
+        val anchor = when (frame.id) {
+            ChibiArt.SAD -> RoomPoint((zone.footAnchor ?: zone.seatAnchor ?: return null).x, blueprint.floorLineY)
+            ChibiArt.SITTING -> zone.seatAnchor ?: zone.footAnchor ?: return null
+            else -> zone.footAnchor ?: zone.seatAnchor ?: return null
+        }
         if (frame.widthPx <= 0 || frame.heightPx <= 0) return null
         val figureH = blueprint.staraiHeightFrac * place.scale
         val imageH = figureH * frame.scale

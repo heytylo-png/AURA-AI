@@ -49,8 +49,8 @@
   {
    "id": "corkboard",
    "maps_to": "to-dos and reminders (real data)",
-   "rect": [0.23, 0.12, 0.16, 0.28],
-   "hit_rect": [0.22, 0.06, 0.18, 0.4],
+   "rect": [0.21, 0.32, 0.20, 0.26],
+   "hit_rect": [0.22, 0.26, 0.2, 0.29],
    "focus_rect": [0.0, 0.12, 0.76, 0.76],
    "foot_anchor": [0.255, 0.82],
    "starai": {"scale": 1.0, "facing": "right", "draw_after_layer": "furniture_back"},
@@ -67,9 +67,9 @@
    "id": "couch",
    "maps_to": "conversation (default home)",
    "rect": [0.28, 0.5, 0.28, 0.32],
-   "hit_rect": [0.27, 0.48, 0.297, 0.36],
+   "hit_rect": [0.3, 0.55, 0.235, 0.29],
    "focus_rect": [0.14, 0.32, 0.56, 0.56],
-   "seat_anchor": [0.4, 0.78],
+   "seat_anchor": [0.42, 0.74],
    "foot_anchor": null,
    "starai": {"scale": 1.0, "facing": "right", "draw_after_layer": "furniture_back", "note": "the chibi sitting pose sits here, hips on the cushion"},
    "interactive": true,
@@ -92,8 +92,9 @@
    "rect": [0.72, 0.38, 0.16, 0.44],
    "hit_rect": [0.71, 0.34, 0.155, 0.48],
    "focus_rect": [0.5, 0.36, 0.5, 0.5],
+   "seat_anchor": [0.795, 0.745],
    "foot_anchor": [0.78, 0.82],
-   "starai": {"scale": 1.0, "facing": "right", "draw_after_layer": "furniture_back"},
+   "starai": {"scale": 1.0, "facing": "right", "draw_after_layer": "furniture_back", "note": "the chibi sitting pose sits in the chair (seat_anchor); other poses stand at foot_anchor"},
    "interactive": true,
    "opens": "screen:projects"
   },
@@ -126,7 +127,8 @@
   "flustered": {"image": "apartment_chibi_flustered", "size_px": [220,  512], "anchor": [0.48, 1.0], "offset": [0.0, 0.0], "scale": 1.0, "faces": "front", "stand_in_from": "chibi sticker 7_flustered_pout_arms_crossed.png"},
   "fist_pump": {"image": "apartment_chibi_fist_pump", "size_px": [314,  512], "anchor": [0.537, 1.0], "offset": [0.0, 0.0], "scale": 0.9, "faces": "front", "stand_in_from": "chibi sticker 8_fist_pump_stars.png"},
   "listening": {"image": "apartment_chibi_listening", "size_px": [210,  512], "anchor": [0.646, 1.0], "offset": [0.0, 0.0], "scale": 0.9, "faces": "front", "stand_in_from": "chibi sticker 9_listening_music.png"},
-  "reading": {"image": "apartment_chibi_reading", "size_px": [239,  512], "anchor": [0.567, 1.0], "offset": [0.0, 0.0], "scale": 0.85, "faces": "front", "stand_in_from": "chibi sticker 10_reading_book.png"}
+  "reading": {"image": "apartment_chibi_reading", "size_px": [239,  512], "anchor": [0.567, 1.0], "offset": [0.0, 0.0], "scale": 0.85, "faces": "front", "stand_in_from": "chibi sticker 10_reading_book.png"},
+  "pinning": {"image": "apartment_chibi_pinning", "size_px": [294,  512], "anchor": [0.49, 1.0], "offset": [0.0, -0.15], "scale": 1.0, "faces": "front", "stand_in_from": "chibi sticker 11_pinning_note_corkboard.png", "note": "reaching up: offset lifts her onto tiptoe so the pinned note lands on the lower part of the corkboard"}
  },
  "later_zones": ["wardrobe (customization)", "bed (standby)"],
  "layers_back_to_front": [
@@ -162,7 +164,7 @@
   "researching_or_coding": {"anchor": "workstation foot", "pose": "star pose - thinking", "trigger": "research, code or project task started", "priority": 5},
   "creating_image": {"anchor": "easel foot", "pose": "star sticker - motivated", "trigger": "image task started", "priority": 6},
   "remembering": {"anchor": "bookshelf foot", "pose": "chibi reading (book in hands)", "trigger": "memory or Notebook task started", "priority": 4},
-  "checking_todos": {"anchor": "corkboard foot", "pose": "star pose - thinking", "trigger": "reminder or to-do task started", "priority": 4},
+  "checking_todos": {"anchor": "corkboard foot", "pose": "chibi pinning a note", "trigger": "reminder or to-do task started", "priority": 4},
   "playing_music": {"anchor": "turntable foot", "pose": "chibi listening (humming, music note)", "trigger": "music task started", "priority": 4},
   "task_complete": {"anchor": "stay at task station", "pose": "NEW: smirk or celebrate", "trigger": "completed event", "priority": "holds until next state change", "fallback": "star idle - peace signs"},
   "task_error": {"anchor": "stay at task station", "pose": "NEW: sulking or flustered, not a plain scowl", "trigger": "failed event", "priority": "holds until next state change", "fallback": "star pose - thinking, and the state pill must read Failed"},

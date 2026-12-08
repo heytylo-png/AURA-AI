@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.apartment.ApartmentBlueprint
 import com.example.apartment.ApartmentRules
 import com.example.apartment.Facing
+import com.example.apartment.FurnitureLayout
 import com.example.apartment.Pose
 import com.example.apartment.PoseArt
 import com.example.apartment.RoomPoint
@@ -40,7 +41,7 @@ class ApartmentPoseTest {
             assertEquals(s.id, "furniture_back", p.drawAfterLayer)
             assertEquals(s.id, 1f, p.scale, 0.0001f)
         }
-        assertEquals(setOf("standing", "walking", "sitting", "painting", "sad", "done", "flustered", "fist_pump", "listening", "reading"), b.poses.keys)
+        assertEquals(setOf("standing", "walking", "sitting", "painting", "sad", "done", "flustered", "fist_pump", "listening", "reading", "pinning"), b.poses.keys)
     }
 
     @Test fun `each pose image is bundled, matches its table size, and has her feet at the table's anchor`() {
@@ -70,9 +71,13 @@ class ApartmentPoseTest {
             val sprites = Pose.entries.map { assertNotNullAnd(ApartmentRules.sprite(b, s, it)) }
             for (sp in sprites) {
                 val sad = sp.frame.id == "sad"
-                val anchor = if (sad) RoomPoint((zone.footAnchor ?: zone.seatAnchor)!!.x, b.floorLineY) else zone.staraiAnchor!!
+                val anchor = when {
+                    sad -> RoomPoint((zone.footAnchor ?: zone.seatAnchor)!!.x, b.floorLineY)
+                    sp.frame.id == "sitting" -> (zone.seatAnchor ?: zone.footAnchor)!!
+                    else -> (zone.footAnchor ?: zone.seatAnchor)!!
+                }
                 assertEquals("${s.id}/${sp.pose.id}", anchor.x, sp.feet.x, 0.0001f)
-                assertEquals("${s.id}/${sp.pose.id}", anchor.y, sp.feet.y, 0.0001f)
+                assertEquals("${s.id}/${sp.pose.id}", anchor.y + sp.frame.offset.y * sp.figureHeight, sp.feet.y, 0.0001f)
                 assertEquals(b.staraiHeightFrac, sp.figureHeight, 0.0001f)
                 assertFalse("front art is never mirrored", sp.mirrored)
                 assertTrue(sp.rect.insideRoom(0.05f))
@@ -97,6 +102,44 @@ class ApartmentPoseTest {
         val couch = b.zone(Station.COUCH)
         val sp = ApartmentRules.sprite(b, Station.COUCH, Pose.IDLE)!!
         assertEquals(couch.seatAnchor, RoomPoint(sp.feet.x, sp.feet.y))
+    }
+
+    @Test fun `couch - her shoes end around the couch feet, not down in the floor strip`() {
+        val sp = ApartmentRules.sprite(b, Station.COUCH, Pose.IDLE)!!
+        assertEquals("sitting", sp.frame.id)
+        val couchFeet = FurnitureLayout.COUCH.anchorInRoom.y
+        assertEquals("shoes at the couch feet line", couchFeet, sp.rect.bottom, 0.015f)
+        assertTrue("hips are on the cushion, inside the couch", sp.feet.x in FurnitureLayout.COUCH.rect(b.aspectRatio).x..FurnitureLayout.COUCH.rect(b.aspectRatio).right)
+    }
+
+    @Test fun `workstation - the sitting picture sits in the chair, with its own seat spot`() {
+        val zone = b.zone(Station.WORKSTATION)
+        val seat = assertNotNullAnd(zone.seatAnchor)
+        val chair = FurnitureLayout.CHAIR_BACK.rect(b.aspectRatio)
+        val sit = ApartmentRules.sprite(b, Station.WORKSTATION, Pose.WORKING)!!
+        assertEquals("sitting", sit.frame.id)
+        assertEquals(seat, RoomPoint(sit.feet.x, sit.feet.y))
+        assertTrue("hips are over the chair", seat.x in chair.x..chair.right)
+        assertTrue("hips are at the chair's seat, below its top and above its wheels", seat.y > chair.y + chair.h * 0.35f && seat.y < chair.bottom - chair.h * 0.1f)
+        assertTrue("shoes don't go below the chair's wheels", sit.rect.bottom <= chair.bottom + 0.005f)
+        assertTrue("shoes are not above the floor line by much", sit.rect.bottom >= b.floorLineY)
+        // Standing there (e.g. the Standing test button) still uses the foot spot on the floor.
+        val stand = ApartmentRules.sprite(b, Station.WORKSTATION, Pose.STANDING)!!
+        assertEquals(zone.footAnchor, RoomPoint(stand.feet.x, stand.feet.y))
+    }
+
+    @Test fun `corkboard - the note she pins lands on the board, not off to the side`() {
+        val sp = ApartmentRules.sprite(b, Station.CORKBOARD, Pose.IDLE)!!
+        assertEquals("pinning", sp.frame.id)
+        // The pin and note in the picture, as fractions of it (measured on the cut-out).
+        val pinX = sp.rect.x + 0.923f * sp.rect.w
+        val pinY = sp.rect.y + 0.245f * sp.rect.h
+        val board = FurnitureLayout.CORKBOARD.rect(b.aspectRatio)
+        assertTrue("pin x $pinX inside the board ${board.x}..${board.right}", pinX in board.x..board.right)
+        assertTrue("pin y $pinY inside the board ${board.y}..${board.bottom}", pinY in board.y..board.bottom)
+        assertTrue("pin is in the lower half of the board, within her reach", pinY > board.centerY)
+        assertTrue("she is not far off the floor", sp.rect.bottom <= b.floorLineY)
+        assertTrue("she's still standing near the floor", sp.rect.bottom >= b.floorLineY - 0.06f)
     }
 
     @Test fun `side-view art is mirrored to face the station's way, with its nudge mirrored too`() {
@@ -136,7 +179,8 @@ class ApartmentPoseTest {
         assertEquals("sitting", art(Pose.IDLE, Station.COUCH, false))
         assertEquals("painting", art(Pose.IDLE, Station.EASEL, false))
         assertEquals("sitting", art(Pose.WORKING, Station.WORKSTATION, false))
-        assertEquals("standing", art(Pose.THINKING, Station.CORKBOARD, false))
+        assertEquals("pinning", art(Pose.THINKING, Station.CORKBOARD, false))
+        assertEquals("pinning", art(Pose.IDLE, Station.CORKBOARD, false))
         assertEquals("reading", art(Pose.STUDYING, Station.BOOKSHELF, false))
         assertEquals("reading", art(Pose.IDLE, Station.BOOKSHELF, false))
         assertEquals("listening", art(Pose.WORKING, Station.TURNTABLE, false))
@@ -153,15 +197,16 @@ class ApartmentPoseTest {
             assertEquals("painting", art(Pose.PAINTING, s, false))
             assertEquals("listening", art(Pose.LISTENING, s, false))
             assertEquals("reading", art(Pose.READING, s, false))
+            assertEquals("pinning", art(Pose.PINNING, s, false))
             // Moving between stations: walking.
             for (p in Pose.entries) assertEquals("walking", art(p, s, true))
         }
-        // The mood test row shows all ten chibi pictures.
+        // The mood test row shows all eleven chibi pictures.
         assertEquals(
-            setOf("standing", "walking", "sitting", "painting", "sad", "done", "flustered", "fist_pump", "listening", "reading"),
+            setOf("standing", "walking", "sitting", "painting", "sad", "done", "flustered", "fist_pump", "listening", "reading", "pinning"),
             Pose.MOODS.map { it.art }.toSet()
         )
-        assertEquals(10, Pose.MOODS.size)
+        assertEquals(11, Pose.MOODS.size)
     }
 
     @Test fun `a pose change never moves her or the camera's target`() {

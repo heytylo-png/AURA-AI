@@ -197,6 +197,16 @@ fun ApartmentScreen(viewModel: AuraViewModel, apartment: ApartmentViewModel = vi
     }
 }
 
+/** Test only (test buttons on): each station's touch area gets its own outline colour, so neighbours can be told apart. */
+private fun outlineColor(station: Station): Color = when (station) {
+    Station.BOOKSHELF -> Color(0xFFFF5A5A)
+    Station.CORKBOARD -> Color(0xFFFFB84D)
+    Station.COUCH -> Color(0xFF5AE08A)
+    Station.TURNTABLE -> Color(0xFF4DC3FF)
+    Station.WORKSTATION -> Color(0xFFB07CFF)
+    Station.EASEL -> Color(0xFFFF6FD0)
+}.copy(alpha = 0.9f)
+
 private fun hintFor(mode: CameraMode, framed: Station?): String = when {
     mode == CameraMode.OVERVIEW || framed == null -> "Overview: tap a place in the room to look closer."
     mode == CameraMode.FOLLOW -> "Following Starai: the camera goes wherever she goes. It's on the ${framed.label.lowercase()}; " +
@@ -297,7 +307,7 @@ private fun ApartmentViewport(
                 }
                 Box(
                     Modifier.offset(r.left.dp, r.top.dp).size(r.width.dp, r.height.dp)
-                        .then(if (showOutlines) Modifier.border(1.dp, Color.White.copy(alpha = 0.45f), RoundedCornerShape(4.dp)) else Modifier)
+                        .then(if (showOutlines) Modifier.border(2.dp, outlineColor(station), RoundedCornerShape(4.dp)) else Modifier)
                         .semantics {
                             role = Role.Button
                             contentDescription = description
