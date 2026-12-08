@@ -79,13 +79,16 @@ data class CloudProgramItem(val id: Long, val title: String)
 data class CloudItems(
     val library: List<CloudLibraryItem> = emptyList(),
     val libraryTotal: Int = library.size,
-    val programs: List<CloudProgramItem> = emptyList()
+    val programs: List<CloudProgramItem> = emptyList(),
+    /** Names of the library's folders (even empty ones), so Starai can move pictures into an existing one. */
+    val folders: List<String> = emptyList()
 ) {
-    val isEmpty get() = library.isEmpty() && programs.isEmpty()
+    val isEmpty get() = library.isEmpty() && programs.isEmpty() && folders.isEmpty()
 
     companion object {
         const val MAX_LIBRARY = 40
         const val MAX_PROGRAMS = 30
+        const val MAX_FOLDERS = 60
         /** Longest description shown in the list (the card shows the whole one). */
         const val MAX_LISTED_DESCRIPTION = 120
 
@@ -101,7 +104,9 @@ data class CloudItems(
                     CloudLibraryItem(it.id, it.label.trim(), it.kind, it.folderId?.let(folderNames::get), it.description, it.isReference, it.fileName)
                 },
                 libraryTotal = named.size,
-                programs = programs.take(MAX_PROGRAMS).map { CloudProgramItem(it.id, it.title) }
+                programs = programs.take(MAX_PROGRAMS).map { CloudProgramItem(it.id, it.title) },
+                folders = folders.map { it.name.trim() }.filter { it.isNotEmpty() }
+                    .distinctBy { it.lowercase() }.sortedBy { it.lowercase() }.take(MAX_FOLDERS)
             )
         }
     }

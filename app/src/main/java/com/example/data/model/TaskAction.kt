@@ -22,6 +22,8 @@ enum class ActionType(val title: String) {
     PROPOSE_UPGRADE("Upgrade idea"),
     /** Rename a library item, or change its description or whether Claude may see it. */
     EDIT_PICTURE("Picture change"),
+    /** Move one or more library pictures into a folder, creating the folder if it is missing (see CloudProposals). */
+    MOVE_PICTURE("Move to folder"),
     /** Change the text of a memory saved from chat. */
     EDIT_MEMORY("Memory change"),
     ADD_NOTEBOOK_ENTRY("Notebook entry"),
