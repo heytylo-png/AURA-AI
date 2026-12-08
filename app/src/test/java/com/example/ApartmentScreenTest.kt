@@ -133,6 +133,9 @@ class ApartmentScreenTest {
         rule.waitForIdle()
         // Back from Settings lands in the apartment again, still looking at the turntable.
         assertEquals(6, viewModel.selectedTab.value)
+        // The easel is out of view in the turntable close-up now (the furniture is bigger), so go back out first.
+        rule.onNodeWithTag("apartment_overview_button").performScrollTo().performClick()
+        rule.waitForIdle()
         rule.onNodeWithTag("apartment_hotspot_easel").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("apartment_hotspot_easel").performClick()

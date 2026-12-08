@@ -44,8 +44,8 @@ class ApartmentBlueprintTest {
             assertNotNull(s.id, z.staraiAnchor)
         }
         // The couch and the desk chair have a seat for her; every station but the couch has a spot on the floor line.
-        assertEquals(RoomPoint(0.42f, 0.74f), b.zone(Station.COUCH).seatAnchor)
-        assertEquals(RoomPoint(0.795f, 0.745f), b.zone(Station.WORKSTATION).seatAnchor)
+        assertEquals(RoomPoint(0.303f, 0.74f), b.zone(Station.COUCH).seatAnchor)
+        assertEquals(RoomPoint(0.704f, 0.7225f), b.zone(Station.WORKSTATION).seatAnchor)
         for (s in Station.entries - Station.COUCH) assertEquals(s.id, 0.82f, b.zone(s).footAnchor!!.y, 0.0001f)
     }
 
@@ -66,7 +66,7 @@ class ApartmentBlueprintTest {
     @Test fun `a missing station, overlapping touch areas or a rect outside the room are caught`() {
         expectProblem(json.replace("\"id\": \"easel\"", "\"id\": \"plant\""), "interactive zones must be exactly")
         // Grow the couch's touch area into the turntable's.
-        expectProblem(json.replace("\"hit_rect\": [0.3, 0.57, 0.235, 0.27]", "\"hit_rect\": [0.3, 0.57, 0.4, 0.27]"), "overlap")
+        expectProblem(json.replace("\"hit_rect\": [0.185, 0.5, 0.255, 0.346]", "\"hit_rect\": [0.185, 0.5, 0.4, 0.346]"), "overlap")
         expectProblem(json.replace("\"focus_rect\": [0.0, 0.28, 0.6, 0.6]", "\"focus_rect\": [0.6, 0.28, 0.6, 0.6]"), "focus_rect is outside the room")
     }
 

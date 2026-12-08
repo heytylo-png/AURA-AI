@@ -59,20 +59,20 @@ object FurnitureLayout {
     /** Floor pieces, left to right. Anchored at their feet on the floor line (the couch and chair stand a little forward). */
     val BOOKSHELF = FurniturePiece(
         "bookshelf", R.drawable.apartment_furniture_bookshelf, 568, 1024, Station.BOOKSHELF, FurnitureLayer.FURNITURE,
-        height = 0.60f, base = RoomPoint(0.11f, FLOOR)
+        height = 0.60f, base = RoomPoint(0.097f, FLOOR)
     )
     val COUCH = FurniturePiece(
         "couch", R.drawable.apartment_furniture_couch, 1024, 655, Station.COUCH, FurnitureLayer.FURNITURE,
-        height = 0.24f, base = RoomPoint(0.42f, 0.83f)
+        height = 0.312f, base = RoomPoint(0.303f, 0.833f)
     )
     val TURNTABLE = FurniturePiece(
         "turntable", R.drawable.apartment_furniture_turntable, 802, 947, Station.TURNTABLE, FurnitureLayer.FURNITURE,
-        height = 0.27f, base = RoomPoint(0.645f, FLOOR)
+        height = 0.351f, base = RoomPoint(0.5073f, FLOOR)
     )
     /** The desk with monitor and lamp. Its own front-facing chair was cut out of the picture; [CHAIR_BACK] replaces it. */
     val DESK = FurniturePiece(
         "workstation", R.drawable.apartment_furniture_desk, 1013, 737, Station.WORKSTATION, FurnitureLayer.FURNITURE,
-        height = 0.27f, base = RoomPoint(0.80f, FLOOR)
+        height = 0.351f, base = RoomPoint(0.7106f, FLOOR)
     )
     /**
      * The easel and its paint stool. Anchored at the easel's legs (about 28% from the picture's left),
@@ -80,13 +80,13 @@ object FurnitureLayout {
      */
     val EASEL = FurniturePiece(
         "easel", R.drawable.apartment_furniture_easel, 676, 1024, Station.EASEL, FurnitureLayer.FURNITURE,
-        height = 0.36f, base = RoomPoint(0.912f, FLOOR), anchor = RoomPoint(0.28f, 1f)
+        height = 0.468f, base = RoomPoint(0.8822f, FLOOR), anchor = RoomPoint(0.28f, 1f)
     )
 
     /** Wall pieces, anchored at the bottom edge of their frame on the wall. */
     val CORKBOARD = FurniturePiece(
         "corkboard", R.drawable.apartment_furniture_corkboard, 1024, 662, Station.CORKBOARD, FurnitureLayer.WALL,
-        height = 0.26f, base = RoomPoint(0.31f, 0.60f)
+        height = 0.26f, base = RoomPoint(0.31f, 0.56f)
     )
     /** Decoration only: no touch area. Its glass gets the static time-of-day tint ([WINDOW_GLASS]). */
     val WINDOW = FurniturePiece(
@@ -97,7 +97,7 @@ object FurnitureLayout {
     /** The workstation chair seen from behind, drawn in front of the desk and over Starai when she sits there. */
     val CHAIR_BACK = FurniturePiece(
         "chair_back", R.drawable.apartment_furniture_chair_back, 586, 1024, Station.WORKSTATION, FurnitureLayer.FRONT,
-        height = 0.175f, base = RoomPoint(0.795f, 0.851f)
+        height = 0.2275f, base = RoomPoint(0.7041f, 0.86f)
     )
     /** The window's glass inside its picture (fractions of the picture), tinted by time of day. */
     val WINDOW_GLASS = RoomRect(0.21f, 0.13f, 0.58f, 0.72f)

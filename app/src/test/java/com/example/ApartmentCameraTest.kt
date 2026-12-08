@@ -73,7 +73,7 @@ class ApartmentCameraTest {
     @Test fun `focus zoom is adaptive per station, between 1x and the maximum, and never shows outside the room`() {
         val expected = mapOf(
             Station.BOOKSHELF to 1f / 0.6f, Station.CORKBOARD to 1f / 0.76f, Station.COUCH to 1f / 0.56f,
-            Station.TURNTABLE to 2f, Station.WORKSTATION to 2f, Station.EASEL to 2f
+            Station.TURNTABLE to 2f, Station.WORKSTATION to 2f, Station.EASEL to 1f / 0.55f
         )
         for (s in Station.entries) {
             val f = ApartmentCamera.frameFor(b, s)

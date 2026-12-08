@@ -94,7 +94,7 @@ class ApartmentPoseTest {
         val w = h * f.widthPx / f.heightPx / b.aspectRatio
         assertEquals(h, sp.rect.h, 0.0001f)
         assertEquals(w, sp.rect.w, 0.0001f)
-        assertEquals(0.91f - f.anchor.x * w, sp.rect.x, 0.0001f)
+        assertEquals(b.zone(Station.EASEL).footAnchor!!.x - f.anchor.x * w, sp.rect.x, 0.0001f)
         assertEquals(0.82f - f.anchor.y * h, sp.rect.y, 0.0001f)
     }
 
@@ -173,11 +173,11 @@ class ApartmentPoseTest {
         assertTrue("shoulders (collar top, 0.76 of the picture) show above the chair back", sp.rect.y + 0.76f * sp.rect.h < chairTop)
         assertTrue("cut-off bottom edge is below the chair back's top", sp.rect.bottom > chairTop + 0.005f)
         assertTrue("cut-off bottom edge is above the bottom of the chair's backrest", sp.rect.bottom < chair.y + 0.6f * chair.h)
-        // Sideways: the bottom edge (0.08 to 0.91 of the picture's width) fits inside the chair back (x 0.772 to 0.818).
+        // Sideways: the bottom edge (0.08 to 0.91 of the picture's width) fits inside the chair back (its middle 92%).
         val left = sp.rect.x + 0.08f * sp.rect.w
         val right = sp.rect.x + 0.91f * sp.rect.w
-        assertTrue("bottom edge left $left", left >= 0.772f)
-        assertTrue("bottom edge right $right", right <= 0.818f)
+        assertTrue("bottom edge left $left", left >= chair.x + 0.04f * chair.w)
+        assertTrue("bottom edge right $right", right <= chair.right - 0.04f * chair.w)
     }
 
     @Test fun `side-view art is mirrored to face the station's way, with its nudge mirrored too`() {
@@ -187,8 +187,8 @@ class ApartmentPoseTest {
         assertTrue(left.mirrored)
         assertFalse(right.mirrored)
         val nudge = 0.1f * b.staraiHeightFrac / b.aspectRatio
-        assertEquals(0.13f - nudge, left.feet.x, 0.0001f)
-        assertEquals(0.91f + nudge, right.feet.x, 0.0001f)
+        assertEquals(b.zone(Station.BOOKSHELF).footAnchor!!.x - nudge, left.feet.x, 0.0001f)
+        assertEquals(b.zone(Station.EASEL).footAnchor!!.x + nudge, right.feet.x, 0.0001f)
         assertEquals(left.feet.x - (1f - left.frame.anchor.x) * left.rect.w, left.rect.x, 0.0001f)
     }
 
