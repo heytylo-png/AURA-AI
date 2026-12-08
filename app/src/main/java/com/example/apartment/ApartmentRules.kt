@@ -193,6 +193,7 @@ object ApartmentRules {
         const val LISTENING = "listening"
         const val READING = "reading"
         const val PINNING = "pinning"
+        const val SITTING_BACK = "sitting_back"
     }
 
     /**
@@ -204,11 +205,17 @@ object ApartmentRules {
      *   painting at the easel, the chibi sitting picture at the workstation, listening (humming) at the
      *   turntable, reading at the bookshelf, pinning a note at the corkboard.
      */
-    fun artFor(pose: Pose, station: Station, moving: Boolean = false): String {
+    fun artFor(pose: Pose, station: Station, moving: Boolean = false, moodPicked: Boolean = false): String {
         if (moving || pose == Pose.WALKING) return ChibiArt.WALKING
+        // Build 07: an image task (the "motivated" fist pump) at the easel shows her painting, not celebrating.
+        // Pressing the Fist pump test button is a mood and still shows the fist pump.
+        if (pose == Pose.MOTIVATED && station == Station.EASEL && !moodPicked) return ChibiArt.PAINTING
+        // Build 07: at the desk the "Sitting" picture is the back view (in the chair, facing the monitor).
+        if (pose == Pose.SITTING && station == Station.WORKSTATION) return ChibiArt.SITTING_BACK
         return when (pose) {
             Pose.IDLE, Pose.THINKING, Pose.WORKING, Pose.STUDYING -> when (station) {
-                Station.COUCH, Station.WORKSTATION -> ChibiArt.SITTING
+                Station.COUCH -> ChibiArt.SITTING
+                Station.WORKSTATION -> ChibiArt.SITTING_BACK
                 Station.EASEL -> ChibiArt.PAINTING
                 Station.TURNTABLE -> ChibiArt.LISTENING
                 Station.BOOKSHELF -> ChibiArt.READING
@@ -225,15 +232,15 @@ object ApartmentRules {
      * (sitting on the floor) always sits on the floor line, even at the couch. Null when the blueprint
      * lacks something; [placementProblems] reports that.
      */
-    fun sprite(blueprint: Blueprint, station: Station, pose: Pose, moving: Boolean = false): SpritePlacement? {
+    fun sprite(blueprint: Blueprint, station: Station, pose: Pose, moving: Boolean = false, moodPicked: Boolean = false): SpritePlacement? {
         val zone = blueprint.zone(station.id) ?: return null
         val place = zone.placement ?: return null
-        val frame = blueprint.poses[artFor(pose, station, moving)] ?: return null
-        // The sitting picture goes on the station's seat (couch cushion, desk chair); every other picture
+        val frame = blueprint.poses[artFor(pose, station, moving, moodPicked)] ?: return null
+        // The sitting pictures go on the station's seat (couch cushion, desk chair); every other picture
         // stands on its foot spot, or on the seat when the station has no foot spot (the couch).
         val anchor = when (frame.id) {
             ChibiArt.SAD -> RoomPoint((zone.footAnchor ?: zone.seatAnchor ?: return null).x, blueprint.floorLineY)
-            ChibiArt.SITTING -> zone.seatAnchor ?: zone.footAnchor ?: return null
+            ChibiArt.SITTING, ChibiArt.SITTING_BACK -> zone.seatAnchor ?: zone.footAnchor ?: return null
             else -> zone.footAnchor ?: zone.seatAnchor ?: return null
         }
         if (frame.widthPx <= 0 || frame.heightPx <= 0) return null
@@ -250,6 +257,10 @@ object ApartmentRules {
     }
 
     /** Everything wrong with Starai's placement data; empty when it's usable. Part of the blueprint check. */
+    /** Like [sprite], for Starai's current state: a mood picked with the test buttons keeps its own picture. */
+    fun spriteFor(blueprint: Blueprint, starai: StaraiState, moving: Boolean = false): SpritePlacement? =
+        sprite(blueprint, starai.station, poseFor(starai), moving, moodPicked = starai.mood != null)
+
     fun placementProblems(b: Blueprint): List<String> {
         val out = mutableListOf<String>()
         val furthest = b.layers.indexOf("fg_overlays").takeIf { it >= 0 } ?: b.layers.size

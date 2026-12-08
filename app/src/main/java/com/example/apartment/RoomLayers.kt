@@ -67,8 +67,19 @@ fun PlaceholderRoom(
         val inFrontOfFurniture = blueprint.layers.indexOf(herLayer) >= blueprint.layers.indexOf("furniture_back")
         if (!inFrontOfFurniture) StaraiSprite(blueprint, starai, roomW, roomH)
         for (piece in FurnitureLayout.piecesIn(FurnitureLayer.FURNITURE)) Piece(piece, aspect, roomW, roomH)
-        for (piece in FurnitureLayout.piecesIn(FurnitureLayer.FRONT)) Piece(piece, aspect, roomW, roomH)
+        // Build 07: the desk's back-view bust is cut off below the collar, so the chair back is drawn over her
+        // and hides that edge (she sits in the chair, facing the monitor). Every other picture stays in front.
+        val behindChair = ApartmentRules.spriteFor(blueprint, starai)?.frame?.id ==
+            ApartmentRules.ChibiArt.SITTING_BACK
+        if (!behindChair) {
+            for (piece in FurnitureLayout.piecesIn(FurnitureLayer.FRONT)) Piece(piece, aspect, roomW, roomH)
+        }
+        // Starai is always drawn from this one spot in the code, so moving her behind or in front of the chair
+        // doesn't restart her pose cross-fade.
         if (inFrontOfFurniture) StaraiSprite(blueprint, starai, roomW, roomH)
+        if (behindChair) {
+            for (piece in FurnitureLayout.piecesIn(FurnitureLayer.FRONT)) Piece(piece, aspect, roomW, roomH)
+        }
 
         // 7. Static time-of-day tint over everything (the "grade" layer).
         Box(Modifier.fillMaxSize().background(gradeColor(band)))
@@ -107,7 +118,7 @@ private fun WindowTint(band: TimeBand, aspect: Float, roomW: Dp, roomH: Dp) {
 @Composable
 private fun StaraiSprite(blueprint: Blueprint, starai: StaraiState, roomW: Dp, roomH: Dp) {
     val motion = LocalApartmentMotion.current
-    val target = SpriteKey(starai.station, ApartmentRules.poseFor(starai))
+    val target = SpriteKey(starai.station, ApartmentRules.poseFor(starai), starai.mood != null)
     val transition = updateTransition(targetState = target, label = "starai pose")
     // While she cross-fades from one station to another, both sides of the fade use the walking chibi.
     val moving = transition.currentState.station != transition.targetState.station
@@ -116,7 +127,7 @@ private fun StaraiSprite(blueprint: Blueprint, starai: StaraiState, roomW: Dp, r
         modifier = Modifier.fillMaxSize().testTag("apartment_starai_marker")
     ) { key ->
         Box(Modifier.fillMaxSize()) {
-            val sprite = ApartmentRules.sprite(blueprint, key.station, key.pose, moving) ?: return@Box
+            val sprite = ApartmentRules.sprite(blueprint, key.station, key.pose, moving, key.moodPicked) ?: return@Box
             val art = PoseArt.drawable(sprite.frame) ?: return@Box
             Image(
                 painter = painterResource(art),
@@ -130,11 +141,11 @@ private fun StaraiSprite(blueprint: Blueprint, starai: StaraiState, roomW: Dp, r
     }
 }
 
-private data class SpriteKey(val station: Station, val pose: Pose)
+private data class SpriteKey(val station: Station, val pose: Pose, val moodPicked: Boolean)
 
 @Composable
 private fun AnchorsOverlay(blueprint: Blueprint, starai: StaraiState) {
-    val sprite = ApartmentRules.sprite(blueprint, starai.station, ApartmentRules.poseFor(starai))
+    val sprite = ApartmentRules.spriteFor(blueprint, starai)
     Canvas(Modifier.fillMaxSize().testTag("apartment_anchors")) {
         val mark = 3.dp.toPx()
         val line = 1.dp.toPx()

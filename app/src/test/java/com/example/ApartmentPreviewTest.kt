@@ -99,11 +99,11 @@ class ApartmentPreviewTest {
         apartment({ showMood(Pose.STANDING) }, vm)
     }
 
-    @Test fun `preview6 - clean pictures`() = shots("preview6")
+    @Test fun `preview7 - clean pictures`() = shots("preview7")
 
-    @Test fun `preview6 - touch areas outlined`() {
+    @Test fun `preview7 - touch areas outlined`() {
         ApartmentPrefs(app).testButtons = true
-        shots("preview6_hit")
+        shots("preview7_hit")
     }
 
     private fun shot(name: String) {

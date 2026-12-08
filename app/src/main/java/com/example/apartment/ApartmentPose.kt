@@ -90,7 +90,8 @@ object PoseArt {
         "apartment_chibi_fist_pump" to R.drawable.apartment_chibi_fist_pump,
         "apartment_chibi_listening" to R.drawable.apartment_chibi_listening,
         "apartment_chibi_reading" to R.drawable.apartment_chibi_reading,
-        "apartment_chibi_pinning" to R.drawable.apartment_chibi_pinning
+        "apartment_chibi_pinning" to R.drawable.apartment_chibi_pinning,
+        "apartment_chibi_sitting_back" to R.drawable.apartment_chibi_sitting_back
     )
 
     @DrawableRes fun drawable(frame: PoseFrame): Int? = drawables[frame.image]

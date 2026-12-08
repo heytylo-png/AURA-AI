@@ -128,7 +128,8 @@
   "fist_pump": {"image": "apartment_chibi_fist_pump", "size_px": [314,  512], "anchor": [0.537, 1.0], "offset": [0.0, 0.0], "scale": 0.9, "faces": "front", "stand_in_from": "chibi sticker 8_fist_pump_stars.png"},
   "listening": {"image": "apartment_chibi_listening", "size_px": [210,  512], "anchor": [0.646, 1.0], "offset": [0.0, 0.0], "scale": 0.9, "faces": "front", "stand_in_from": "chibi sticker 9_listening_music.png"},
   "reading": {"image": "apartment_chibi_reading", "size_px": [239,  512], "anchor": [0.567, 1.0], "offset": [0.0, 0.0], "scale": 0.85, "faces": "front", "stand_in_from": "chibi sticker 10_reading_book.png"},
-  "pinning": {"image": "apartment_chibi_pinning", "size_px": [294,  512], "anchor": [0.49, 1.0], "offset": [0.0, -0.2], "scale": 1.0, "faces": "front", "stand_in_from": "chibi sticker 11_pinning_note_corkboard.png", "note": "reaching up: offset lifts her onto tiptoe so the pinned note lands on the lower part of the corkboard"}
+  "pinning": {"image": "apartment_chibi_pinning", "size_px": [294,  512], "anchor": [0.49, 1.0], "offset": [0.0, 0.0], "scale": 1.5, "faces": "front", "stand_in_from": "chibi sticker 11_pinning_note_corkboard.png", "note": "reaching up, feet on the floor: scaled up so the raised hand and note land on the corkboard"},
+  "sitting_back": {"image": "apartment_chibi_sitting_back", "size_px": [369,  512], "anchor": [0.5, 1.0], "offset": [0.0, -0.12], "scale": 0.5, "faces": "front", "stand_in_from": "chibi sticker 12_sitting_back_bust.png", "note": "desk only: head and shoulders from behind, cut off below the collar; anchor = the bottom-centre of the cut, which the chair back covers"}
  },
  "later_zones": ["wardrobe (customization)", "bed (standby)"],
  "layers_back_to_front": [
