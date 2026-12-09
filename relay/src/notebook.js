@@ -216,10 +216,10 @@ function parseData(line) {
 function noteBlock(slots, obj) {
   if (!obj) return;
   if (obj.type === "content_block_start" && obj.content_block && typeof obj.content_block === "object") {
-    slots.push({ index: obj.index, block: structuredClone(obj.content_block), partialJson: "" });
+    slots.push({ index: obj.index, block: structuredClone(obj.content_block), partialJson: "", stopped: false });
     return;
   }
-  if (obj.type !== "content_block_delta") return;
+  if (obj.type !== "content_block_delta" && obj.type !== "content_block_stop") return;
   let slot;
   for (let i = slots.length - 1; i >= 0; i--) {
     if (slots[i].index === obj.index) {
@@ -227,10 +227,20 @@ function noteBlock(slots, obj) {
       break;
     }
   }
-  if (!slot) return;
+  if (!slot || slot.stopped) return;
+  if (obj.type === "content_block_stop") {
+    slot.stopped = true;
+    return;
+  }
   const delta = obj.delta || {};
   if (delta.type === "text_delta" && typeof delta.text === "string") {
     slot.block.text = (slot.block.text || "") + delta.text;
+  } else if (slot.block.type === "thinking" && delta.type === "thinking_delta" && typeof delta.thinking === "string") {
+    // Keep the exact streamed text, including whitespace; it is covered by the signature.
+    if (typeof slot.block.thinking === "string") slot.block.thinking += delta.thinking;
+  } else if (slot.block.type === "thinking" && delta.type === "signature_delta" && typeof delta.signature === "string") {
+    if (typeof slot.block.signature === "string") slot.block.signature += delta.signature;
+    else if (slot.block.signature === undefined) slot.block.signature = delta.signature;
   } else if (delta.type === "input_json_delta" && typeof delta.partial_json === "string") {
     slot.partialJson += delta.partial_json;
   } else if (delta.type === "citations_delta" && delta.citation) {
@@ -241,6 +251,18 @@ function noteBlock(slots, obj) {
 
 function finishBlock(slot) {
   const block = slot.block;
+  // Thinking belongs only to this in-memory tool turn. Never replay an unsigned,
+  // unclosed or malformed block. An intentionally omitted summary may be empty:
+  // Claude still requires its original non-empty signature to be passed back.
+  if (block.type === "thinking") {
+    return slot.stopped && typeof block.thinking === "string" &&
+      typeof block.signature === "string" && block.signature.trim().length > 0
+      ? block : null;
+  }
+  if (block.type === "redacted_thinking") {
+    return slot.stopped && typeof block.data === "string" && block.data.trim().length > 0
+      ? block : null;
+  }
   if (block.type === "tool_use" || block.type === "server_tool_use") {
     let input = block.input && typeof block.input === "object" && !Array.isArray(block.input) ? block.input : {};
     let invalid = false;
@@ -391,7 +413,7 @@ async function pipeResponse(response, send, isCancelled, setReader) {
   if (phase === "tool") {
     finishedTools.push({ name: currentTool, lines: toolLines });
   }
-  const blocks = slots.map(finishBlock);
+  const blocks = slots.map(finishBlock).filter((block) => block !== null);
   const wantsRead = finishedTools.some((tool) => tool.name === READ_NOTEBOOK_ENTRY_NAME) && blocks.some(isReadBlock);
   if (!seenStop) {
     if (wantsRead) {
