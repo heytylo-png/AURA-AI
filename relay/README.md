@@ -1,6 +1,6 @@
-# Aura relay
+# Starai relay
 
-A small Cloudflare Worker that lets the Aura app use Claude without shipping the
+A small Cloudflare Worker that lets the Starai app use Claude without shipping the
 Anthropic API key inside the (public) APK.
 
 - `POST /v1/chat`: needs `Authorization: Bearer <Firebase ID token>` from a user
