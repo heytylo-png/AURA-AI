@@ -30,7 +30,8 @@
 import { MEDIA_TOOLS, MEDIA_PATHS, MediaError, handleMedia, mediaConfigured } from "./media.js";
 import { keyRejectedMessage } from "./keys.js";
 import { handleListen } from "./listen.js";
-import { READ_NOTEBOOK_TOOL, NotebookInputError, cleanNotebook, notebookReadStream } from "./notebook.js";
+import { READ_NOTEBOOK_TOOL, NotebookInputError, cleanNotebook, notebookReadStream, MAX_FULL_NOTEBOOK_READS, MAX_NOTEBOOK_READ_ROUNDS } from "./notebook.js";
+import { VIEW_LIBRARY_TOOL, sealViewState, openViewState, mergeViewResults } from "./library-view.js";
 
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
@@ -730,6 +731,9 @@ export function validateChatBody(body) {
   if (body.madePicture !== undefined && typeof body.madePicture !== "boolean") {
     throw new RelayError(400, "invalid_request", "madePicture must be true or false.");
   }
+  if (body.view_library !== undefined && typeof body.view_library !== "boolean") {
+    throw new RelayError(400, "invalid_request", "view_library must be true or false.");
+  }
   let notebook;
   try {
     notebook = cleanNotebook(body.notebook);
@@ -751,6 +755,7 @@ export function validateChatBody(body) {
     library: body.library === true,
     programs: body.programs === true,
     madePicture: body.madePicture === true,
+    ...(body.view_library === true ? { viewLibrary: true } : {}),
     notebook,
   };
 }
@@ -760,6 +765,7 @@ function chatTools(chat, env, { offerRead }) {
   return [
     ...(chat.actions ? PROPOSAL_TOOLS : []),
     ...(offerRead ? [READ_NOTEBOOK_TOOL] : []),
+    ...(chat.viewLibrary ? [VIEW_LIBRARY_TOOL] : []),
     ...(chat.web ? [webSearchTool(env)] : []),
     ...(chat.fetch ? [webFetchTool(env)] : []),
     ...(chat.media && mediaConfigured(env) ? MEDIA_TOOLS : []),
@@ -918,9 +924,22 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
       } catch {
         throw new RelayError(400, "invalid_request", "Body must be valid JSON.");
       }
-      const chat = validateChatBody(body);
+      let state = null;
+      let viewResults = null;
+      let chat;
+      if (body?.view_continuation !== undefined) {
+        try {
+          state = await openViewState(body.view_continuation, env.ANTHROPIC_API_KEY, uid, now());
+          viewResults = mergeViewResults(state, body.view_results);
+          chat = state.chat;
+        } catch {
+          throw new RelayError(400, "invalid_request", "The library viewing continuation is invalid or expired. Please ask again.");
+        }
+      } else {
+        chat = validateChatBody(body);
+      }
       // Web search costs extra per search, so requests that allow it have their own daily cap.
-      if (chat.web) {
+      if (chat.web && !state) {
         const searchLimit = Number(env.DAILY_SEARCH_LIMIT) || DEFAULT_DAILY_SEARCH_LIMIT;
         if (!(await withinDailyLimit(env.USAGE, "search", uid, searchLimit, now()))) {
           throw new RelayError(
@@ -935,7 +954,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
       const system = chat.media && !mediaConfigured(env)
         ? [chat.system, MEDIA_UNAVAILABLE_NOTE].filter(Boolean).join("\n\n")
         : chat.system;
-      const offerNotebook = chat.notebook.length > 0;
+      const offerNotebook = chat.notebook.length > 0 && (!state || (state.fullReads < MAX_FULL_NOTEBOOK_READS && state.rounds < MAX_NOTEBOOK_READ_ROUNDS));
       const oneToolCall = (chat.actions || chat.library || chat.programs || chat.madePicture || (chat.media && mediaConfigured(env)) || offerNotebook) && !chat.web && !chat.fetch;
 
       async function callAnthropic(messages, tools) {
@@ -983,6 +1002,10 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
               detail = "Claude could not continue this tool reply. Please try sending your request again; you do not need to delete your chat.";
             }
           }
+          if (chat.viewLibrary && (upstream.status === 413 ||
+              (upstream.status === 400 && /(?:image|context|request|input|token).*(?:limit|large|many|maximum|exceed|size|long)|too many images/i.test(upstreamMessage)))) {
+            throw new RelayError(upstream.status, "view_image_limit", "Claude's API rejected this image batch or the current request exceeds its limits. The rejected pixels were not accepted.");
+          }
           // 403 from Anthropic means the relay's key lacks permission: a relay problem, not the user's.
           const status = upstream.status === 403 ? 502 : upstream.status;
           throw new RelayError(status, "upstream_error", detail);
@@ -991,15 +1014,38 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         return upstream;
       }
 
-      const upstream = await callAnthropic(chat.messages, chatTools(chat, env, { offerRead: offerNotebook }));
+      const tools = chatTools(chat, env, { offerRead: offerNotebook });
+      let messages = state ? state.history.concat([{ role: "user", content: viewResults }]) : chat.messages;
+      let upstream;
+      try {
+        upstream = await callAnthropic(messages, tools);
+      } catch (e) {
+        // If the provider rejects newly supplied pixels, let the model explain the actual
+        // limit, without pretending it saw them. Never silently discard accepted images.
+        if (!state || e.code !== "view_image_limit" || !viewResults.some((r) =>
+          Array.isArray(r.content) && r.content.some((b) => b.type === "image"))) throw e;
+        const rejected = viewResults.map((r) =>
+          Array.isArray(r.content) && r.content.some((b) => b.type === "image")
+            ? { type: "tool_result", tool_use_id: r.tool_use_id, is_error: true,
+                content: "Claude's API rejected this image batch or request size. These pixels were NOT seen. Explain the limit to the user; do not guess or retry this batch." }
+            : r);
+        messages = state.history.concat([{ role: "user", content: rejected }]);
+        upstream = await callAnthropic(messages, tools);
+      }
       const sseHeaders = { "content-type": "text/event-stream", "cache-control": "no-store" };
-      // No notebook list from the phone: stream Claude straight through, exactly as before.
-      if (!offerNotebook) return new Response(upstream.body, { status: 200, headers: sseHeaders });
+      // Old clients and ordinary chats keep their original streaming path.
+      if (!offerNotebook && !chat.viewLibrary) return new Response(upstream.body, { status: 200, headers: sseHeaders });
+      const { messages: _initialMessages, ...continuationChat } = chat;
       return new Response(notebookReadStream({
         firstResponse: upstream,
         entries: chat.notebook,
-        messages: chat.messages,
-        callModel: (messages, { offerRead }) => callAnthropic(messages, chatTools(chat, env, { offerRead })),
+        messages,
+        initialFullReads: state?.fullReads ?? 0,
+        initialRounds: state?.rounds ?? 0,
+        viewEnabled: chat.viewLibrary === true,
+        pauseForViews: async ({ history, pending, fullReads, rounds }) =>
+          sealViewState({ chat: continuationChat, history, pending, fullReads, rounds }, env.ANTHROPIC_API_KEY, uid, now()),
+        callModel: (messages, { offerRead }) => callAnthropic(messages, chatTools(chat, env, { offerRead: offerRead && chat.notebook.length > 0 })),
       }), { status: 200, headers: sseHeaders });
     } catch (e) {
       if (e instanceof RelayError) return errorResponse(e);

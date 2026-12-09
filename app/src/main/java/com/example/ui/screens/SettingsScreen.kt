@@ -505,6 +505,32 @@ fun SettingsScreen(
                         )
                     }
 
+                    // Explicit, separate consent for read-only library pixels.
+                    val shareLibraryPictures by viewModel.shareLibraryPictures.collectAsState()
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Let Starai view library images", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Claude can request saved pictures, stickers and video stills by name or ID. Only requested pixels and matching labels are shared; nothing is edited, moved or saved.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = shareLibraryPictures,
+                            onCheckedChange = viewModel::setShareLibraryPictures,
+                            enabled = cloudChatEnabled,
+                            colors = auraSwitchColors(),
+                            modifier = Modifier.testTag("share_library_pictures_switch")
+                        )
+                    }
+
                     // Claude may suggest changes as approval cards.
                     val claudeProposals by viewModel.claudeProposals.collectAsState()
                     Spacer(Modifier.height(14.dp))

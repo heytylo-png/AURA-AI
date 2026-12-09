@@ -257,4 +257,36 @@ class ClaudeRelayProviderTest {
         assertTrue(!body.has("actions"))
         assertTrue(body.getString("system").contains("You cannot take actions"))
     }
+
+    @Test
+    fun `library request continues one reply and sends five images without approval`() = runBlocking {
+        server.enqueue(sse(delta("Looking. "), """{"type":"aura_view_library","continuation":"opaque-token","requests":[{"id":"view1","input":{"pictures":[{"picture_id":1},{"picture_id":2},{"picture_id":3},{"picture_id":4},{"picture_id":5}]}}]}"""))
+        server.enqueue(sse(delta("Compared."), """{"type":"message_stop"}"""))
+        val lookup = com.example.ai.LibraryImageView { input ->
+            assertEquals(5, input!!.getJSONArray("pictures").length())
+            val content = org.json.JSONArray()
+            repeat(5) {
+                content.put(JSONObject().put("type", "image").put("source", JSONObject()
+                    .put("type", "base64").put("media_type", "image/png").put("data", "dGVzdA==")))
+            }
+            com.example.ai.LibraryViewResult(content)
+        }
+        val events = provider().generateStream(request.copy(libraryView = lookup)).toList()
+        val completed = events.last() as AiProviderEvent.Completed
+        assertEquals("Looking. Compared.", completed.fullText)
+        assertEquals(null, completed.toolCall)
+        assertTrue(JSONObject(server.takeRequest().body.readUtf8()).getBoolean("view_library"))
+        val continuation = JSONObject(server.takeRequest().body.readUtf8())
+        assertEquals("opaque-token", continuation.getString("view_continuation"))
+        assertEquals(5, continuation.getJSONArray("view_results").getJSONObject(0).getJSONArray("content").length())
+    }
+
+    @Test
+    fun `library request without consent does not send pixels or continue`() = runBlocking {
+        server.enqueue(sse("""{"type":"aura_view_library","continuation":"opaque-token","requests":[{"id":"view1","input":{"picture_id":7}}]}"""))
+        val events = provider().generateStream(request).toList()
+        assertTrue((events.last() as AiProviderEvent.Error).message.contains("sharing is off"))
+        assertTrue(!JSONObject(server.takeRequest().body.readUtf8()).has("view_library"))
+        assertEquals(1, server.requestCount)
+    }
 }

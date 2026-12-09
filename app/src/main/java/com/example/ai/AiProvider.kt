@@ -61,7 +61,9 @@ data class AiProviderRequest(
     /** Drive mode is on: replies are spoken, short and unhurried. */
     val drive: Boolean = false,
     /** This request is "Summarize this chat": the task and template Claude is told (see ChatSummary.guide). */
-    val summaryGuide: String? = null
+    val summaryGuide: String? = null,
+    /** Separately consented, read-only lookup; no library bytes leave the phone until requested. */
+    val libraryView: LibraryImageView? = null
 )
 
 /** A named library item Claude may propose changing or removing. [fileName] stays on the phone (card thumbnail). */
@@ -206,6 +208,7 @@ internal fun AiProviderRequest.withoutPersonalContext(): AiProviderRequest = cop
     userSettings = null,
     sharedProject = null,
     ownItems = null,
+    libraryView = null,
     allowPersonalContext = false
 )
 

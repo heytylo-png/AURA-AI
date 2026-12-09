@@ -1542,3 +1542,71 @@ test("normal replies and subsequent text-only history still work with notebook s
   assert.equal(anthropicBodies(calls).length, 1);
   assert.deepEqual(anthropicBodies(calls)[0].messages, previous);
 });
+
+
+function libraryPause(stream) {
+  const line = stream.split("\n").find((line) => line.startsWith("data: ") &&
+    line.includes('"type":"aura_view_library"'));
+  assert.ok(line, "missing phone library request");
+  return JSON.parse(line.slice(6));
+}
+const testImage = (n) => ({ type: "image", source: {
+  type: "base64", media_type: "image/png", data: Buffer.from("fixture-" + n).toString("base64"),
+} });
+
+test("view library tool is opt-in and five pixels survive another view and final text", async () => {
+  const { handle, env, calls } = setup({ upstream: () => {
+    const n = anthropicBodies(calls).length;
+    if (n === 1) return claudeReply({ text: "Looking.", tool: { name: "view_library_image", id: "view1",
+      input: { pictures: [1, 2, 3, 4, 5].map((picture_id) => ({ picture_id })) } } });
+    if (n === 2) return claudeReply({ tool: { name: "view_library_image", id: "view2", input: { name: "awkward blink" } } });
+    return claudeReply({ text: "Compared all six pictures." });
+  } });
+  const token = await makeToken();
+  const first = libraryPause(await (await post(handle, env, { token, body: { ...chatBody, view_library: true } })).text());
+  assert.equal(first.requests[0].input.pictures.length, 5);
+  assert.ok(anthropicBodies(calls)[0].tools.some((t) => t.name === "view_library_image"));
+  const five = [1, 2, 3, 4, 5].map(testImage);
+  const second = libraryPause(await (await post(handle, env, { token, body: { view_continuation: first.continuation,
+    view_results: [{ id: "view1", content: five }] } })).text());
+  assert.deepEqual(anthropicBodies(calls)[1].messages.at(-1).content[0].content, five);
+  const last = await (await post(handle, env, { token, body: { view_continuation: second.continuation,
+    view_results: [{ id: "view2", content: [testImage(6)] }] } })).text();
+  assert.match(last, /Compared all six pictures/);
+  const sent = anthropicBodies(calls)[2];
+  assert.equal(sent.messages.flatMap((m) => Array.isArray(m.content) ? m.content : [])
+    .filter((b) => b.type === "tool_result").flatMap((b) => b.content).filter((b) => b.type === "image").length, 6);
+  const off = setup();
+  await post(off.handle, off.env, { token });
+  assert.ok(!(anthropicBodies(off.calls)[0].tools || []).some((t) => t.name === "view_library_image"));
+});
+
+test("library continuation rejects wrong UID, tampering and unexpected result IDs", async () => {
+  const { handle, env, calls } = setup({ upstream: () => claudeReply({ tool: {
+    name: "view_library_image", id: "view1", input: { picture_id: 7 },
+  } }) });
+  const token = await makeToken();
+  const pause = libraryPause(await (await post(handle, env, { token, body: { ...chatBody, view_library: true } })).text());
+  const result = { id: "view1", content: [testImage(7)] };
+  const other = await makeToken({ sub: "someone-else" });
+  assert.equal((await post(handle, env, { token: other, body: { view_continuation: pause.continuation, view_results: [result] } })).status, 400);
+  assert.equal((await post(handle, env, { token, body: { view_continuation: pause.continuation + "x", view_results: [result] } })).status, 400);
+  assert.equal((await post(handle, env, { token, body: { view_continuation: pause.continuation, view_results: [{ ...result, id: "other" }] } })).status, 400);
+  assert.equal(anthropicBodies(calls).length, 1);
+});
+
+test("API image limit returns an error to Claude instead of fabricating a view", async () => {
+  const { handle, env, calls } = setup({ upstream: () => {
+    const n = anthropicBodies(calls).length;
+    if (n === 1) return claudeReply({ tool: { name: "view_library_image", id: "view1", input: { picture_id: 1 } } });
+    if (n === 2) return new Response(JSON.stringify({ error: { message: "too many images" } }), { status: 400 });
+    return claudeReply({ text: "The API rejected those images." });
+  } });
+  const token = await makeToken();
+  const pause = libraryPause(await (await post(handle, env, { token, body: { ...chatBody, view_library: true } })).text());
+  const res = await post(handle, env, { token, body: { view_continuation: pause.continuation, view_results: [{ id: "view1", content: [testImage(1)] }] } });
+  assert.match(await res.text(), /The API rejected those images/);
+  const result = anthropicBodies(calls)[2].messages.at(-1).content[0];
+  assert.equal(result.is_error, true);
+  assert.match(result.content, /NOT seen/);
+});

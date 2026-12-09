@@ -89,6 +89,51 @@ object ChatImages {
         return Prepared(out.toByteArray(), scaled.width, scaled.height)
     }
 
+    /** A higher-detail read-only copy for visual inspection, separate from chat attachments. */
+    class Viewed(val bytes: ByteArray, val width: Int, val height: Int)
+
+    fun viewSize(width: Int, height: Int): Pair<Int, Int> {
+        require(width > 0 && height > 0)
+        val scale = minOf(1.0, 2576.0 / max(width, height), sqrt(3_750_000.0 / (width.toLong() * height)))
+        return max(1, (width * scale).roundToInt()) to max(1, (height * scale).roundToInt())
+    }
+
+    /** Decode from disk without loading an oversized original into a byte array. Never crop or modify it. */
+    fun prepareForViewing(file: File): Viewed {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.path, bounds)
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "That image couldn't be read." }
+        val (tw, th) = viewSize(bounds.outWidth, bounds.outHeight)
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= tw && bounds.outHeight / (sample * 2) >= th) sample *= 2
+        val bitmap = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample })
+            ?: throw IllegalArgumentException("That image couldn't be decoded.")
+        val orientation = runCatching {
+            ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        val upright = rotateUpright(bitmap, orientation)
+        try {
+            return prepareViewedBitmap(upright)
+        } finally {
+            if (upright !== bitmap) upright.recycle()
+            bitmap.recycle()
+        }
+    }
+
+    /** Caller owns the input bitmap; preserve transparency and aspect ratio. */
+    fun prepareViewedBitmap(bitmap: Bitmap): Viewed {
+        val (w, h) = viewSize(bitmap.width, bitmap.height)
+        val scaled = if (w == bitmap.width && h == bitmap.height) bitmap else Bitmap.createScaledBitmap(bitmap, w, h, true)
+        try {
+            val output = ByteArrayOutputStream()
+            val format = if (scaled.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+            check(scaled.compress(format, 95, output)) { "Couldn't prepare this image." }
+            return Viewed(output.toByteArray(), w, h)
+        } finally {
+            if (scaled !== bitmap) scaled.recycle()
+        }
+    }
+
     private fun orientationOf(bytes: ByteArray): Int = runCatching {
         ExifInterface(bytes.inputStream()).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
     }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)

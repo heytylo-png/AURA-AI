@@ -6,6 +6,8 @@
 // the phone already has open. The read tool itself is not forwarded: the phone treats the first
 // tool call it sees as an approval card.
 
+import { isViewBlock } from "./library-view.js";
+
 export const READ_NOTEBOOK_ENTRY_NAME = "read_notebook_entry";
 
 /** Full entries returned to Claude per reply. A search that only lists matches does not count. */
@@ -323,7 +325,7 @@ function sseError(message) {
  * Otherwise the held tools are forwarded in front of message_stop, which is what the phone
  * already expects for an approval card.
  */
-async function pipeResponse(response, send, isCancelled, setReader) {
+async function pipeResponse(response, send, isCancelled, setReader, handles = isReadBlock) {
   const reader = response.body.getReader();
   setReader(reader);
   const decoder = new TextDecoder();
@@ -414,10 +416,10 @@ async function pipeResponse(response, send, isCancelled, setReader) {
     finishedTools.push({ name: currentTool, lines: toolLines });
   }
   const blocks = slots.map(finishBlock).filter((block) => block !== null);
-  const wantsRead = finishedTools.some((tool) => tool.name === READ_NOTEBOOK_ENTRY_NAME) && blocks.some(isReadBlock);
+  const wantsRead = blocks.some((block) => handles(block) && finishedTools.some((tool) => tool.name === block.name));
   if (!seenStop) {
     if (wantsRead) {
-      send(sseError("The reply was cut off before the notebook read finished."));
+      send(sseError("The reply was cut off before the read-only tool finished."));
       return { holding: false, failed: true, blocks, forwardedText };
     }
     for (const tool of finishedTools) for (const line of tool.lines) send(line + "\n");
@@ -448,7 +450,7 @@ function toolResultBlock(id, body) {
  * At most MAX_FULL_NOTEBOOK_READS bodies are returned; after that (or after MAX_NOTEBOOK_READ_ROUNDS
  * tool runs) the read tool is left off so Claude answers from what she has.
  */
-export function notebookReadStream({ firstResponse, entries, messages, callModel }) {
+export function notebookReadStream({ firstResponse, entries, messages, callModel, viewEnabled = false, pauseForViews, initialFullReads = 0, initialRounds = 0 }) {
   const encoder = new TextEncoder();
   let cancelled = false;
   let reader = null;
@@ -460,49 +462,64 @@ export function notebookReadStream({ firstResponse, entries, messages, callModel
       try {
         let response = firstResponse;
         let history = messages;
-        let fullReads = 0;
-        let rounds = 0;
+        let fullReads = initialFullReads;
+        let rounds = initialRounds;
+        const handles = (block) => isReadBlock(block) || (viewEnabled && isViewBlock(block));
         let forwardedText = "";
         for (;;) {
-          const outcome = await pipeResponse(response, send, () => cancelled, (next) => { reader = next; });
+          const outcome = await pipeResponse(response, send, () => cancelled, (next) => { reader = next; }, handles);
           forwardedText += outcome.forwardedText;
           if (outcome.failed || !outcome.holding || cancelled) break;
 
           const readCalls = outcome.blocks.filter(isReadBlock);
-          if (readCalls.length === 0 || rounds >= MAX_NOTEBOOK_READ_ROUNDS) {
+          const viewCalls = viewEnabled ? outcome.blocks.filter(isViewBlock) : [];
+          if ((!readCalls.length && !viewCalls.length) || (readCalls.length && rounds >= MAX_NOTEBOOK_READ_ROUNDS && !viewCalls.length)) {
             send(sseError("The notebook read didn't finish."));
             break;
           }
 
-          const results = [];
-          let used = fullReads;
-          for (const call of readCalls) {
-            const ran = call.invalid
-              ? notFound("The request to read an entry was incomplete. Pass entry_id or search.")
-              : readNotebookEntry(entries, call.input, { fullReads: used });
-            if (ran.full) used += 1;
-            results.push(toolResultBlock(call.id, ran.body));
+          const assistantBlocks = outcome.blocks.filter((block) => {
+            if (block.type === "text") return Boolean(block.text);
+            if (block.type === "tool_use") return viewEnabled ? true : isReadBlock(block);
+            return true;
+          });
+          const pending = [];
+          for (const call of assistantBlocks.filter((block) => block.type === "tool_use")) {
+            if (viewEnabled && isViewBlock(call)) {
+              pending.push({ id: call.id, view: true, input: call.invalid ? null : call.input });
+            } else if (isReadBlock(call)) {
+              const ran = rounds >= MAX_NOTEBOOK_READ_ROUNDS
+                ? { full: false, body: { error: "read_limit", message: "The Notebook read limit has been reached." } }
+                : call.invalid
+                  ? notFound("The request to read an entry was incomplete. Pass entry_id or search.")
+                  : readNotebookEntry(entries, call.input, { fullReads });
+              if (ran.full) fullReads += 1;
+              pending.push({ id: call.id, result: toolResultBlock(call.id, ran.body) });
+            } else {
+              // Finish read-only tools first. Never perform a side effect in a continuation.
+              pending.push({ id: call.id, result: { type: "tool_result", tool_use_id: call.id,
+                is_error: true, content: "This action has not been performed. Finish reading first, then propose the action separately if still requested." } });
+            }
           }
-          fullReads = used;
-          rounds += 1;
-
-          const assistant = outcome.blocks
-            .filter((block) => {
-              if (block.type === "text") return Boolean(block.text);
-              if (block.type === "tool_use") return isReadBlock(block);
-              return true;
-            })
-            .map(apiBlock);
-          history = history.concat([
-            { role: "assistant", content: assistant },
-            { role: "user", content: results },
-          ]);
+          if (readCalls.length) rounds += 1;
+          history = history.concat([{ role: "assistant", content: assistantBlocks.map(apiBlock) }]);
 
           if (forwardedText.length > 0 && !/\s$/.test(forwardedText)) {
             send(paragraphBreak());
             forwardedText += "\n\n";
           }
 
+          if (viewCalls.length) {
+            // Send only requested selectors and an opaque authenticated continuation to
+            // the phone. The next authenticated POST returns the selected pixels.
+            const token = await pauseForViews({ history, pending, fullReads, rounds });
+            if (cancelled) break;
+            const event = { type: "aura_view_library", continuation: token,
+              requests: pending.filter((item) => item.view).map(({ id, input }) => ({ id, input })) };
+            send("event: aura_view_library\ndata: " + JSON.stringify(event) + "\n\n");
+            break;
+          }
+          history = history.concat([{ role: "user", content: pending.map((item) => item.result) }]);
           const offerRead = fullReads < MAX_FULL_NOTEBOOK_READS && rounds < MAX_NOTEBOOK_READ_ROUNDS;
           response = await callModel(history, { offerRead });
         }

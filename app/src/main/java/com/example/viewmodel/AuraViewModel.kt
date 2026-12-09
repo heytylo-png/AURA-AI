@@ -168,6 +168,16 @@ class AuraViewModel @JvmOverloads constructor(
         _sharePersonalContext.value = enabled
     }
 
+    // Read-only access to saved pictures is separate from memory and proposal sharing.
+    private val _shareLibraryPictures = MutableStateFlow(privacyPrefs.getBoolean("share_library_pictures", false))
+    val shareLibraryPictures: StateFlow<Boolean> = _shareLibraryPictures.asStateFlow()
+
+    fun setShareLibraryPictures(enabled: Boolean) {
+        if (!enabled && _shareLibraryPictures.value) markSharingReduced()
+        privacyPrefs.edit().putBoolean("share_library_pictures", enabled).apply()
+        _shareLibraryPictures.value = enabled
+    }
+
     // On by default: Claude may suggest one change per reply (save memory, create project, add
     // milestone) as an approval card. Nothing happens unless the user approves it.
     private val _claudeProposals = MutableStateFlow(privacyPrefs.getBoolean("claude_proposals_enabled", true))
@@ -1922,6 +1932,9 @@ class AuraViewModel @JvmOverloads constructor(
                     allowExpressions = _expressionStickers.value && !summarize,
                     notebook = com.example.ai.CloudNotebook.from(sharedNotebook),
                     notebookEntries = com.example.ai.CloudNotebook.readEntries(sharedNotebook),
+                    libraryView = if (_shareLibraryPictures.value && !summarize) com.example.ai.PhoneLibraryImageView(
+                        getApplication(), db.savedMediaDao()
+                    ) { _shareLibraryPictures.value && cloudChatEnabled.value } else null,
                     drive = _driveMode.value && !summarize,
                     summaryGuide = if (summarize) com.example.data.model.ChatSummary.guide() else null
                 ).collect { state ->
