@@ -957,7 +957,24 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
       const offerNotebook = chat.notebook.length > 0 && (!state || (state.fullReads < MAX_FULL_NOTEBOOK_READS && state.rounds < MAX_NOTEBOOK_READ_ROUNDS));
       const oneToolCall = (chat.actions || chat.library || chat.programs || chat.madePicture || (chat.media && mediaConfigured(env)) || offerNotebook) && !chat.web && !chat.fetch;
 
+      // Per HTTP leg only; the phone combines legs into a single reply.
+      const totals = new Map();
+      let attempts = 0;
+      let measured = 0;
+      const usage = {
+        record(model, input, output) {
+          if (typeof model !== "string" || !Number.isSafeInteger(input) || input < 0 ||
+              !Number.isSafeInteger(output) || output < 0) return;
+          const row = totals.get(model) || { model, input_tokens: 0, output_tokens: 0 };
+          row.input_tokens += input;
+          row.output_tokens += output;
+          totals.set(model, row);
+          measured++;
+        },
+        summary() { return { models: [...totals.values()], attempts, measured, complete: attempts === measured }; },
+      };
       async function callAnthropic(messages, tools) {
+        attempts++;
         const upstream = await fetchImpl(ANTHROPIC_URL, {
           method: "POST",
           headers: {
@@ -1038,6 +1055,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
       const { messages: _initialMessages, ...continuationChat } = chat;
       return new Response(notebookReadStream({
         firstResponse: upstream,
+        usage,
         entries: chat.notebook,
         messages,
         initialFullReads: state?.fullReads ?? 0,
