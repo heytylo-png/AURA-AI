@@ -1,8 +1,2 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/aura_logo"
-        android:gravity="center" />
-</layer-list>
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/starai_launcher_art" android:gravity="fill" android:filter="true" />

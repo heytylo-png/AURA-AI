@@ -161,7 +161,7 @@ jobs:
       - name: Update the "latest-debug" release
         run: |
           short="${GITHUB_SHA::7}"
-          notes="Newest debug build of Aura from main ($short, $(date -u +'%Y-%m-%d %H:%M UTC')). Install aura-debug.apk directly on the phone."
+          notes="Newest debug build of Starai from main ($short, $(date -u +'%Y-%m-%d %H:%M UTC')). Install aura-debug.apk directly on the phone."
           if ! gh release view latest-debug >/dev/null 2>&1; then
             gh release create latest-debug --title "Latest debug build" --notes "$notes" --prerelease --target "$GITHUB_SHA"
           else
