@@ -325,7 +325,7 @@ function sseError(message) {
  * Otherwise the held tools are forwarded in front of message_stop, which is what the phone
  * already expects for an approval card.
  */
-async function pipeResponse(response, send, isCancelled, setReader, handles = isReadBlock) {
+async function pipeResponse(response, send, isCancelled, setReader, handles = isReadBlock, observeUsage = () => {}) {
   const reader = response.body.getReader();
   setReader(reader);
   const decoder = new TextDecoder();
@@ -360,6 +360,7 @@ async function pipeResponse(response, send, isCancelled, setReader, handles = is
     }
     if (raw.startsWith("data:")) {
       const obj = parseData(raw);
+      try { observeUsage(obj); } catch { /* accounting must not affect streaming */ }
       if (obj?.type === "content_block_start" && obj.content_block?.type === "tool_use") {
         phase = "tool";
         currentTool = obj.content_block.name;
@@ -450,7 +451,7 @@ function toolResultBlock(id, body) {
  * At most MAX_FULL_NOTEBOOK_READS bodies are returned; after that (or after MAX_NOTEBOOK_READ_ROUNDS
  * tool runs) the read tool is left off so Claude answers from what she has.
  */
-export function notebookReadStream({ firstResponse, entries, messages, callModel, viewEnabled = false, pauseForViews, initialFullReads = 0, initialRounds = 0 }) {
+export function notebookReadStream({ firstResponse, entries, messages, callModel, viewEnabled = false, pauseForViews, initialFullReads = 0, initialRounds = 0, usage = null }) {
   const encoder = new TextEncoder();
   let cancelled = false;
   let reader = null;
@@ -467,7 +468,19 @@ export function notebookReadStream({ firstResponse, entries, messages, callModel
         const handles = (block) => isReadBlock(block) || (viewEnabled && isViewBlock(block));
         let forwardedText = "";
         for (;;) {
-          const outcome = await pipeResponse(response, send, () => cancelled, (next) => { reader = next; }, handles);
+          let model = null;
+          let input = null;
+          let output = null;
+          const observe = (obj) => {
+            if (obj?.type === "message_start") {
+              model = obj.message?.model;
+              input = obj.message?.usage?.input_tokens ?? null;
+              output = obj.message?.usage?.output_tokens ?? null;
+            }
+            if (obj?.type === "message_delta") output = obj.usage?.output_tokens ?? output;
+            if (obj?.type === "message_stop") usage?.record(model, input, output);
+          };
+          const outcome = await pipeResponse(response, send, () => cancelled, (next) => { reader = next; }, handles, observe);
           forwardedText += outcome.forwardedText;
           if (outcome.failed || !outcome.holding || cancelled) break;
 
