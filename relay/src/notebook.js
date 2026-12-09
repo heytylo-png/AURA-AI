@@ -325,7 +325,7 @@ function sseError(message) {
  * Otherwise the held tools are forwarded in front of message_stop, which is what the phone
  * already expects for an approval card.
  */
-async function pipeResponse(response, send, isCancelled, setReader, handles = isReadBlock, observeUsage = () => {}) {
+async function pipeResponse(response, send, isCancelled, setReader, handles = isReadBlock, observeUsage = () => {}, beforeEnding = () => {}) {
   const reader = response.body.getReader();
   setReader(reader);
   const decoder = new TextDecoder();
@@ -430,6 +430,7 @@ async function pipeResponse(response, send, isCancelled, setReader, handles = is
   if (wantsRead) {
     return { holding: true, failed: false, blocks, forwardedText };
   }
+  try { beforeEnding(); } catch { /* usage is optional */ }
   for (const tool of finishedTools) for (const line of tool.lines) send(line + "\n");
   for (const line of ending) send(line + "\n");
   return { holding: false, failed: false, blocks, forwardedText };
@@ -467,6 +468,9 @@ export function notebookReadStream({ firstResponse, entries, messages, callModel
         let rounds = initialRounds;
         const handles = (block) => isReadBlock(block) || (viewEnabled && isViewBlock(block));
         let forwardedText = "";
+        const sendUsage = () => {
+          if (usage) send("event: aura_usage\ndata: " + JSON.stringify({ type: "aura_usage", ...usage.summary() }) + "\n\n");
+        };
         for (;;) {
           let model = null;
           let input = null;
@@ -480,7 +484,7 @@ export function notebookReadStream({ firstResponse, entries, messages, callModel
             if (obj?.type === "message_delta") output = obj.usage?.output_tokens ?? output;
             if (obj?.type === "message_stop") usage?.record(model, input, output);
           };
-          const outcome = await pipeResponse(response, send, () => cancelled, (next) => { reader = next; }, handles, observe);
+          const outcome = await pipeResponse(response, send, () => cancelled, (next) => { reader = next; }, handles, observe, sendUsage);
           forwardedText += outcome.forwardedText;
           if (outcome.failed || !outcome.holding || cancelled) break;
 
@@ -529,6 +533,7 @@ export function notebookReadStream({ firstResponse, entries, messages, callModel
             if (cancelled) break;
             const event = { type: "aura_view_library", continuation: token,
               requests: pending.filter((item) => item.view).map(({ id, input }) => ({ id, input })) };
+            try { sendUsage(); } catch { /* usage is optional */ }
             send("event: aura_view_library\ndata: " + JSON.stringify(event) + "\n\n");
             break;
           }
