@@ -131,7 +131,8 @@ class HybridAiEngine(
         /** Drive mode is on. */
         drive: Boolean = false,
         /** "Summarize this chat": the task and template for Claude (see ChatSummary.guide); null = a normal message. */
-        summaryGuide: String? = null
+        summaryGuide: String? = null,
+        libraryView: LibraryImageView? = null
     ): Flow<HybridAiState> = flow {
         emit(HybridAiState.Starting)
         val online = isOnline()
@@ -256,7 +257,8 @@ class HybridAiEngine(
         ).forCloud(sharePersonalContext).copy(
             openTodos = sharedTodos.take(CloudTodos.MAX),
             openTodosTotal = if (sharedTodos.isEmpty()) 0 else maxOf(sharedTodosTotal, sharedTodos.take(CloudTodos.MAX).size),
-            sharedProject = sharedProject
+            sharedProject = sharedProject,
+            libraryView = libraryView
         )
 
         var streamedText = ""

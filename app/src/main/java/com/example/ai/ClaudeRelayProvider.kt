@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit
  *
  * Every failure is reported as [AiProviderEvent.Error] with a readable reason; nothing is
  * silently replaced. Timeouts: 15 s to connect, 60 s of silence between streamed chunks,
- * 3 minutes for the whole reply.
+ * 3 minutes per HTTP leg (a library read can continue the same reply across several legs).
  */
 class ClaudeRelayProvider(
     private val relayUrl: String,
@@ -48,7 +48,7 @@ class ClaudeRelayProvider(
             emit(AiProviderEvent.Error("Claude isn't set up in this build yet: no relay address (AURA_RELAY_URL)."))
             return@flow
         }
-        val token = try {
+        var token = try {
             tokens.idToken()
         } catch (e: CancellationException) {
             throw e
@@ -60,7 +60,7 @@ class ClaudeRelayProvider(
         // Claude gets the link-opening tool only when there is a link it could open: the tool can
         // fetch only addresses already in the conversation.
         val readLinks = request.allowLinkReading && ChatLinks.present(request)
-        val body = JSONObject()
+        var body = JSONObject()
             .put(
                 "system",
                 AuraPrompt.system(
@@ -94,6 +94,7 @@ class ClaudeRelayProvider(
             .apply { if (request.allowLibrarySave) put("library", true) }
             .apply { if (request.allowPrograms) put("programs", true) }
             .apply { if (request.allowSavePicture) put("madePicture", true) }
+            .apply { if (request.libraryView != null) put("view_library", true) }
             .apply {
                 // Full entries for the read tool. The shortened preview stays in the system prompt only.
                 if (request.notebookEntries.isNotEmpty()) {
@@ -105,6 +106,26 @@ class ClaudeRelayProvider(
             .toString()
 
         val startedAt = clock()
+        val text = StringBuilder()
+        // At most one proposal per reply: only the first is kept, later ones are ignored. (The relay also
+        // asks Claude for one, except with web search on, where the Claude API doesn't allow that.)
+        var toolIndex: Int? = null
+        var toolName: String? = null
+        val toolInput = StringBuilder()
+        var toolCall: ToolCall? = null
+        var stopReason: String? = null
+        // Web search: the queries Claude ran, the pages it cited, and the block being read.
+        val searches = mutableListOf<String>()
+        val sources = LinkedHashMap<String, WebSource>()
+        var searchIndex: Int? = null
+        val searchInput = StringBuilder()
+        // Links opened: the block being read and the addresses so far.
+        val linksRead = mutableListOf<String>()
+        var fetchIndex: Int? = null
+        val fetchInput = StringBuilder()
+        var afterNonText = false
+        while (true) {
+        var nextBody: String? = null
         var response = try {
             execute(token, body)
         } catch (e: IOException) {
@@ -121,8 +142,9 @@ class ClaudeRelayProvider(
                 emit(AiProviderEvent.Error(e.message ?: "Couldn't refresh the Claude relay sign-in."))
                 return@flow
             }
+            token = fresh
             response = try {
-                execute(fresh, body)
+                execute(token, body)
             } catch (e: IOException) {
                 emit(AiProviderEvent.Error(e.message ?: "Couldn't reach the Claude relay."))
                 return@flow
@@ -139,24 +161,6 @@ class ClaudeRelayProvider(
                 emit(AiProviderEvent.Error("The Claude relay returned an empty response."))
                 return@flow
             }
-            val text = StringBuilder()
-            // At most one proposal per reply: only the first is kept, later ones are ignored. (The relay also
-            // asks Claude for one, except with web search on, where the Claude API doesn't allow that.)
-            var toolIndex: Int? = null
-            var toolName: String? = null
-            val toolInput = StringBuilder()
-            var toolCall: ToolCall? = null
-            var stopReason: String? = null
-            // Web search: the queries Claude ran, the pages it cited, and the block being read.
-            val searches = mutableListOf<String>()
-            val sources = LinkedHashMap<String, WebSource>()
-            var searchIndex: Int? = null
-            val searchInput = StringBuilder()
-            // Links opened: the block being read and the addresses so far.
-            val linksRead = mutableListOf<String>()
-            var fetchIndex: Int? = null
-            val fetchInput = StringBuilder()
-            var afterNonText = false
             while (true) {
                 currentCoroutineContext().ensureActive()
                 val line = try {
@@ -170,6 +174,35 @@ class ClaudeRelayProvider(
                     return@flow
                 } ?: break
                 when (val event = parseSseLine(line)) {
+                    is SseEvent.LibraryView -> {
+                        val lookup = request.libraryView
+                        if (lookup == null) {
+                            emit(AiProviderEvent.Error("Library image sharing is off. No pictures were sent."))
+                            return@flow
+                        }
+                        val results = JSONArray()
+                        for (i in 0 until event.requests.length()) {
+                            currentCoroutineContext().ensureActive()
+                            val call = event.requests.optJSONObject(i)
+                            val id = call?.optString("id").orEmpty()
+                            if (call == null || id.isBlank()) {
+                                emit(AiProviderEvent.Error("The relay sent an invalid picture request."))
+                                return@flow
+                            }
+                            val result = try {
+                                lookup.view(call.optJSONObject("input"))
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                LibraryViewResult.error("Couldn't read this library picture on the phone.")
+                            }
+                            results.put(JSONObject().put("id", id).put("content", result.content).put("is_error", result.isError))
+                        }
+                        nextBody = JSONObject().put("view_continuation", event.continuation)
+                            .put("view_results", results).toString()
+                        stopReason = null
+                        break
+                    }
                     is SseEvent.TextDelta -> {
                         text.append(event.text)
                         emit(AiProviderEvent.Content(text.toString()))
@@ -256,7 +289,11 @@ class ClaudeRelayProvider(
                     null -> Unit
                 }
             }
+        }
+        body = nextBody ?: run {
             emit(AiProviderEvent.Error("The connection ended before Claude finished replying."))
+            return@flow
+        }
         }
     }.flowOn(Dispatchers.IO)
 
@@ -282,6 +319,7 @@ class ClaudeRelayProvider(
         IOException("Couldn't reach the Claude relay (${cause.message ?: cause.javaClass.simpleName}). Check your connection.", cause)
 
     sealed interface SseEvent {
+        data class LibraryView(val continuation: String, val requests: JSONArray) : SseEvent
         data class TextDelta(val text: String) : SseEvent
         data class Error(val message: String) : SseEvent
         data class ToolStart(val index: Int, val name: String) : SseEvent
@@ -374,6 +412,9 @@ class ClaudeRelayProvider(
             val obj = runCatching { JSONObject(line.removePrefix("data:").trim()) }.getOrNull() ?: return null
             val index = obj.optInt("index", -1)
             return when (obj.optString("type")) {
+                "aura_view_library" -> obj.optJSONArray("requests")?.takeIf { it.length() > 0 }?.let { requests ->
+                    obj.optString("continuation").takeIf { it.isNotBlank() }?.let { SseEvent.LibraryView(it, requests) }
+                }
                 "content_block_start" -> obj.optJSONObject("content_block")?.let { block ->
                     when (block.optString("type")) {
                         "tool_use" -> SseEvent.ToolStart(index, block.optString("name"))
