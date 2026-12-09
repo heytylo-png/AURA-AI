@@ -956,10 +956,33 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         }
         if (!upstream.ok) {
           let detail = `Claude API returned HTTP ${upstream.status}.`;
+          let upstreamMessage = "";
           try {
             const e = await upstream.json();
-            if (e?.error?.message) detail = `Claude API: ${e.error.message}`;
+            if (typeof e?.error?.message === "string") {
+              upstreamMessage = e.error.message;
+              detail = `Claude API: ${upstreamMessage}`;
+            }
           } catch {}
+          if (upstream.status === 400) {
+            // Only structural metadata: never log user text, notebook contents,
+            // thinking text, signatures, tool arguments, or credentials.
+            const match = /messages\.(\d+)(?:\.content\.(\d+))?/.exec(upstreamMessage);
+            const safeType = (block) => typeof block?.type === "string" && /^[a-z_]{1,64}$/.test(block.type)
+              ? block.type : "unknown";
+            console.warn("Claude request rejected (400)", JSON.stringify({
+              messageIndex: match ? Number(match[1]) : null,
+              blockIndex: match?.[2] !== undefined ? Number(match[2]) : null,
+              messages: messages.map((message, index) => ({
+                index,
+                role: message.role,
+                types: Array.isArray(message.content) ? message.content.map(safeType) : ["text"],
+              })),
+            }));
+            if (/\b(?:thinking|redacted_thinking|signature)\b/i.test(upstreamMessage)) {
+              detail = "Claude could not continue this tool reply. Please try sending your request again; you do not need to delete your chat.";
+            }
+          }
           // 403 from Anthropic means the relay's key lacks permission: a relay problem, not the user's.
           const status = upstream.status === 403 ? 502 : upstream.status;
           throw new RelayError(status, "upstream_error", detail);
