@@ -289,4 +289,24 @@ class ClaudeRelayProviderTest {
         assertTrue(!JSONObject(server.takeRequest().body.readUtf8()).has("view_library"))
         assertEquals(1, server.requestCount)
     }
+
+    @Test
+    fun `image info requests go to the info reader, views to the viewer`() = runBlocking {
+        server.enqueue(sse("""{"type":"aura_view_library","continuation":"opaque-token","requests":[""" +
+            """{"id":"info1","name":"get_library_image_info","input":{"picture_id":3}},""" +
+            """{"id":"view1","name":"view_library_image","input":{"picture_id":3}}]}"""))
+        server.enqueue(sse(delta("Done."), """{"type":"message_stop"}"""))
+        val lookup = object : com.example.ai.LibraryImageView {
+            override suspend fun view(input: JSONObject?) = com.example.ai.LibraryViewResult(
+                org.json.JSONArray().put(com.example.ai.LibraryViewResult.text("pixels")))
+            override suspend fun info(input: JSONObject?) = com.example.ai.LibraryViewResult(
+                org.json.JSONArray().put(com.example.ai.LibraryViewResult.text("facts")))
+        }
+        provider().generateStream(request.copy(libraryView = lookup)).toList()
+        server.takeRequest()
+        val results = JSONObject(server.takeRequest().body.readUtf8()).getJSONArray("view_results")
+        fun text(i: Int) = results.getJSONObject(i).getJSONArray("content").getJSONObject(0).getString("text")
+        assertEquals("facts", text(0))
+        assertEquals("pixels", text(1))
+    }
 }

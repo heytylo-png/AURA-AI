@@ -22,6 +22,15 @@ import java.io.File
 /** Called only with the user's explicit read-only library consent. */
 fun interface LibraryImageView {
     suspend fun view(input: JSONObject?): LibraryViewResult
+
+    /** get_library_image_info: facts read from the files, no pixels sent. */
+    suspend fun info(input: JSONObject?): LibraryViewResult =
+        LibraryViewResult.error("Picture facts aren't available in this version of the app.")
+
+    companion object {
+        const val VIEW_TOOL = "view_library_image"
+        const val INFO_TOOL = "get_library_image_info"
+    }
 }
 
 data class LibraryViewResult(val content: JSONArray, val isError: Boolean = false) {
@@ -90,7 +99,63 @@ class PhoneLibraryImageView(
         LibraryViewResult(output, !succeeded)
     }
 
+    override suspend fun info(input: JSONObject?): LibraryViewResult = withContext(Dispatchers.IO) {
+        if (!allowed()) throw CancellationException("Library image sharing was turned off.")
+        if (input == null) return@withContext LibraryViewResult.error("Invalid picture selector; pass a picture ID or name.")
+        val batch = input.optJSONArray("pictures")
+        val all = if (batch == null) listOf(input) else (0 until batch.length()).map { batch.optJSONObject(it) }
+        if (all.isEmpty()) return@withContext LibraryViewResult.error("No pictures were requested.")
+        val selections = all.take(LibraryImageInfo.MAX_BATCH)
+        val items = dao.getAll()
+        val folders = dao.getFolders()
+        val lines = mutableListOf<String>()
+        var succeeded = false
+        for (selector in selections) {
+            currentCoroutineContext().ensureActive()
+            if (!allowed()) throw CancellationException("Library image sharing was turned off.")
+            if (selector == null) {
+                lines += "Invalid picture selector."
+                continue
+            }
+            val matches = matches(items, folders, selector)
+            val exact = selector.has("picture_id") || selector.optString("name").trim().isNotEmpty()
+            val namedExactly = selector.has("picture_id") || matches.singleOrNull()?.label?.equals(selector.optString("name").trim(), ignoreCase = true) == true
+            if (matches.isEmpty()) {
+                lines += "No saved picture matched " + selectorText(selector) + "."
+                continue
+            }
+            if (!exact || !namedExactly || matches.size != 1) {
+                lines += "Several entries match " + selectorText(selector) + "; ask again by picture_id:\n" +
+                    matches.joinToString("\n") { "  " + describe(it, folders) }
+                succeeded = true
+                continue
+            }
+            val item = matches.single()
+            lines += describe(item, folders) + " | " + try {
+                val file = MediaLibrary.file(context, item.fileName) ?: error("missing")
+                (if (MediaLibrary.isVideoName(item.fileName)) LibraryImageInfo.forVideo(file) else LibraryImageInfo.forPicture(file))
+                    .also { succeeded = true }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                "couldn't read the file on the phone"
+            }
+        }
+        if (all.size > selections.size) {
+            lines += "Only the first ${LibraryImageInfo.MAX_BATCH} of ${all.size} were checked (limit ${LibraryImageInfo.MAX_BATCH} per call); " +
+                "${all.size - selections.size} not checked. Call again for the rest."
+        }
+        if (!allowed()) throw CancellationException("Library image sharing was turned off.")
+        LibraryViewResult(JSONArray().put(LibraryViewResult.text(lines.joinToString("\n"))), !succeeded)
+    }
+
     companion object {
+        private fun selectorText(selector: JSONObject): String = listOfNotNull(
+            selector.optLong("picture_id", -1).takeIf { selector.has("picture_id") }?.let { "picture id $it" },
+            selector.optString("name").trim().takeIf { it.isNotEmpty() }?.let { "\"$it\"" },
+            selector.optString("folder").trim().takeIf { it.isNotEmpty() }?.let { "in folder $it" }
+        ).joinToString(" ").ifEmpty { "this selector" }
+
         private fun folderName(item: SavedMediaEntity, folders: List<MediaFolderEntity>) =
             folders.firstOrNull { it.id == item.folderId }?.name ?: LibraryFolders.UNSORTED
 

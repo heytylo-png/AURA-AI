@@ -31,7 +31,7 @@ import { MEDIA_TOOLS, MEDIA_PATHS, MediaError, handleMedia, mediaConfigured } fr
 import { keyRejectedMessage } from "./keys.js";
 import { handleListen } from "./listen.js";
 import { READ_NOTEBOOK_TOOL, NotebookInputError, cleanNotebook, notebookReadStream, MAX_FULL_NOTEBOOK_READS, MAX_NOTEBOOK_READ_ROUNDS } from "./notebook.js";
-import { VIEW_LIBRARY_TOOL, sealViewState, openViewState, mergeViewResults } from "./library-view.js";
+import { VIEW_LIBRARY_TOOL, INFO_LIBRARY_TOOL, sealViewState, openViewState, mergeViewResults } from "./library-view.js";
 
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
@@ -765,7 +765,7 @@ function chatTools(chat, env, { offerRead }) {
   return [
     ...(chat.actions ? PROPOSAL_TOOLS : []),
     ...(offerRead ? [READ_NOTEBOOK_TOOL] : []),
-    ...(chat.viewLibrary ? [VIEW_LIBRARY_TOOL] : []),
+    ...(chat.viewLibrary ? [VIEW_LIBRARY_TOOL, INFO_LIBRARY_TOOL] : []),
     ...(chat.web ? [webSearchTool(env)] : []),
     ...(chat.fetch ? [webFetchTool(env)] : []),
     ...(chat.media && mediaConfigured(env) ? MEDIA_TOOLS : []),

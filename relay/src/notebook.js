@@ -486,7 +486,7 @@ export function notebookReadStream({ firstResponse, entries, messages, callModel
           const pending = [];
           for (const call of assistantBlocks.filter((block) => block.type === "tool_use")) {
             if (viewEnabled && isViewBlock(call)) {
-              pending.push({ id: call.id, view: true, input: call.invalid ? null : call.input });
+              pending.push({ id: call.id, view: true, name: call.name, input: call.invalid ? null : call.input });
             } else if (isReadBlock(call)) {
               const ran = rounds >= MAX_NOTEBOOK_READ_ROUNDS
                 ? { full: false, body: { error: "read_limit", message: "The Notebook read limit has been reached." } }
@@ -515,7 +515,7 @@ export function notebookReadStream({ firstResponse, entries, messages, callModel
             const token = await pauseForViews({ history, pending, fullReads, rounds });
             if (cancelled) break;
             const event = { type: "aura_view_library", continuation: token,
-              requests: pending.filter((item) => item.view).map(({ id, input }) => ({ id, input })) };
+              requests: pending.filter((item) => item.view).map(({ id, name, input }) => ({ id, name, input })) };
             send("event: aura_view_library\ndata: " + JSON.stringify(event) + "\n\n");
             break;
           }

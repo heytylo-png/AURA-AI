@@ -190,7 +190,9 @@ class ClaudeRelayProvider(
                                 return@flow
                             }
                             val result = try {
-                                lookup.view(call.optJSONObject("input"))
+                                // Older relays don't name the tool; every request they send is a view.
+                                if (call.optString("name") == LibraryImageView.INFO_TOOL) lookup.info(call.optJSONObject("input"))
+                                else lookup.view(call.optJSONObject("input"))
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
