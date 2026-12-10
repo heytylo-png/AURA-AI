@@ -745,6 +745,18 @@ export function validateChatBody(body) {
     }
     throw e;
   }
+  // Per-message context (the local time, the memories picked for this message). Newer apps send it here
+  // instead of in the system prompt, so the system prompt stays byte-identical between messages and can be
+  // cached. It goes after the newest message's own content, after the last cache breakpoint.
+  if (body.turn_context !== undefined && (typeof body.turn_context !== "string" || body.turn_context.length > MAX_SYSTEM_CHARS)) {
+    throw new RelayError(400, "invalid_request", `turn_context must be a string of at most ${MAX_SYSTEM_CHARS} characters.`);
+  }
+  const turnContext = typeof body.turn_context === "string" && body.turn_context.trim() ? body.turn_context : undefined;
+  if (turnContext) {
+    const newest = clean[clean.length - 1];
+    const blocks = typeof newest.content === "string" ? [{ type: "text", text: newest.content }] : newest.content;
+    newest.content = [...blocks, { type: "text", text: turnContext }];
+  }
   // Anything else the app sends (model, tools, max_tokens...) is ignored.
   // The notebook list is NOT copied into the system prompt. It is only used if Claude calls read_notebook_entry.
   return {
@@ -758,6 +770,7 @@ export function validateChatBody(body) {
     programs: body.programs === true,
     madePicture: body.madePicture === true,
     ...(body.view_library === true ? { viewLibrary: true } : {}),
+    ...(turnContext ? { turnContext } : {}),
     notebook,
   };
 }
@@ -777,13 +790,81 @@ function chatTools(chat, env, { offerRead }) {
   ];
 }
 
-function anthropicRequest({ env, system, messages, tools, oneToolCall, programs }) {
+const CACHE = { type: "ephemeral" };
+
+/**
+ * Prompt caching (billing only: the model sees the same text). Two breakpoints:
+ * the end of the system prompt, and the newest message's last block of its own content, so the next
+ * message re-reads the whole conversation so far from cache. The per-message context (turnContext)
+ * comes after that last breakpoint, so it never changes the cached part.
+ * Returns copies; `messages` (kept for continuations) is never changed, so markers can't pile up.
+ */
+export function withCacheBreakpoints(system, messages, turnContext) {
+  const cachedSystem = system ? [{ type: "text", text: system, cache_control: CACHE }] : undefined;
+  // Every message as blocks: a message is a string in history but a block when it was newest, and the
+  // docs don't promise the two forms match for caching. The text Claude sees is the same.
+  messages = messages.map((m) => typeof m.content === "string" ? { ...m, content: [{ type: "text", text: m.content }] } : m);
+  if (!messages.length) return { system: cachedSystem, messages };
+  const last = messages[messages.length - 1];
+  const blocks = last.content;
+  // The last block that isn't the per-message context.
+  const isContext = (block) => turnContext !== undefined && block.type === "text" && block.text === turnContext;
+  let at = blocks.length - 1;
+  if (isContext(blocks[at])) at -= 1;
+  if (at < 0) return { system: cachedSystem, messages };
+  const marked = blocks.map((block, i) => i === at ? { ...block, cache_control: CACHE } : block);
+  return { system: cachedSystem, messages: [...messages.slice(0, -1), { ...last, content: marked }] };
+}
+
+/**
+ * Passes a Claude stream through unchanged and, when it ends, logs its token usage (numbers only:
+ * never text, ids or anything the user wrote) so cache hits can be checked in the Worker's logs.
+ */
+export function logUsage(body, model, log = (line) => console.log(line)) {
+  const decoder = new TextDecoder();
+  let buf = "";
+  const usage = {};
+  const take = (line) => {
+    if (!line.startsWith("data:") || !line.includes("usage")) return;
+    let obj;
+    try { obj = JSON.parse(line.slice(5).trim()); } catch { return; }
+    const u = obj?.type === "message_start" ? obj.message?.usage : obj?.type === "message_delta" ? obj.usage : null;
+    if (!u) return;
+    for (const key of ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"]) {
+      if (Number.isFinite(u[key])) usage[key] = u[key];
+    }
+  };
+  return body.pipeThrough(new TransformStream({
+    transform(chunk, controller) {
+      controller.enqueue(chunk);
+      buf += decoder.decode(chunk, { stream: true });
+      const lines = buf.split("\n");
+      buf = lines.pop();
+      lines.forEach(take);
+    },
+    flush() {
+      take(buf + decoder.decode());
+      if (Object.keys(usage).length) {
+        log("claude usage " + JSON.stringify({
+          model,
+          input_tokens: usage.input_tokens ?? 0,
+          cache_creation_input_tokens: usage.cache_creation_input_tokens ?? 0,
+          cache_read_input_tokens: usage.cache_read_input_tokens ?? 0,
+          output_tokens: usage.output_tokens ?? 0,
+        }));
+      }
+    },
+  }));
+}
+
+function anthropicRequest({ env, system, messages, tools, oneToolCall, programs, turnContext }) {
   const baseMaxTokens = Number(env.MAX_OUTPUT_TOKENS) || DEFAULT_MAX_OUTPUT_TOKENS;
+  const cached = withCacheBreakpoints(system, messages, turnContext);
   return {
     model: env.ANTHROPIC_MODEL || DEFAULT_MODEL,
     max_tokens: programs ? Math.max(baseMaxTokens, PROGRAM_MAX_OUTPUT_TOKENS) : baseMaxTokens,
-    ...(system ? { system } : {}),
-    messages,
+    ...(cached.system ? { system: cached.system } : {}),
+    messages: cached.messages,
     ...(tools.length ? { tools } : {}),
     // At most one proposal or creation per reply. The Claude API refuses disable_parallel_tool_use together
     // with web search or web fetch (their result filtering uses programmatic tool calling), so with
@@ -968,7 +1049,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
             "anthropic-version": ANTHROPIC_VERSION,
           },
           body: JSON.stringify(anthropicRequest({
-            env, system, messages, tools, oneToolCall, programs: chat.programs,
+            env, system, messages, tools, oneToolCall, programs: chat.programs, turnContext: chat.turnContext,
           })),
         });
         if (upstream.status === 401) {
@@ -1013,7 +1094,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
           throw new RelayError(status, "upstream_error", detail);
         }
         if (!upstream.body) throw new RelayError(502, "upstream_error", "Claude API returned an empty response.");
-        return upstream;
+        return new Response(logUsage(upstream.body, env.ANTHROPIC_MODEL || DEFAULT_MODEL), { status: upstream.status, headers: upstream.headers });
       }
 
       const tools = chatTools(chat, env, { offerRead: offerNotebook });

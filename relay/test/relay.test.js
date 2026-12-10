@@ -1,7 +1,7 @@
 // Run with: node --test relay/test/
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHandler, createKeyStore, validateChatBody, RelayError, PROPOSAL_TOOLS, MEMORY_CATEGORIES, UNKNOWN_KEY_REFETCH_MS, withinDailyLimit, webSearchTool, webFetchTool, LIBRARY_TOOL, SAVE_PICTURE_TOOL, PROGRAM_TOOLS, PROGRAM_MAX_OUTPUT_TOKENS, MAX_PROGRAM_CHARS, MAX_IMAGE_BASE64_CHARS, MAX_IMAGES, MAX_TOTAL_IMAGE_BASE64_CHARS, MEDIA_UNAVAILABLE_NOTE } from "../src/index.js";
+import { createHandler, createKeyStore, validateChatBody, RelayError, PROPOSAL_TOOLS, MEMORY_CATEGORIES, UNKNOWN_KEY_REFETCH_MS, withinDailyLimit, webSearchTool, webFetchTool, LIBRARY_TOOL, SAVE_PICTURE_TOOL, PROGRAM_TOOLS, PROGRAM_MAX_OUTPUT_TOKENS, MAX_PROGRAM_CHARS, MAX_IMAGE_BASE64_CHARS, MAX_IMAGES, MAX_TOTAL_IMAGE_BASE64_CHARS, MEDIA_UNAVAILABLE_NOTE, withCacheBreakpoints, logUsage } from "../src/index.js";
 import { keyWarning, keyRejectedMessage, guessProvider } from "../src/keys.js";
 import { STICKER_KEY_COLOR, STICKER_KEYED_STYLE } from "../src/media.js";
 import * as LISTEN from "../src/listen.js";
@@ -86,8 +86,9 @@ test("valid token from an allowed user streams Claude's response with server-fix
   assert.equal(sent.model, "claude-sonnet-5-5");
   assert.equal(sent.max_tokens, 2048);
   assert.equal(sent.stream, true);
-  assert.equal(sent.system, "You are Aura.");
-  assert.deepEqual(sent.messages, [{ role: "user", content: "Hello" }]);
+  // Prompt caching: the system prompt and the newest message carry a breakpoint; the text is unchanged.
+  assert.deepEqual(sent.system, [{ type: "text", text: "You are Aura.", cache_control: { type: "ephemeral" } }]);
+  assert.deepEqual(sent.messages, [{ role: "user", content: [{ type: "text", text: "Hello", cache_control: { type: "ephemeral" } }] }]);
 });
 
 test("the app cannot choose the model or output size", async () => {
@@ -789,18 +790,18 @@ test("media: Claude gets the creation tools only when the app asks and the relay
   const off = await chatWith({ media: true, system: "You are Starai." });
   assert.equal(off.sent.tools, undefined, "no OpenAI key: no tools");
   // ...and Claude is told so, so it says pictures aren't available instead of claiming to make one.
-  assert.equal(off.sent.system, `You are Starai.\n\n${MEDIA_UNAVAILABLE_NOTE}`);
-  assert.match(off.sent.system, /Never say you are making one/);
-  assert.equal((await chatWith({ media: true })).sent.system, MEDIA_UNAVAILABLE_NOTE);
-  assert.equal((await chatWith({ media: true, system: "S" }, { OPENAI_API_KEY: "not-set" })).sent.system, `S\n\n${MEDIA_UNAVAILABLE_NOTE}`);
+  assert.equal(systemText(off.sent.system), `You are Starai.\n\n${MEDIA_UNAVAILABLE_NOTE}`);
+  assert.match(systemText(off.sent.system), /Never say you are making one/);
+  assert.equal(systemText((await chatWith({ media: true })).sent.system), MEDIA_UNAVAILABLE_NOTE);
+  assert.equal(systemText((await chatWith({ media: true, system: "S" }, { OPENAI_API_KEY: "not-set" })).sent.system), `S\n\n${MEDIA_UNAVAILABLE_NOTE}`);
   const on = await chatWith({ media: true }, { OPENAI_API_KEY: "k" });
   assert.deepEqual(on.sent.tools.map((t) => t.name), ["generate_image", "generate_video"]);
   assert.deepEqual(on.sent.tool_choice, { type: "auto", disable_parallel_tool_use: true });
   const notAsked = await chatWith({}, { OPENAI_API_KEY: "k" });
   assert.equal(notAsked.sent.tools, undefined);
   // With a key, or when the app didn't ask, the system prompt is passed through untouched.
-  assert.equal((await chatWith({ media: true, system: "S" }, { OPENAI_API_KEY: "k" })).sent.system, "S");
-  assert.equal((await chatWith({ system: "S" })).sent.system, "S");
+  assert.equal(systemText((await chatWith({ media: true, system: "S" }, { OPENAI_API_KEY: "k" })).sent.system), "S");
+  assert.equal(systemText((await chatWith({ system: "S" })).sent.system), "S");
   const withWeb = await chatWith({ media: true, web: true }, { OPENAI_API_KEY: "k" });
   assert.equal(withWeb.sent.tool_choice, undefined);
   assert.equal((await chatWith({ media: "yes" }, { OPENAI_API_KEY: "k" })).res.status, 400);
@@ -1155,6 +1156,16 @@ function anthropicBodies(calls) {
   return calls.filter((c) => c.url.startsWith("https://api.anthropic.com")).map((c) => JSON.parse(c.init.body));
 }
 
+// The text Claude was given, ignoring prompt-caching markers (which change billing, not what Claude sees).
+const systemText = (system) => Array.isArray(system) ? system.map((b) => b.text).join("") : system;
+function uncached(messages) {
+  return messages.map((m) => {
+    if (!Array.isArray(m.content)) return m;
+    const content = m.content.map(({ cache_control, ...rest }) => rest);
+    return { ...m, content: content.length === 1 && content[0].type === "text" ? content[0].text : content };
+  });
+}
+
 test("a notebook list adds the read tool without putting entry text in the prompt", async () => {
   const { handle, env, calls } = setup({
     upstream: () => new Response('event: message_stop\ndata: {"type":"message_stop"}\n\n', { headers: { "content-type": "text/event-stream" } }),
@@ -1167,7 +1178,7 @@ test("a notebook list adds the read tool without putting entry text in the promp
   assert.equal(res.status, 200);
   assert.match(await res.text(), /message_stop/);
   const [sent] = anthropicBodies(calls);
-  assert.equal(sent.system, "SHORT PREVIEW");
+  assert.equal(systemText(sent.system), "SHORT PREVIEW");
   assert.equal(JSON.stringify(sent).includes("CUTOFF_DETAIL"), false);
   assert.ok(sent.tools.some((t) => t.name === "read_notebook_entry"));
   assert.ok(sent.tools.some((t) => t.name === "propose_edit_notebook_entry"));
@@ -1213,7 +1224,7 @@ test("reading an entry calls Claude again and the phone never sees the read tool
 
   const [first, second] = anthropicBodies(calls);
   assert.equal(anthropicBodies(calls).length, 2);
-  assert.equal(first.system, "SHORT PREVIEW");
+  assert.equal(systemText(first.system), "SHORT PREVIEW");
   assert.equal(JSON.stringify(first).includes("CUTOFF_DETAIL"), false);
   const result = second.messages.at(-1).content[0];
   assert.equal(result.type, "tool_result");
@@ -1460,15 +1471,16 @@ test("notebook continuation reconstructs signed thinking exactly and preserves o
   assert.doesNotMatch(client, /event: error/);
   const [first, second, third] = anthropicBodies(calls);
   assert.equal(anthropicBodies(calls).length, 3);
-  assert.deepEqual(first.messages, oldMessages);
-  assert.deepEqual(second.messages.slice(0, 3), oldMessages);
+  assert.deepEqual(uncached(first.messages), oldMessages);
+  assert.deepEqual(uncached(second.messages).slice(0, 3), oldMessages);
   assert.deepEqual(second.messages[3].content, [
     firstThinking, omitted, redacted,
     { type: "text", text: "Opening." },
     { type: "tool_use", id: "read1", name: "read_notebook_entry", input: { entry_id: 3 } },
   ]);
   assert.equal(second.messages[4].content[0].tool_use_id, "read1");
-  assert.deepEqual(third.messages.slice(0, second.messages.length), second.messages);
+  // Byte-identical apart from the cache marker, which moves to the newest message each round.
+  assert.deepEqual(uncached(third.messages).slice(0, second.messages.length), uncached(second.messages));
   assert.deepEqual(third.messages[5].content[0], { type: "thinking", thinking: "", signature: "fake-sig-3" });
   assert.equal(third.messages[6].content[0].tool_use_id, "read2");
 });
@@ -1540,7 +1552,7 @@ test("normal replies and subsequent text-only history still work with notebook s
   assert.match(client, /message_stop/);
   assert.doesNotMatch(client, /event: error/);
   assert.equal(anthropicBodies(calls).length, 1);
-  assert.deepEqual(anthropicBodies(calls)[0].messages, previous);
+  assert.deepEqual(uncached(anthropicBodies(calls)[0].messages), previous);
 });
 
 
@@ -1645,4 +1657,79 @@ test("view requests now carry their tool name for the phone", async () => {
   const token = await makeToken();
   const pause = libraryPause(await (await post(handle, env, { token, body: { ...chatBody, view_library: true } })).text());
   assert.deepEqual(pause.requests, [{ id: "view1", name: "view_library_image", input: { picture_id: 7 } }]);
+});
+
+// ---- Prompt caching (billing only) ----
+
+const marks = (body) => JSON.stringify(body).split('"cache_control"').length - 1;
+const strip = (x) => JSON.parse(JSON.stringify(x, (k, v) => k === "cache_control" ? undefined : v));
+
+test("caching: system and newest message are marked; the next message re-reads the same bytes", async () => {
+  const { handle, env, calls } = setup({ upstream: () => claudeReply({ text: "Hi." }) });
+  const token = await makeToken();
+  const time1 = "[Added by the Aura app for this message, not typed by the user]\nThe user's local time is 14:05.";
+  const time2 = "[Added by the Aura app for this message, not typed by the user]\nThe user's local time is 14:07.";
+  await post(handle, env, { token, body: { system: "You are Starai.", messages: [{ role: "user", content: "Hello" }], turn_context: time1 } });
+  await post(handle, env, { token, body: { system: "You are Starai.", turn_context: time2, messages: [
+    { role: "user", content: "Hello" }, { role: "assistant", content: "Hi." }, { role: "user", content: "How are you?" },
+  ] } });
+  const [first, second] = anthropicBodies(calls);
+  for (const body of [first, second]) {
+    assert.equal(marks(body), 2);
+    assert.deepEqual(body.system, [{ type: "text", text: "You are Starai.", cache_control: { type: "ephemeral" } }]);
+  }
+  // The per-message context sits after the breakpoint, in the newest message only.
+  assert.deepEqual(first.messages, [{ role: "user", content: [
+    { type: "text", text: "Hello", cache_control: { type: "ephemeral" } }, { type: "text", text: time1 },
+  ] }]);
+  assert.deepEqual(second.messages.at(-1).content, [
+    { type: "text", text: "How are you?", cache_control: { type: "ephemeral" } }, { type: "text", text: time2 },
+  ]);
+  // Everything up to the first request's breakpoint is byte-identical in the second (all messages as blocks).
+  assert.equal(JSON.stringify(strip(second.messages[0])), JSON.stringify({ role: "user", content: [{ type: "text", text: "Hello" }] }));
+  assert.equal(JSON.stringify(strip(first.messages[0].content[0])), JSON.stringify(second.messages[0].content[0]));
+  assert.deepEqual(second.messages[1], { role: "assistant", content: [{ type: "text", text: "Hi." }] });
+  assert.ok(!JSON.stringify(second.system).includes("14:0"));
+});
+
+test("caching: images, an empty question and continuations each mark the right block", () => {
+  const img = { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } };
+  const ctx = "[context]";
+  const withText = withCacheBreakpoints("S", [{ role: "user", content: [img, { type: "text", text: "What is it?" }, { type: "text", text: ctx }] }], ctx);
+  assert.deepEqual(withText.messages[0].content.map((b) => Boolean(b.cache_control)), [false, true, false]);
+  const imageOnly = withCacheBreakpoints("S", [{ role: "user", content: [img, { type: "text", text: ctx }] }], ctx);
+  assert.deepEqual(imageOnly.messages[0].content.map((b) => Boolean(b.cache_control)), [true, false]);
+  // A tool round: the context is in an earlier message, so the newest (tool results) is marked whole.
+  const history = [
+    { role: "user", content: [{ type: "text", text: "Read it" }, { type: "text", text: ctx }] },
+    { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "read_notebook_entry", input: {} }] },
+    { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "{}" }] },
+  ];
+  const round = withCacheBreakpoints("S", history, ctx);
+  assert.equal(marks(round), 2);
+  assert.ok(round.messages[2].content[0].cache_control);
+  assert.ok(!JSON.stringify(history).includes("cache_control"), "the kept history is never changed");
+  // Older apps send no context: the newest message's last block is marked.
+  const old = withCacheBreakpoints("S", [{ role: "user", content: "Hi" }]);
+  assert.deepEqual(old.messages[0].content, [{ type: "text", text: "Hi", cache_control: { type: "ephemeral" } }]);
+});
+
+test("caching: usage is logged as numbers only, and the stream passes through unchanged", async () => {
+  const sse = 'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":12,"cache_creation_input_tokens":0,"cache_read_input_tokens":3400,"output_tokens":1}}}\n\n' +
+    'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"secret words"}}\n\n' +
+    'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":42}}\n\n';
+  const lines = [];
+  const bytes = new TextEncoder().encode(sse);
+  // Split mid-line to check partial lines are handled.
+  const source = new ReadableStream({ start(c) { c.enqueue(bytes.slice(0, 50)); c.enqueue(bytes.slice(50)); c.close(); } });
+  const out = await new Response(logUsage(source, "claude-sonnet-5-5", (l) => lines.push(l))).text();
+  assert.equal(out, sse);
+  assert.deepEqual(lines, ['claude usage {"model":"claude-sonnet-5-5","input_tokens":12,"cache_creation_input_tokens":0,"cache_read_input_tokens":3400,"output_tokens":42}']);
+  assert.ok(!lines.join("").includes("secret"));
+});
+
+test("caching: turn_context must be a string", async () => {
+  const { handle, env } = setup();
+  const res = await post(handle, env, { token: await makeToken(), body: { messages: [{ role: "user", content: "Hi" }], turn_context: 5 } });
+  assert.equal(res.status, 400);
 });

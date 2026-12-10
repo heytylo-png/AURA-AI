@@ -60,6 +60,10 @@ class ClaudeRelayProvider(
         // Claude gets the link-opening tool only when there is a link it could open: the tool can
         // fetch only addresses already in the conversation.
         val readLinks = request.allowLinkReading && ChatLinks.present(request)
+        // The local time, so "remind me at 3" or "in an hour" becomes the right remind_at.
+        val localTime = if (request.allowProposals) java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date()) else null
+        // Sent after the newest message (see AuraPrompt.turnContext), so the system prompt can be cached.
+        val turnContext = AuraPrompt.turnContext(request.activeMemories, request.allowProposals, localTime)
         var body = JSONObject()
             .put(
                 "system",
@@ -67,8 +71,8 @@ class ClaudeRelayProvider(
                     request.identity, request.activeMemories, request.currentProject, request.userSettings,
                     proposalsEnabled = request.allowProposals,
                     today = if (request.allowProposals || request.openTodos.isNotEmpty()) com.example.data.model.TodoRules.formatDue(com.example.data.model.TodoRules.today()) else null,
-                    // The local time, so "remind me at 3" or "in an hour" becomes the right remind_at.
-                    localTime = if (request.allowProposals) java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date()) else null,
+                    localTime = localTime,
+                    perTurnContext = true,
                     openTodos = request.openTodos,
                     openTodosTotal = request.openTodosTotal,
                     sharedProject = request.sharedProject,
@@ -87,6 +91,7 @@ class ClaudeRelayProvider(
                 )
             )
             .put("messages", messagesJson(request))
+            .apply { if (turnContext != null) put("turn_context", turnContext) }
             .apply { if (request.allowProposals) put("actions", true) }
             .apply { if (request.allowWebSearch) put("web", true) }
             .apply { if (readLinks) put("fetch", true) }
