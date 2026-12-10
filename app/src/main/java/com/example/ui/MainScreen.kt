@@ -15,6 +15,8 @@ import androidx.compose.material.icons.filled.Assignment
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Badge
@@ -59,12 +61,12 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
     val showSettings by viewModel.showSettings.collectAsState()
     val isKeyboardVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
-    // BackHandler: If settings is open, close it; otherwise if on secondary tab, back returns to Dashboard
-    BackHandler(enabled = showSettings || selectedTab != 0) {
+    // Back: closes Settings; from a screen opened via More, returns to More; otherwise returns to Star.
+    BackHandler(enabled = showSettings || AuraTabs.backFrom(selectedTab) != null) {
         if (showSettings) {
             viewModel.setShowSettings(false)
         } else {
-            viewModel.setSelectedTab(0)
+            AuraTabs.backFrom(selectedTab)?.let(viewModel::setSelectedTab)
         }
     }
 
@@ -109,66 +111,40 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
                     .navigationBarsPadding()
                     .testTag("bottom_nav_bar")
             ) {
-                // Tab 0: Dashboard (Primary Home)
+                // Star: her home, the first screen.
                 NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { viewModel.setSelectedTab(0) },
-                    icon = { Icon(Icons.Default.Dashboard, contentDescription = "Dashboard") },
-                    label = { Text("Dashboard") },
-                    modifier = Modifier.testTag("nav_tab_dashboard")
+                    selected = selectedTab == AuraTabs.STAR,
+                    onClick = { viewModel.setSelectedTab(AuraTabs.STAR) },
+                    icon = { Icon(Icons.Default.Star, contentDescription = "Star") },
+                    label = { Text("Star") },
+                    modifier = Modifier.testTag("nav_tab_star")
                 )
 
-                // Tab 1: Chat
                 NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { viewModel.setSelectedTab(1) },
+                    selected = selectedTab == AuraTabs.CHAT,
+                    onClick = { viewModel.setSelectedTab(AuraTabs.CHAT) },
                     icon = { Icon(Icons.Default.Chat, contentDescription = "Chat") },
                     label = { Text("Chat") },
                     modifier = Modifier.testTag("nav_tab_chat")
                 )
 
-                // Tab 2: Projects
+                // More: projects, tasks, memory, identity, apartment, dashboard, settings.
                 NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { viewModel.setSelectedTab(2) },
-                    icon = { Icon(Icons.Default.Folder, contentDescription = "Projects") },
-                    label = { Text("Projects") },
-                    modifier = Modifier.testTag("nav_tab_projects")
-                )
-
-                // Tab 3: Tasks & Approvals
-                NavigationBarItem(
-                    selected = selectedTab == 3,
-                    onClick = { viewModel.setSelectedTab(3) },
+                    selected = AuraTabs.moreSelected(selectedTab),
+                    onClick = { viewModel.setSelectedTab(AuraTabs.MORE) },
                     icon = {
                         BadgedBox(
                             badge = {
                                 if (pendingApprovals > 0) {
-                                    Badge(
-                                        containerColor = MaterialTheme.colorScheme.primary
-                                    ) {
-                                        Text("$pendingApprovals")
-                                    }
+                                    Badge(containerColor = MaterialTheme.colorScheme.primary) { Text("$pendingApprovals") }
                                 }
                             }
                         ) {
-                            Icon(Icons.Default.Assignment, contentDescription = "Tasks")
+                            Icon(Icons.Default.MoreHoriz, contentDescription = "More")
                         }
                     },
-                    label = { Text("Tasks") },
-                    modifier = Modifier.testTag("nav_tab_tasks")
-                )
-
-                // Tab 4: Memory
-                NavigationBarItem(
-                    selected = selectedTab == 4,
-                    onClick = { viewModel.setSelectedTab(4) },
-                    icon = {
-                        // No count badge: badges mean "needs attention", and memories don't.
-                        Icon(Icons.Default.Psychology, contentDescription = "Memory")
-                    },
-                    label = { Text("Memory") },
-                    modifier = Modifier.testTag("nav_tab_memory")
+                    label = { Text("More") },
+                    modifier = Modifier.testTag("nav_tab_more")
                 )
             }
         }
@@ -181,18 +157,20 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
                 // can contain the IME height. Mark it consumed so imePadding() adds only what is left;
                 // without this the keyboard height is applied twice.
                 .consumeWindowInsets(innerPadding)
-                .then(if (selectedTab == 1) Modifier.imePadding() else Modifier)
+                .then(if (selectedTab == AuraTabs.CHAT) Modifier.imePadding() else Modifier)
         ) {
             when (selectedTab) {
-                0 -> DashboardScreen(
+                AuraTabs.STAR -> com.example.ui.screens.StarHomeScreen(viewModel = viewModel)
+                AuraTabs.DASHBOARD -> DashboardScreen(
                     viewModel = viewModel,
-                    onNavigateToChat = { viewModel.setSelectedTab(1) },
-                    onNavigateToProjects = { viewModel.setSelectedTab(2) },
-                    onNavigateToTasks = { viewModel.setSelectedTab(3) },
-                    onNavigateToMemory = { viewModel.setSelectedTab(4) },
-                    onNavigateToIdentity = { viewModel.setSelectedTab(5) },
-                    onNavigateToApartment = { viewModel.setSelectedTab(6) }
+                    onNavigateToChat = { viewModel.setSelectedTab(AuraTabs.CHAT) },
+                    onNavigateToProjects = { viewModel.setSelectedTab(AuraTabs.PROJECTS) },
+                    onNavigateToTasks = { viewModel.setSelectedTab(AuraTabs.TASKS) },
+                    onNavigateToMemory = { viewModel.setSelectedTab(AuraTabs.MEMORY) },
+                    onNavigateToIdentity = { viewModel.setSelectedTab(AuraTabs.IDENTITY) },
+                    onNavigateToApartment = { viewModel.setSelectedTab(AuraTabs.APARTMENT) }
                 )
+                AuraTabs.MORE -> com.example.ui.screens.MoreScreen(viewModel = viewModel)
                 1 -> ChatScreen(viewModel = viewModel)
                 2 -> ProjectsScreen(
                     viewModel = viewModel,
@@ -201,7 +179,7 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
                 3 -> TasksScreen(viewModel = viewModel)
                 4 -> MemoryTab(viewModel = viewModel)
                 5 -> IdentityScreen(viewModel = viewModel)
-                // Starai's apartment, opened from its Dashboard card (no bottom-bar button).
+                // Starai's apartment, opened from More or its Dashboard card (no bottom-bar button).
                 6 -> com.example.apartment.ApartmentScreen(viewModel = viewModel)
             }
         }

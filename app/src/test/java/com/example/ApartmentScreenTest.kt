@@ -74,6 +74,8 @@ class ApartmentScreenTest {
     private fun open(): AuraViewModel {
         val viewModel = AuraViewModel(app).also { lastViewModel = it }
         rule.setContent { AuraTheme(darkTheme = true) { MainScreen(viewModel = viewModel) } }
+        rule.runOnUiThread { viewModel.setSelectedTab(com.example.ui.AuraTabs.DASHBOARD) }
+        rule.waitForIdle()
         rule.onNodeWithTag("dashboard_apartment_card").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(6, viewModel.selectedTab.value)
@@ -363,7 +365,7 @@ class ApartmentScreenTest {
         rule.runOnUiThread { lastViewModel!!.setShowSettings(false) }
         rule.waitForIdle()
         // Reopen the apartment so it reads the switch.
-        rule.runOnUiThread { lastViewModel!!.setSelectedTab(0) }
+        rule.runOnUiThread { lastViewModel!!.setSelectedTab(com.example.ui.AuraTabs.DASHBOARD) }
         rule.waitForIdle()
         rule.onNodeWithTag("dashboard_apartment_card").performScrollTo().performClick()
         rule.waitForIdle()

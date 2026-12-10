@@ -63,6 +63,8 @@ class ApartmentPreviewTest {
         ApartmentPrefs(app).reduceMotion = true
         val viewModel = AuraViewModel(app).also { lastViewModel = it }
         rule.setContent { AuraTheme(darkTheme = true) { MainScreen(viewModel = viewModel) } }
+        rule.runOnUiThread { viewModel.setSelectedTab(com.example.ui.AuraTabs.DASHBOARD) }
+        rule.waitForIdle()
         rule.onNodeWithTag("dashboard_apartment_card").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(6, viewModel.selectedTab.value)

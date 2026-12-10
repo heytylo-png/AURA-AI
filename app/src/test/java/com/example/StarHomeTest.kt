@@ -1,0 +1,117 @@
+package com.example
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.local.AppDatabase
+import com.example.ui.AuraTabs
+import com.example.ui.MainScreen
+import com.example.ui.theme.AuraTheme
+import com.example.viewmodel.AuraViewModel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Back and the More highlight, as plain rules. */
+class AuraTabsTest {
+    @Test fun backGoesToMoreFromItsScreensAndHomeOtherwise() {
+        assertNull(AuraTabs.backFrom(AuraTabs.STAR))
+        assertEquals(AuraTabs.STAR, AuraTabs.backFrom(AuraTabs.CHAT))
+        assertEquals(AuraTabs.STAR, AuraTabs.backFrom(AuraTabs.MORE))
+        for (tab in listOf(AuraTabs.PROJECTS, AuraTabs.TASKS, AuraTabs.MEMORY, AuraTabs.IDENTITY, AuraTabs.APARTMENT, AuraTabs.DASHBOARD)) {
+            assertEquals(AuraTabs.MORE, AuraTabs.backFrom(tab))
+        }
+    }
+
+    @Test fun moreIsHighlightedForEverythingButStarAndChat() {
+        assertFalse(AuraTabs.moreSelected(AuraTabs.STAR))
+        assertFalse(AuraTabs.moreSelected(AuraTabs.CHAT))
+        assertTrue(AuraTabs.moreSelected(AuraTabs.MORE))
+        assertTrue(AuraTabs.moreSelected(AuraTabs.APARTMENT))
+    }
+}
+
+/** Star's home opens first; Talk and Type reach Chat; More reaches everything else. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w360dp-h780dp-xxhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class StarHomeTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val app: Application = ApplicationProvider.getApplicationContext()
+    private var lastViewModel: AuraViewModel? = null
+
+    @After fun close() {
+        rule.runOnUiThread { lastViewModel?.setSelectedTab(AuraTabs.STAR) }
+        val t0 = System.currentTimeMillis()
+        while (System.currentTimeMillis() - t0 < 1_000) {
+            Thread.sleep(20)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
+        rule.waitForIdle()
+        AppDatabase.closeDatabase()
+    }
+
+    private fun open(): AuraViewModel {
+        val viewModel = AuraViewModel(app).also { lastViewModel = it }
+        rule.setContent { AuraTheme(darkTheme = true) { MainScreen(viewModel = viewModel) } }
+        rule.waitForIdle()
+        return viewModel
+    }
+
+    @Test fun appOpensToStarWithTalkAndType() {
+        val viewModel = open()
+        assertEquals(AuraTabs.STAR, viewModel.selectedTab.value)
+        rule.onNodeWithTag("star_home").assertIsDisplayed()
+        rule.onNodeWithTag("star_home_body").assertIsDisplayed()
+        rule.onNodeWithTag("star_home_talk").assertIsDisplayed()
+        rule.onNodeWithTag("star_home_type").assertIsDisplayed()
+        rule.onNodeWithTag("nav_tab_star").assertIsSelected()
+    }
+
+    @Test fun typeOpensChat() {
+        val viewModel = open()
+        rule.onNodeWithTag("star_home_type").performClick()
+        rule.waitForIdle()
+        assertEquals(AuraTabs.CHAT, viewModel.selectedTab.value)
+        assertFalse(viewModel.voiceOnOpen.value)
+    }
+
+    @Test fun talkOpensChatAndChatHandlesTheMicRequestOnce() {
+        val viewModel = open()
+        rule.onNodeWithTag("star_home_talk").performClick()
+        rule.waitForIdle()
+        assertEquals(AuraTabs.CHAT, viewModel.selectedTab.value)
+        // Chat consumed the request (it asks for the mic, or starts listening), so it won't repeat.
+        assertFalse(viewModel.voiceOnOpen.value)
+    }
+
+    @Test fun moreReachesTheApartmentAndSettings() {
+        val viewModel = open()
+        rule.onNodeWithTag("nav_tab_more").performClick()
+        rule.waitForIdle()
+        assertEquals(AuraTabs.MORE, viewModel.selectedTab.value)
+        rule.onNodeWithTag("more_apartment").performClick()
+        rule.waitForIdle()
+        assertEquals(AuraTabs.APARTMENT, viewModel.selectedTab.value)
+        rule.onNodeWithTag("nav_tab_more").assertIsSelected()
+
+        rule.runOnUiThread { viewModel.setSelectedTab(AuraTabs.MORE) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("more_settings").performClick()
+        rule.waitForIdle()
+        assertTrue(viewModel.showSettings.value)
+    }
+}

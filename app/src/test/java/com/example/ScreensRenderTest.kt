@@ -51,7 +51,15 @@ class ScreensRenderTest {
 
     @After fun close() = AppDatabase.closeDatabase()
 
-    private val screens = listOf("dashboard", "chat", "projects", "tasks", "memory")
+    private val screens = listOf(
+        com.example.ui.AuraTabs.STAR to "star",
+        com.example.ui.AuraTabs.CHAT to "chat",
+        com.example.ui.AuraTabs.PROJECTS to "projects",
+        com.example.ui.AuraTabs.TASKS to "tasks",
+        com.example.ui.AuraTabs.MEMORY to "memory",
+        com.example.ui.AuraTabs.DASHBOARD to "dashboard",
+        com.example.ui.AuraTabs.MORE to "more"
+    )
 
     private fun seed(app: Application) = runBlocking {
         val db = AppDatabase.getInstance(app)
@@ -99,7 +107,7 @@ class ScreensRenderTest {
         val viewModel = AuraViewModel(app)
         rule.setContent { AuraTheme(darkTheme = true) { MainScreen(viewModel = viewModel) } }
 
-        screens.forEachIndexed { tab, name ->
+        screens.forEach { (tab, name) ->
             rule.runOnUiThread { viewModel.setSelectedTab(tab) }
             rule.onNodeWithTag("bottom_nav_bar").assertExists()
             capture(name)

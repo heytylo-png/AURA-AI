@@ -953,7 +953,7 @@ class AuraViewModel @JvmOverloads constructor(
     }
 
     // Navigation & Context State
-    private val _selectedTab = MutableStateFlow(0) // 0: Chat, 1: Memory, 2: Projects, 3: Tasks, 4: Identity
+    private val _selectedTab = MutableStateFlow(com.example.ui.AuraTabs.STAR) // indices: see com.example.ui.AuraTabs
     val selectedTab: StateFlow<Int> = _selectedTab.asStateFlow()
 
     // Remembered across restarts (kept with the other privacy choices, so backups include it).
@@ -1665,6 +1665,21 @@ class AuraViewModel @JvmOverloads constructor(
 
     fun setSelectedTab(tabIndex: Int) {
         _selectedTab.value = tabIndex
+    }
+
+    /** Set by Talk on Star's home: Chat turns the mic on once when it opens, then clears this. */
+    private val _voiceOnOpen = MutableStateFlow(false)
+    val voiceOnOpen: StateFlow<Boolean> = _voiceOnOpen.asStateFlow()
+
+    /** Talk on Star's home: opens Chat with the mic on. Voice still fills the box for review (audit SEC-13). */
+    fun talkFromHome() {
+        _voiceOnOpen.value = true
+        _selectedTab.value = com.example.ui.AuraTabs.CHAT
+    }
+
+    /** Called by Chat when it has handled a Talk request. */
+    fun consumeVoiceOnOpen() {
+        _voiceOnOpen.value = false
     }
 
     fun setRoutingMode(mode: HybridRoutingMode) {
