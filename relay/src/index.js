@@ -178,7 +178,8 @@ export const PROPOSAL_TOOLS = [
     name: "propose_complete_todo",
     description:
       "Suggest marking one of the user's open to-dos as done, when they say they did it. Only for a to-do in the " +
-      "open to-do list you were shown; use its id and title exactly as listed. The user approves it in the app.",
+      "open to-do list you were shown; use its id and title exactly as listed. If no to-do list was shown, the user " +
+      "hasn't shared their to-dos: say so instead of guessing. The user approves it in the app.",
     input_schema: {
       type: "object",
       properties: {
@@ -194,7 +195,8 @@ export const PROPOSAL_TOOLS = [
     name: "propose_edit_todo",
     description:
       "Suggest changing one of the user's open to-dos: its title, notes or due date. Only for a to-do in the open " +
-      "to-do list you were shown; use its id and title exactly as listed. Give only the fields that change. You can't " +
+      "to-do list you were shown; use its id and title exactly as listed (if none was shown, the user hasn't shared " +
+      "their to-dos: say so instead of guessing). Give only the fields that change. You can't " +
       "see a to-do's notes, so new notes replace them. The user sees the before and after and approves it in the app.",
     input_schema: {
       type: "object",
