@@ -20,6 +20,7 @@ class AuraApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.example.ai.SpendLog.initialize(this)
         // Complete (or undo) a backup restore that was interrupted, before the database opens.
         com.example.backup.BackupManager.finishInterruptedRestore(this)
         com.example.backup.BackupManager.removeOldSafetyCopy(this)
