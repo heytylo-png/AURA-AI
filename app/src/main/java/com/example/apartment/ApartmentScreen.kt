@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.theme.auraBackground
 import com.example.viewmodel.AuraViewModel
+import com.example.voice.VoiceState
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.widthIn
@@ -86,6 +87,7 @@ fun ApartmentScreen(viewModel: AuraViewModel, apartment: ApartmentViewModel = vi
 
     val camera by apartment.camera.collectAsState()
     val starai by apartment.starai.collectAsState()
+    val voiceState by viewModel.voiceState.collectAsState()
     val framed = camera.framedStation(starai.station)
     var libraryOpen by remember { mutableStateOf(false) }
 
@@ -150,6 +152,7 @@ fun ApartmentScreen(viewModel: AuraViewModel, apartment: ApartmentViewModel = vi
             framed = framed,
             starai = starai,
             band = band,
+            speaking = voiceState == VoiceState.SPEAKING,
             showOutlines = testButtons,
             showAnchors = showAnchors,
             onTap = { station -> apartment.tap(station)?.let(::open) },
@@ -249,6 +252,7 @@ private fun ApartmentViewport(
     framed: Station?,
     starai: StaraiState,
     band: TimeBand,
+    speaking: Boolean,
     showOutlines: Boolean,
     showAnchors: Boolean,
     onTap: (Station) -> Unit,
@@ -282,7 +286,7 @@ private fun ApartmentViewport(
                 translationY = -frame.top * frame.zoom * size.height
             }
         ) {
-            PlaceholderRoom(blueprint, starai, band, showAnchors = showAnchors)
+            PlaceholderRoom(blueprint, starai, band, showAnchors = showAnchors, speaking = speaking)
         }
 
         val hotspots = ApartmentCamera.hotspots(blueprint, frame, viewW, viewH, blueprint.tapTargetMinDp)

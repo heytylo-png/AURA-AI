@@ -45,7 +45,8 @@ fun PlaceholderRoom(
     starai: StaraiState,
     band: TimeBand,
     modifier: Modifier = Modifier,
-    showAnchors: Boolean = false
+    showAnchors: Boolean = false,
+    speaking: Boolean = false
 ) {
     BoxWithConstraints(modifier.fillMaxSize().testTag("apartment_room")) {
         val roomW = maxWidth
@@ -65,7 +66,7 @@ fun PlaceholderRoom(
         // and the workstation chair back, so the chibi at the desk is never hidden by the chair).
         val herLayer = blueprint.zone(starai.station.id)?.placement?.drawAfterLayer
         val inFrontOfFurniture = blueprint.layers.indexOf(herLayer) >= blueprint.layers.indexOf("furniture_back")
-        if (!inFrontOfFurniture) StaraiSprite(blueprint, starai, roomW, roomH)
+        if (!inFrontOfFurniture) StaraiSprite(blueprint, starai, roomW, roomH, speaking)
         for (piece in FurnitureLayout.piecesIn(FurnitureLayer.FURNITURE)) Piece(piece, aspect, roomW, roomH)
         // Build 07: the desk's back-view bust is cut off below the collar, so the chair back is drawn over her
         // and hides that edge (she sits in the chair, facing the monitor). Every other picture stays in front.
@@ -76,7 +77,7 @@ fun PlaceholderRoom(
         }
         // Starai is always drawn from this one spot in the code, so moving her behind or in front of the chair
         // doesn't restart her pose cross-fade.
-        if (inFrontOfFurniture) StaraiSprite(blueprint, starai, roomW, roomH)
+        if (inFrontOfFurniture) StaraiSprite(blueprint, starai, roomW, roomH, speaking)
         if (behindChair) {
             for (piece in FurnitureLayout.piecesIn(FurnitureLayer.FRONT)) Piece(piece, aspect, roomW, roomH)
         }
@@ -116,7 +117,7 @@ private fun WindowTint(band: TimeBand, aspect: Float, roomW: Dp, roomH: Dp) {
  * fall through to the station touch areas above, and nothing here moves the camera.
  */
 @Composable
-private fun StaraiSprite(blueprint: Blueprint, starai: StaraiState, roomW: Dp, roomH: Dp) {
+private fun StaraiSprite(blueprint: Blueprint, starai: StaraiState, roomW: Dp, roomH: Dp, speaking: Boolean) {
     val motion = LocalApartmentMotion.current
     val target = SpriteKey(starai.station, ApartmentRules.poseFor(starai), starai.mood != null)
     val transition = updateTransition(targetState = target, label = "starai pose")
@@ -129,14 +130,20 @@ private fun StaraiSprite(blueprint: Blueprint, starai: StaraiState, roomW: Dp, r
         Box(Modifier.fillMaxSize()) {
             val sprite = ApartmentRules.sprite(blueprint, key.station, key.pose, moving, key.moodPicked) ?: return@Box
             val art = PoseArt.drawable(sprite.frame) ?: return@Box
-            Image(
-                painter = painterResource(art),
-                contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier.at(sprite.rect, roomW, roomH)
-                    .graphicsLayer { scaleX = if (sprite.mirrored) -1f else 1f }
-                    .testTag("apartment_starai_sprite_${key.pose.id}")
-            )
+            val spriteModifier = Modifier.at(sprite.rect, roomW, roomH)
+                .graphicsLayer { scaleX = if (sprite.mirrored) -1f else 1f }
+                .testTag("apartment_starai_sprite_${key.pose.id}")
+            if (sprite.frame.id == ApartmentRules.ChibiArt.PAINTING && !moving) {
+                PaintingSprite(
+                    active = key.station == Station.EASEL && key == target,
+                    motionEnabled = motion.enabled,
+                    speaking = speaking && key == target,
+                    modifier = spriteModifier
+                )
+            } else {
+                Image(painter = painterResource(art), contentDescription = null,
+                    contentScale = ContentScale.FillBounds, modifier = spriteModifier)
+            }
         }
     }
 }
