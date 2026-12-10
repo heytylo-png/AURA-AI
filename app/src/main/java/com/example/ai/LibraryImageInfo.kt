@@ -22,8 +22,27 @@ object LibraryImageInfo {
 
     /** Counts of fully transparent (alpha 0), fully opaque (255) and in-between pixels. */
     data class AlphaStats(val transparent: Long, val opaque: Long, val semi: Long) {
+        /** How many pixels have each alpha value (index 0-255); only the counts above decide equality. */
+        val levels = LongArray(256)
+
         val total get() = transparent + opaque + semi
-        operator fun plus(o: AlphaStats) = AlphaStats(transparent + o.transparent, opaque + o.opaque, semi + o.semi)
+        operator fun plus(o: AlphaStats) = AlphaStats(transparent + o.transparent, opaque + o.opaque, semi + o.semi).also { sum ->
+            for (i in 0..255) sum.levels[i] = levels[i] + o.levels[i]
+        }
+
+        /**
+         * Lowest, middle and highest alpha among pixels that aren't fully clear (1-255), so "0% opaque"
+         * can be told apart as "just under 255" or "half see-through". Null when none are counted.
+         */
+        fun describeSpread(): String? {
+            val n = (1..255).sumOf { levels[it] }
+            if (n == 0L) return null
+            val min = (1..255).first { levels[it] > 0 }
+            val max = (255 downTo 1).first { levels[it] > 0 }
+            var seen = 0L
+            val median = (1..255).first { seen += levels[it]; seen * 2 >= n }
+            return "alpha of non-clear pixels (0-255): min $min, median $median, max $max"
+        }
 
         fun describe(): String {
             if (total == 0L) return "no pixels counted"
@@ -47,14 +66,17 @@ object LibraryImageInfo {
         var t = 0L
         var o = 0L
         var s = 0L
+        val levels = LongArray(256)
         for (i in 0 until count) {
-            when (pixels[i] ushr 24) {
+            val alpha = pixels[i] ushr 24
+            levels[alpha]++
+            when (alpha) {
                 0 -> t++
                 255 -> o++
                 else -> s++
             }
         }
-        return AlphaStats(t, o, s)
+        return AlphaStats(t, o, s).also { levels.copyInto(it.levels) }
     }
 
     /** The file type from its first bytes, not its name. */
@@ -130,6 +152,7 @@ object LibraryImageInfo {
             else -> if (stats.transparent + stats.semi > 0) "yes" else "none found"
         }
         parts += stats.describe() + if (sampled) " (estimated from a smaller copy)" else ""
+        if (stats.transparent + stats.semi > 0) stats.describeSpread()?.let { parts += it }
         if (stats.transparent == 0L && stats.semi == 0L) parts += "no see-through pixels; dark areas are filled"
         return parts.joinToString(" | ")
     }
@@ -181,7 +204,7 @@ object LibraryImageInfo {
     }
 
     private fun countBitmap(bitmap: Bitmap): AlphaStats {
-        if (!bitmap.hasAlpha()) return AlphaStats(0, bitmap.width.toLong() * bitmap.height, 0)
+        if (!bitmap.hasAlpha()) return (bitmap.width.toLong() * bitmap.height).let { n -> AlphaStats(0, n, 0).also { it.levels[255] = n } }
         val row = IntArray(bitmap.width)
         var total = AlphaStats(0, 0, 0)
         for (y in 0 until bitmap.height) {

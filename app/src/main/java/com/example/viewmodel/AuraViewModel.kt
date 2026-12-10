@@ -1519,7 +1519,7 @@ class AuraViewModel @JvmOverloads constructor(
                 runCatching {
                     val app = getApplication<Application>()
                     val prepared = com.example.data.model.ChatImages.prepare(app, uri)
-                    val name = com.example.data.model.MediaLibrary.writeIn(app, prepared.jpeg, "jpg")
+                    val name = com.example.data.model.MediaLibrary.writeIn(app, prepared.jpeg, prepared.extension)
                     todoDao.update(todo.copy(imageName = name, updatedAt = System.currentTimeMillis()))
                     deleteUnusedLibraryFiles()
                 }

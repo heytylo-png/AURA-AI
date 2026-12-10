@@ -100,6 +100,48 @@ class ImagesTest {
         file.delete()
     }
 
+    /** A cut-out: a coloured square in the middle of a fully clear [w] x [h] PNG, with a soft edge. */
+    private fun cutout(w: Int, h: Int, noisy: Boolean = false): ByteArray {
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val random = java.util.Random(7)
+        for (y in h / 4 until h * 3 / 4) for (x in w / 4 until w * 3 / 4) {
+            val alpha = if (x == w / 4 || y == h / 4) 128 else 255
+            val rgb = if (noisy) random.nextInt(0xFFFFFF) else 0xC86420
+            bitmap.setPixel(x, y, (alpha shl 24) or rgb)
+        }
+        return java.io.ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+
+    private fun alphaAt(bytes: ByteArray, x: Int, y: Int): Int =
+        Color.alpha(android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size).getPixel(x, y))
+
+    @Test fun `a picture with transparency stays PNG and keeps its clear background`() {
+        val prepared = ChatImages.prepare(cutout(400, 300))
+        assertTrue(prepared.isPng)
+        assertEquals("png", prepared.extension)
+        assertEquals(400 to 300, prepared.width to prepared.height)
+        assertEquals(0, alphaAt(prepared.jpeg, 5, 5))
+        assertEquals(255, alphaAt(prepared.jpeg, 200, 150))
+        assertEquals(128, alphaAt(prepared.jpeg, 100, 150))
+        val name = ChatImages.save(app, prepared)
+        assertTrue(name, name.endsWith(".png") && ChatImages.isValidName(name))
+        assertEquals(0, alphaAt(ChatImages.file(app, name)!!.readBytes(), 5, 5))
+    }
+
+    @Test fun `a photo without transparency is still JPEG`() {
+        val prepared = ChatImages.prepare(photo(200, 100))
+        assertFalse(prepared.isPng)
+        assertEquals("jpg", prepared.extension)
+        assertTrue(ChatImages.save(app, prepared).endsWith(".jpg"))
+    }
+
+    @Test fun `a transparent picture too large to send is shrunk but stays PNG`() {
+        val prepared = ChatImages.prepare(cutout(1500, 1500, noisy = true))
+        assertTrue(prepared.isPng)
+        assertTrue("${prepared.jpeg.size}", prepared.jpeg.size <= ChatImages.MAX_PNG_BYTES)
+        assertEquals(0, alphaAt(prepared.jpeg, 2, 2))
+    }
+
     @Test fun `files that aren't images are refused with a reason`() {
         try {
             ChatImages.prepare("%PDF-1.7 not an image".toByteArray())
