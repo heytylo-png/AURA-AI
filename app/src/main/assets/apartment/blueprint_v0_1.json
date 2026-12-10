@@ -121,7 +121,7 @@
   "standing": {"image": "apartment_chibi_standing", "size_px": [189,  512], "anchor": [0.653, 1.0], "offset": [0.0, 0.0], "scale": 1.0, "faces": "front", "stand_in_from": "chibi sticker 4_standing_hands_behind.png"},
   "walking": {"image": "apartment_chibi_walking", "size_px": [236,  512], "anchor": [0.489, 1.0], "offset": [0.0, 0.0], "scale": 0.92, "faces": "front", "stand_in_from": "chibi sticker 1_walking.png"},
   "sitting": {"image": "apartment_chibi_sitting", "size_px": [236,  512], "anchor": [0.445, 0.66], "offset": [0.0, 0.0], "scale": 0.92, "faces": "front", "stand_in_from": "chibi sticker 3_sitting.png"},
-  "painting": {"image": "apartment_chibi_painting", "size_px": [317,  512], "anchor": [0.544, 1.0], "offset": [0.0, 0.0], "scale": 0.95, "faces": "front", "stand_in_from": "chibi sticker 2_painting_back.png"},
+  "painting": {"image": "apartment_chibi_painting", "size_px": [1024, 1024], "anchor": [0.524, 0.997], "offset": [0.0, 0.0], "scale": 0.95, "faces": "front", "stand_in_from": "chibi sticker 2_painting_back.png"},
   "sad": {"image": "apartment_chibi_sad", "size_px": [295,  512], "anchor": [0.3, 1.0], "offset": [0.0, 0.0], "scale": 0.85, "faces": "front", "stand_in_from": "chibi sticker 5_sad_raincloud_sitting.png"},
   "done": {"image": "apartment_chibi_done", "size_px": [276,  512], "anchor": [0.576, 1.0], "offset": [0.0, 0.0], "scale": 1.0, "faces": "front", "stand_in_from": "chibi sticker 6_smug_sparkle_arms_crossed.png"},
   "flustered": {"image": "apartment_chibi_flustered", "size_px": [220,  512], "anchor": [0.48, 1.0], "offset": [0.0, 0.0], "scale": 1.0, "faces": "front", "stand_in_from": "chibi sticker 7_flustered_pout_arms_crossed.png"},
