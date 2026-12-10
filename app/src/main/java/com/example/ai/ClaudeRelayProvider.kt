@@ -124,6 +124,9 @@ class ClaudeRelayProvider(
         var fetchIndex: Int? = null
         val fetchInput = StringBuilder()
         var afterNonText = false
+        val spend = SpendUsage()
+        val legacyMayHideCalls = request.notebookEntries.isNotEmpty() || request.libraryView != null
+        try {
         while (true) {
         var nextBody: String? = null
         var response = try {
@@ -151,6 +154,7 @@ class ClaudeRelayProvider(
             }
         }
 
+        try {
         response.use { res ->
             if (!res.isSuccessful) {
                 emit(AiProviderEvent.Error(describeHttpError(res)))
@@ -173,6 +177,7 @@ class ClaudeRelayProvider(
                     emit(AiProviderEvent.Error("The connection to the Claude relay broke (${e.message ?: e.javaClass.simpleName})."))
                     return@flow
                 } ?: break
+                spend.observe(line)
                 when (val event = parseSseLine(line)) {
                     is SseEvent.LibraryView -> {
                         val lookup = request.libraryView
@@ -290,10 +295,16 @@ class ClaudeRelayProvider(
                 }
             }
         }
+        } finally {
+            runCatching { spend.finishLeg(legacyMayHideCalls) }
+        }
         body = nextBody ?: run {
             emit(AiProviderEvent.Error("The connection ended before Claude finished replying."))
             return@flow
         }
+        }
+        } finally {
+            SpendLog.chat(startedAt, spend)
         }
     }.flowOn(Dispatchers.IO)
 
