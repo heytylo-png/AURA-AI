@@ -17,7 +17,7 @@ import kotlin.math.sqrt
  * Images attached to chat messages. Everything here runs on the phone.
  *
  * A picked photo is turned upright, shrunk to what Claude reads at full detail, and re-encoded as
- * JPEG. Re-encoding keeps only the pixels, so the photo's metadata (location, camera, time taken)
+ * JPEG (PNG when the picture has transparency, so cut-outs keep their clear background). Re-encoding keeps only the pixels, so the photo's metadata (location, camera, time taken)
  * is not in what is stored or sent. Images live in Aura's private storage, one file per message.
  */
 object ChatImages {
@@ -32,8 +32,21 @@ object ChatImages {
     // JPEG for photos; PNG for stickers, which keep their transparent background.
     private val NAME = Regex("img_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png)")
 
-    /** A picked image, ready to store and send: JPEG bytes without metadata. */
-    class Prepared(val jpeg: ByteArray, val width: Int, val height: Int)
+    /**
+     * A picked image, ready to store and send, without metadata: JPEG, or PNG when the image has
+     * transparency (so a cut-out keeps its clear background). [jpeg] holds the bytes either way.
+     */
+    class Prepared(val jpeg: ByteArray, val width: Int, val height: Int) {
+        val isPng: Boolean get() = isPngBytes(jpeg)
+        /** The file extension these bytes are stored under: "png" or "jpg". */
+        val extension: String get() = if (isPng) "png" else "jpg"
+    }
+
+    /** Largest PNG kept at full size; the relay takes up to 3 MB per image. Bigger ones are shrunk, not turned into JPEG. */
+    const val MAX_PNG_BYTES = 2_900_000
+
+    fun isPngBytes(bytes: ByteArray): Boolean =
+        bytes.size > 8 && bytes[0] == 0x89.toByte() && bytes[1] == 'P'.code.toByte() && bytes[2] == 'N'.code.toByte() && bytes[3] == 'G'.code.toByte()
 
     fun isValidName(name: String) = NAME.matches(name)
 
@@ -84,9 +97,21 @@ object ChatImages {
         val upright = rotateUpright(decoded, orientationOf(bytes))
         val (w, h) = targetSize(upright.width, upright.height)
         val scaled = if (w == upright.width && h == upright.height) upright else Bitmap.createScaledBitmap(upright, w, h, true)
+        // Pictures with transparency stay PNG; JPEG has no transparency and would fill the background.
+        if (scaled.hasAlpha()) return preparePng(scaled)
         val out = ByteArrayOutputStream()
         scaled.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
         return Prepared(out.toByteArray(), scaled.width, scaled.height)
+    }
+
+    /** PNG with its transparency; shrunk a step at a time only if it's too large to send. */
+    private fun preparePng(bitmap: Bitmap): Prepared {
+        var current = bitmap
+        while (true) {
+            val png = ByteArrayOutputStream().also { current.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            if (png.size <= MAX_PNG_BYTES || current.width <= 64 || current.height <= 64) return Prepared(png, current.width, current.height)
+            current = Bitmap.createScaledBitmap(current, max(1, (current.width * 0.8).roundToInt()), max(1, (current.height * 0.8).roundToInt()), true)
+        }
     }
 
     /** A higher-detail read-only copy for visual inspection, separate from chat attachments. */
@@ -173,9 +198,9 @@ object ChatImages {
         return ByteArrayOutputStream().also { out.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }.toByteArray()
     }
 
-    /** Stores a prepared image; returns the name to keep with the message. */
+    /** Stores a prepared image (as .png when it has transparency); returns the name to keep with the message. */
     fun save(context: Context, image: Prepared): String {
-        val name = "img_${UUID.randomUUID()}.jpg"
+        val name = "img_${UUID.randomUUID()}.${image.extension}"
         val target = File(dir(context), name)
         val partial = File(dir(context), "$name.part")
         partial.writeBytes(image.jpeg)
