@@ -69,6 +69,8 @@ class LibraryImageInfoTest {
         assertTrue(line, "alpha channel: yes" in line)
         assertTrue(line, "transparent 50.0%, opaque 47.5%, semi-transparent 2.5%" in line)
         assertEquals(true, LibraryImageInfo.pngHasAlphaChannel(png.readBytes()))
+        // 30 edge pixels at alpha 128, 570 solid at 255.
+        assertTrue(line, "alpha of non-clear pixels (0-255): min 128, median 255, max 255" in line)
 
         val jpg = File(MediaLibrary.dir(context), save(sprite(), png = false))
         val jpgLine = LibraryImageInfo.forPicture(jpg)
@@ -80,6 +82,16 @@ class LibraryImageInfoTest {
         val opaqueLine = LibraryImageInfo.forPicture(File(MediaLibrary.dir(context), save(opaque, png = true)))
         assertFalse(opaqueLine, "transparent 1" in opaqueLine)
         assertTrue(opaqueLine, "dark" in opaqueLine)
+        assertFalse(opaqueLine, "alpha of non-clear" in opaqueLine)
+    }
+
+    @Test fun alphaSpreadSeparatesNearlyOpaqueFromHalfClear() {
+        // Like the stickers: nothing at exactly 255, most pixels just under it.
+        val nearly = LibraryImageInfo.alphaStats(IntArray(10) { if (it < 3) 0 else (if (it == 3) 40 else 252) shl 24 })
+        assertEquals("alpha of non-clear pixels (0-255): min 40, median 252, max 252", nearly.describeSpread())
+        val sum = nearly + LibraryImageInfo.alphaStats(intArrayOf(254 shl 24, 254 shl 24, 254 shl 24, 254 shl 24, 254 shl 24, 254 shl 24, 254 shl 24, 254 shl 24))
+        assertEquals("alpha of non-clear pixels (0-255): min 40, median 254, max 254", sum.describeSpread())
+        assertEquals(null, LibraryImageInfo.alphaStats(intArrayOf(0, 0)).describeSpread())
     }
 
     @Test fun lookupMatchesLikeViewAndCapsTheBatch() = runBlocking {
