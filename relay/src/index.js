@@ -31,7 +31,7 @@ import { MEDIA_TOOLS, MEDIA_PATHS, MediaError, handleMedia, mediaConfigured } fr
 import { keyRejectedMessage } from "./keys.js";
 import { handleListen } from "./listen.js";
 import { READ_NOTEBOOK_TOOL, NotebookInputError, cleanNotebook, notebookReadStream, MAX_FULL_NOTEBOOK_READS, MAX_NOTEBOOK_READ_ROUNDS } from "./notebook.js";
-import { VIEW_LIBRARY_TOOL, sealViewState, openViewState, mergeViewResults } from "./library-view.js";
+import { VIEW_LIBRARY_TOOL, INFO_LIBRARY_TOOL, sealViewState, openViewState, mergeViewResults } from "./library-view.js";
 
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
@@ -178,7 +178,8 @@ export const PROPOSAL_TOOLS = [
     name: "propose_complete_todo",
     description:
       "Suggest marking one of the user's open to-dos as done, when they say they did it. Only for a to-do in the " +
-      "open to-do list you were shown; use its id and title exactly as listed. The user approves it in the app.",
+      "open to-do list you were shown; use its id and title exactly as listed. If no to-do list was shown, the user " +
+      "hasn't shared their to-dos: say so instead of guessing. The user approves it in the app.",
     input_schema: {
       type: "object",
       properties: {
@@ -194,7 +195,8 @@ export const PROPOSAL_TOOLS = [
     name: "propose_edit_todo",
     description:
       "Suggest changing one of the user's open to-dos: its title, notes or due date. Only for a to-do in the open " +
-      "to-do list you were shown; use its id and title exactly as listed. Give only the fields that change. You can't " +
+      "to-do list you were shown; use its id and title exactly as listed (if none was shown, the user hasn't shared " +
+      "their to-dos: say so instead of guessing). Give only the fields that change. You can't " +
       "see a to-do's notes, so new notes replace them. The user sees the before and after and approves it in the app.",
     input_schema: {
       type: "object",
@@ -765,7 +767,7 @@ function chatTools(chat, env, { offerRead }) {
   return [
     ...(chat.actions ? PROPOSAL_TOOLS : []),
     ...(offerRead ? [READ_NOTEBOOK_TOOL] : []),
-    ...(chat.viewLibrary ? [VIEW_LIBRARY_TOOL] : []),
+    ...(chat.viewLibrary ? [VIEW_LIBRARY_TOOL, INFO_LIBRARY_TOOL] : []),
     ...(chat.web ? [webSearchTool(env)] : []),
     ...(chat.fetch ? [webFetchTool(env)] : []),
     ...(chat.media && mediaConfigured(env) ? MEDIA_TOOLS : []),

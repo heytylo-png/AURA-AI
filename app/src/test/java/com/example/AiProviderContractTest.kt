@@ -480,11 +480,30 @@ class AiProviderContractTest {
         )
         assertTrue(prompt.contains("[USER'S OPEN TO-DOS"))
         assertTrue(prompt.contains("- Walk dogs (due 2026-11-09)"))
-        assertTrue(prompt.contains("cannot see the user's projects, finished to-dos, or to-do notes"))
+        assertTrue(prompt.contains("you can see the user's open to-dos listed below"))
+        assertTrue(prompt.contains("can't see their notes or finished to-dos"))
+        assertFalse(prompt.contains("hasn't shared their to-dos"))
         assertFalse(prompt.contains("You can see only this conversation"))
         val without = com.example.ai.AuraPrompt.system(com.example.data.model.AiIdentityConfig(), proposalsEnabled = true)
         assertFalse(without.contains("OPEN TO-DOS"))
-        assertTrue(without.contains("existing to-dos or projects"))
+        assertTrue(without.contains("hasn't shared their to-dos with you"))
+        assertTrue(without.contains("\"Share open to-dos with Claude\""))
+        assertTrue(without.contains("no project was shared with you"))
+    }
+
+    @Test
+    fun sharedTodosAreNeverDeniedInAnyMode() {
+        val todos = listOf(com.example.ai.CloudTodo("Walk dogs", "2026-11-09", id = 4))
+        // Proposals on, programs only, and no tools at all: none may say the listed to-dos can't be seen.
+        for ((proposals, programs) in listOf(true to false, false to true, false to false)) {
+            val prompt = com.example.ai.AuraPrompt.system(
+                com.example.data.model.AiIdentityConfig(), proposalsEnabled = proposals, programs = programs, openTodos = todos
+            )
+            assertTrue(prompt, prompt.contains("- [id 4] Walk dogs (due 2026-11-09)"))
+            assertFalse(prompt, prompt.contains("cannot see the user's tasks"))
+            assertFalse(prompt, prompt.contains("cannot see the user's existing"))
+            assertFalse(prompt, prompt.contains("hasn't shared their to-dos"))
+        }
     }
 
     @Test

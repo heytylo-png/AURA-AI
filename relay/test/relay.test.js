@@ -1610,3 +1610,39 @@ test("API image limit returns an error to Claude instead of fabricating a view",
   assert.equal(result.is_error, true);
   assert.match(result.content, /NOT seen/);
 });
+
+test("image info tool rides the library path: named to the phone, text only, off without consent", async () => {
+  const { handle, env, calls } = setup({ upstream: () => {
+    const n = anthropicBodies(calls).length;
+    if (n === 1) return claudeReply({ text: "Checking.", tool: { name: "get_library_image_info", id: "info1",
+      input: { pictures: [{ picture_id: 3 }, { name: "easel frame" }] } } });
+    return claudeReply({ text: "Frame 3 is 512 x 768 with a real transparent background." });
+  } });
+  const token = await makeToken();
+  const tools = () => anthropicBodies(calls)[0].tools.map((t) => t.name);
+  const pause = libraryPause(await (await post(handle, env, { token, body: { ...chatBody, view_library: true } })).text());
+  assert.ok(tools().includes("get_library_image_info"));
+  assert.deepEqual(pause.requests.map((r) => r.name), ["get_library_image_info"]);
+  assert.equal(pause.requests[0].input.pictures.length, 2);
+  // Pixels are refused for a facts call.
+  const withPixels = await post(handle, env, { token, body: { view_continuation: pause.continuation,
+    view_results: [{ id: "info1", content: [testImage(1)] }] } });
+  assert.equal(withPixels.status, 400);
+  const facts = { type: "text", text: "[picture id 3] easel frame 3 | PNG, 512 x 768 px | alpha channel: yes | transparent 61.2%" };
+  const done = await (await post(handle, env, { token, body: { view_continuation: pause.continuation,
+    view_results: [{ id: "info1", content: [facts] }] } })).text();
+  assert.match(done, /real transparent background/);
+  assert.deepEqual(anthropicBodies(calls)[1].messages.at(-1).content[0].content, [facts]);
+  const off = setup();
+  await post(off.handle, off.env, { token });
+  assert.ok(!(anthropicBodies(off.calls)[0].tools || []).some((t) => t.name === "get_library_image_info"));
+});
+
+test("view requests now carry their tool name for the phone", async () => {
+  const { handle, env } = setup({ upstream: () => claudeReply({ tool: {
+    name: "view_library_image", id: "view1", input: { picture_id: 7 },
+  } }) });
+  const token = await makeToken();
+  const pause = libraryPause(await (await post(handle, env, { token, body: { ...chatBody, view_library: true } })).text());
+  assert.deepEqual(pause.requests, [{ id: "view1", name: "view_library_image", input: { picture_id: 7 } }]);
+});

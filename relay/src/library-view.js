@@ -23,7 +23,37 @@ export const VIEW_LIBRARY_TOOL = {
     additionalProperties: false,
   },
 };
-export const isViewBlock = (block) => block.type === "tool_use" && block.name === VIEW_LIBRARY_NAME &&
+// Facts read from the files on the phone (size, type, transparency), no pixels. Same pause-and-ask-the-phone path.
+export const INFO_LIBRARY_NAME = "get_library_image_info";
+export const MAX_INFO_BATCH = 20;
+export const INFO_LIBRARY_TOOL = {
+  name: INFO_LIBRARY_NAME,
+  description: "Read facts from the real files of saved pictures, stickers or videos in the user's Aura library: " +
+    "width and height in pixels, file type and size, whether there is an alpha channel, and the share of fully " +
+    "transparent, fully opaque and semi-transparent pixels (a rough halo check); for videos, the duration. " +
+    "Use it whenever size or transparency matters (frame sizes, sprite sheets, 'is this background transparent or black?'); " +
+    "pixels you see can't tell transparency from a black fill, and saved descriptions are not evidence. " +
+    "Pass picture_id or name, optionally folder, or several in pictures (at most " + MAX_INFO_BATCH + " per call; " +
+    "extra ones are reported as not checked, so call again). Duplicate or partial matches return IDs and names instead of guessing. " +
+    "No approval and no changes to files. Report the numbers as given; don't round them into different claims.",
+  input_schema: {
+    type: "object",
+    properties: {
+      picture_id: selector.properties.picture_id,
+      name: selector.properties.name,
+      folder: selector.properties.folder,
+      pictures: {
+        type: "array", minItems: 1,
+        items: { type: "object", properties: { picture_id: selector.properties.picture_id,
+          name: selector.properties.name, folder: selector.properties.folder }, additionalProperties: false },
+      },
+    },
+    additionalProperties: false,
+  },
+};
+// Tool calls the phone answers (the relay pauses and hands them over). Both are read-only.
+export const PHONE_TOOL_NAMES = [VIEW_LIBRARY_NAME, INFO_LIBRARY_NAME];
+export const isViewBlock = (block) => block.type === "tool_use" && PHONE_TOOL_NAMES.includes(block.name) &&
   typeof block.id === "string" && block.id.length > 0;
 
 const utf8 = new TextEncoder();
@@ -69,10 +99,13 @@ export function mergeViewResults(state, supplied) {
   const expected = state.pending.filter((item) => item.view).map((item) => item.id);
   if (supplied.length !== expected.length || new Set(expected).size !== expected.length) throw new Error("Picture result count mismatch");
   const byId = new Map();
+  // get_library_image_info answers in text only; pixels are never accepted for it.
+  const textOnly = new Set(state.pending.filter((item) => item.view && item.name === INFO_LIBRARY_NAME).map((item) => item.id));
   for (const item of supplied) {
     if (!item || !expected.includes(item.id) || byId.has(item.id) || !Array.isArray(item.content) || item.content.length === 0) throw new Error("Invalid picture result");
     const content = item.content.map((block) => {
       if (block?.type === "text" && typeof block.text === "string" && block.text.trim()) return { type: "text", text: block.text };
+      if (textOnly.has(item.id)) throw new Error("Invalid picture facts");
       const source = block?.source;
       if (block?.type !== "image" || source?.type !== "base64" ||
           !["image/jpeg", "image/png"].includes(source.media_type) || typeof source.data !== "string" ||
