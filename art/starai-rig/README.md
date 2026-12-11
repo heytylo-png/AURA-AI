@@ -36,3 +36,9 @@ Each piece in `manifest.json` has `"status"`:
 - `draft`: made but not checked;
 - `approved`: the owner said yes on the phone;
 - `replaced`: superseded and kept only for history.
+
+## Making pieces in the cloud
+
+`tools/face_pieces.py` makes the face pieces listed in `tools/face_jobs.json`. Each piece is a patch: only its masked regions (eyes and brows, mouth, cheeks) are repainted by an OpenAI image edit. Everything else comes from the master unchanged, so every piece lines up exactly.
+
+It runs in GitHub Actions (`.github/workflows/rig-art.yml`) whenever a branch named `rig-art-run/...` is pushed with changes under `tools/`. To redo only some pieces, list them in `tools/run_pieces.txt`, one per line. The results are committed back to the same branch.
