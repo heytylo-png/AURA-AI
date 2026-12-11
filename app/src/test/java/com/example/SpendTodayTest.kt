@@ -6,8 +6,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
-/** The Settings line for the relay's daily spending cap. */
+/** The Settings line for the relay's daily spending cap. Robolectric: parsing uses Android's org.json. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class SpendTodayTest {
     @Test fun parsesTheRelayAnswer() {
         val s = SpendToday.parse("""{"tracking":true,"spent_usd":0.4321,"limit_usd":3,"resets":"midnight UTC"}""")
