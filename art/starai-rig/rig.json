@@ -1,68 +1,241 @@
 {
-  "about": "Starai's rig: which pieces are drawn, in what order, what each is attached to, where it swings from, and how it moves. tools/render_rig.py turns this into a preview video; the app will read the same file. Angles are in degrees; positive swings toward the right side of the picture. Side names are Star's own (her right = left side of the picture).",
-  "version": 1,
-  "canvas": [1024, 1536],
+  "about": "Starai's rig: which pieces are drawn, in what order (back to front), what each is attached to, where it swings from, and how it moves. tools/render_rig.py turns this into a preview video; the app will read the same file. Angles are in degrees; positive swings toward the right side of the picture. Side names are Star's own (her right = left side of the picture).",
+  "version": 2,
+  "canvas": [
+    1024,
+    1536
+  ],
   "outfit": "painter_coat",
-  "view": [180, 0, 860, 680],
-  "wind": {
-    "about": "A gentle breeze every hair piece feels, with a slight delay per piece so they don't move in lockstep. Waves are [strength, cycles per second, phase]; gusts are [time in seconds, strength].",
-    "waves": [[0.55, 0.23, 0.0], [0.30, 0.51, 1.3], [0.12, 1.07, 2.1]],
-    "gusts": [[2.6, 1.0], [6.8, 0.8]],
-    "gust_width": 0.35
-  },
+  "view": [
+    180,
+    0,
+    860,
+    680
+  ],
   "layers": [
     {
       "id": "body",
       "file": "outfits/painter_coat/under_hair.png",
-      "label": "Her whole figure with the moving hair taken off and what's behind it painted in"
+      "label": "Her whole figure with the moving hair taken off and what's behind it painted in; transparent background"
     },
     {
       "id": "hair_side_tuft_r",
       "file": "parts/hair_side_tuft_r.png",
       "parent": "head",
-      "pivot": [372, 205],
-      "bend": {"start": 15, "length": 255, "curve": 1.6},
-      "physics": {"freq": 0.8, "damping": 0.35, "wind": 2.0, "lag": 0.10}
+      "pivot": [
+        372,
+        205
+      ],
+      "bend": {
+        "start": 15,
+        "length": 255,
+        "curve": 1.6
+      },
+      "physics": {
+        "freq": 0.8,
+        "damping": 0.35,
+        "wind": 2.0,
+        "lag": 0.1
+      }
     },
     {
       "id": "hair_side_tuft_l",
       "file": "parts/hair_side_tuft_l.png",
       "parent": "head",
-      "pivot": [676, 205],
-      "bend": {"start": 15, "length": 245, "curve": 1.6},
-      "physics": {"freq": 0.8, "damping": 0.35, "wind": 2.0, "lag": 0.30}
+      "pivot": [
+        676,
+        205
+      ],
+      "bend": {
+        "start": 15,
+        "length": 245,
+        "curve": 1.6
+      },
+      "physics": {
+        "freq": 0.8,
+        "damping": 0.35,
+        "wind": 2.0,
+        "lag": 0.3
+      }
     },
     {
       "id": "hair_front_lock_r",
       "file": "parts/hair_front_lock_r.png",
       "parent": "head",
-      "pivot": [414, 212],
-      "bend": {"start": 10, "length": 165, "curve": 1.5},
-      "physics": {"freq": 1.0, "damping": 0.40, "wind": 2.2, "lag": 0.05}
+      "pivot": [
+        414,
+        212
+      ],
+      "bend": {
+        "start": 10,
+        "length": 165,
+        "curve": 1.5
+      },
+      "physics": {
+        "freq": 1.0,
+        "damping": 0.4,
+        "wind": 2.2,
+        "lag": 0.05
+      }
     },
     {
       "id": "hair_front_lock_l",
       "file": "parts/hair_front_lock_l.png",
       "parent": "head",
-      "pivot": [630, 212],
-      "bend": {"start": 10, "length": 155, "curve": 1.5},
-      "physics": {"freq": 1.0, "damping": 0.40, "wind": 2.2, "lag": 0.25}
+      "pivot": [
+        630,
+        212
+      ],
+      "bend": {
+        "start": 10,
+        "length": 155,
+        "curve": 1.5
+      },
+      "physics": {
+        "freq": 1.0,
+        "damping": 0.4,
+        "wind": 2.2,
+        "lag": 0.25
+      }
     },
     {
       "id": "hair_bangs_center",
       "file": "parts/hair_bangs_center.png",
       "parent": "head",
-      "pivot": [521, 150],
-      "bend": {"start": 25, "length": 165, "curve": 1.6},
-      "physics": {"freq": 1.1, "damping": 0.45, "wind": 1.4, "lag": 0.15}
+      "pivot": [
+        521,
+        150
+      ],
+      "bend": {
+        "start": 25,
+        "length": 165,
+        "curve": 1.6
+      },
+      "physics": {
+        "freq": 1.1,
+        "damping": 0.45,
+        "wind": 1.4,
+        "lag": 0.15
+      },
+      "tip": {
+        "about": "A second, quicker bend for the outer part of the strands only: the roots stay anchored, the tips flex a little more.",
+        "from": 0.45,
+        "curve": 1.4,
+        "freq": 2.0,
+        "damping": 0.32,
+        "wind": 1.6,
+        "lag": 0.05
+      }
     },
     {
       "id": "hair_ahoge",
       "file": "parts/hair_ahoge.png",
       "parent": "head",
-      "pivot": [503, 62],
-      "bend": {"start": 0, "length": 210, "curve": 1.2},
-      "physics": {"freq": 2.2, "damping": 0.12, "wind": 4.0, "lag": 0.0}
+      "pivot": [
+        503,
+        62
+      ],
+      "bend": {
+        "start": 0,
+        "length": 210,
+        "curve": 1.2
+      },
+      "physics": {
+        "freq": 2.2,
+        "damping": 0.12,
+        "wind": 4.0,
+        "lag": 0.0
+      }
+    },
+    {
+      "id": "acc_earring_r",
+      "file": "parts/acc_earring_r.png",
+      "parent": "head",
+      "label": "Her right earring, in front of the hair (secondary physics later)"
+    },
+    {
+      "id": "acc_earring_l",
+      "file": "parts/acc_earring_l.png",
+      "parent": "head",
+      "label": "Her left earring, in front of the hair (secondary physics later)"
     }
-  ]
+  ],
+  "presets": {
+    "about": "What moves her hair. Each preset is a driving signal; every piece's own spring (freq, damping) stays the same, so the ahoge's bounce is identical in both, only what pushes it differs.",
+    "default": "indoor_idle",
+    "indoor_idle": {
+      "about": "Indoors, no wind: barely-there drift from her own small movements, and two small nudges when she shifts her weight.",
+      "waves": [
+        [
+          0.16,
+          0.11,
+          0.0
+        ],
+        [
+          0.07,
+          0.29,
+          1.1
+        ]
+      ],
+      "gusts": [
+        [
+          3.2,
+          0.38
+        ],
+        [
+          7.6,
+          0.3
+        ]
+      ],
+      "gust_width": 0.22
+    },
+    "outdoor_breeze": {
+      "about": "Outside: a steady gentle breeze with two stronger gusts. Waves are [strength, cycles per second, phase]; gusts are [time in seconds, strength].",
+      "waves": [
+        [
+          0.55,
+          0.23,
+          0.0
+        ],
+        [
+          0.3,
+          0.51,
+          1.3
+        ],
+        [
+          0.12,
+          1.07,
+          2.1
+        ]
+      ],
+      "gusts": [
+        [
+          2.6,
+          1.0
+        ],
+        [
+          6.8,
+          0.8
+        ]
+      ],
+      "gust_width": 0.35
+    }
+  },
+  "backgrounds": {
+    "light": [
+      245,
+      245,
+      247
+    ],
+    "dark": [
+      18,
+      18,
+      22
+    ],
+    "master_grey": [
+      207,
+      207,
+      213
+    ]
+  }
 }

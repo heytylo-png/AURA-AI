@@ -332,13 +332,14 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved-v1",
       "added": "2026-12-11",
-      "made_by": "tools/cut_hair.py (cut from the painter coat master)",
+      "made_by": "tools/cut_hair.py v2 (cuts follow strand outlines; soft overlaps; transparent outer edge)",
       "pivot": [
         503,
         62
-      ]
+      ],
+      "note": "Owner approved V1 as a proof of concept (2026-12-11); V2 fixes pending approval"
     },
     {
       "file": "parts/hair_bangs_center.png",
@@ -349,13 +350,14 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved-v1",
       "added": "2026-12-11",
-      "made_by": "tools/cut_hair.py (cut from the painter coat master)",
+      "made_by": "tools/cut_hair.py v2 (cuts follow strand outlines; soft overlaps; transparent outer edge)",
       "pivot": [
         521,
         150
-      ]
+      ],
+      "note": "Owner approved V1 as a proof of concept (2026-12-11); V2 fixes pending approval"
     },
     {
       "file": "parts/hair_front_lock_r.png",
@@ -366,13 +368,14 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved-v1",
       "added": "2026-12-11",
-      "made_by": "tools/cut_hair.py (cut from the painter coat master)",
+      "made_by": "tools/cut_hair.py v2 (cuts follow strand outlines; soft overlaps; transparent outer edge)",
       "pivot": [
         414,
         212
-      ]
+      ],
+      "note": "Owner approved V1 as a proof of concept (2026-12-11); V2 fixes pending approval"
     },
     {
       "file": "parts/hair_front_lock_l.png",
@@ -383,13 +386,14 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved-v1",
       "added": "2026-12-11",
-      "made_by": "tools/cut_hair.py (cut from the painter coat master)",
+      "made_by": "tools/cut_hair.py v2 (cuts follow strand outlines; soft overlaps; transparent outer edge)",
       "pivot": [
         630,
         212
-      ]
+      ],
+      "note": "Owner approved V1 as a proof of concept (2026-12-11); V2 fixes pending approval"
     },
     {
       "file": "parts/hair_side_tuft_r.png",
@@ -400,13 +404,14 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved-v1",
       "added": "2026-12-11",
-      "made_by": "tools/cut_hair.py (cut from the painter coat master)",
+      "made_by": "tools/cut_hair.py v2 (cuts follow strand outlines; soft overlaps; transparent outer edge)",
       "pivot": [
         372,
         205
-      ]
+      ],
+      "note": "Owner approved V1 as a proof of concept (2026-12-11); V2 fixes pending approval"
     },
     {
       "file": "parts/hair_side_tuft_l.png",
@@ -417,13 +422,14 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved-v1",
       "added": "2026-12-11",
-      "made_by": "tools/cut_hair.py (cut from the painter coat master)",
+      "made_by": "tools/cut_hair.py v2 (cuts follow strand outlines; soft overlaps; transparent outer edge)",
       "pivot": [
         676,
         205
-      ]
+      ],
+      "note": "Owner approved V1 as a proof of concept (2026-12-11); V2 fixes pending approval"
     },
     {
       "file": "parts/hair_crown_back.png",
@@ -434,13 +440,14 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved-v1",
       "added": "2026-12-11",
-      "made_by": "tools/cut_hair.py (cut from the painter coat master)"
+      "made_by": "tools/cut_hair.py v2 (cuts follow strand outlines; soft overlaps; transparent outer edge)",
+      "note": "Owner approved V1 as a proof of concept (2026-12-11); V2 fixes pending approval"
     },
     {
       "file": "outfits/painter_coat/under_hair.png",
-      "label": "Painter coat figure with the moving hair taken off and what's behind painted in (forehead, inner hair, background); drawn first",
+      "label": "Painter coat figure with the moving hair taken off and what's behind painted in; transparent background",
       "kind": "outfit",
       "outfit": "painter_coat",
       "size": [
@@ -449,7 +456,7 @@
       ],
       "status": "draft",
       "added": "2026-12-11",
-      "made_by": "tools/hair_jobs.json (OpenAI edit) + tools/clean_under.py"
+      "made_by": "tools/clean_under.py v2 from under_hair_raw.png"
     },
     {
       "file": "reference/ref_hair_segmentation.png",
@@ -470,8 +477,47 @@
       "added": "2026-12-11"
     },
     {
-      "file": "previews/hair_motion.mp4",
-      "label": "10-second preview: only her hair moving, in a gentle breeze",
+      "file": "parts/acc_earring_r.png",
+      "label": "her right earring (left side of the picture), its own layer in front of the hair",
+      "kind": "part",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "parts/acc_earring_l.png",
+      "label": "her left earring (right side of the picture), its own layer in front of the hair",
+      "kind": "part",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/painter_coat/under_hair_raw.png",
+      "label": "The image edit's raw result under the moving hair (kept so clean_under.py can be re-run)",
+      "kind": "outfit",
+      "outfit": "painter_coat",
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "previews/hair_indoor_idle.mp4",
+      "label": "Hair rig V2, indoor idle preset, light | dark backgrounds, 10 s",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "previews/hair_outdoor_breeze.mp4",
+      "label": "Hair rig V2, outdoor breeze preset, light | dark backgrounds, 10 s",
       "kind": "reference",
       "status": "draft",
       "added": "2026-12-11"
