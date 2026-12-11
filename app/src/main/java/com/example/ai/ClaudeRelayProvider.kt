@@ -85,6 +85,7 @@ class ClaudeRelayProvider(
                     ownItems = request.ownItems,
                     savePicture = request.allowSavePicture,
                     expressions = request.allowExpressions,
+                    wardrobe = request.wardrobe,
                     notebook = request.notebook,
                     drive = request.drive,
                     summaryGuide = request.summaryGuide

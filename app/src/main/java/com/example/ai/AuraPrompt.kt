@@ -75,6 +75,8 @@ object AuraPrompt {
         ownItems: CloudItems? = null,
         /** The user's "Starai expression stickers" switch: Starai may tag a reply's tone. */
         expressions: Boolean = false,
+        /** Star's outfits and what she's wearing; she may change it with an `<<outfit:...>>` tag. */
+        wardrobe: WardrobeState? = null,
         /** The user's Notebook, if they share it (see [CloudNotebook]). */
         notebook: CloudNotebook? = null,
         /** The user is driving: short, spoken, unhurried replies (see [com.example.voice.DriveMode]). */
@@ -109,6 +111,7 @@ object AuraPrompt {
         if (drive) appendLine(com.example.voice.DriveMode.GUIDE)
         // Nothing to see while driving, so no stickers either.
         if (expressions && !drive) appendLine(EXPRESSION_GUIDE)
+        if (wardrobe != null && summaryGuide == null) appendLine(WardrobePrompt.guide(wardrobe))
         if (programs) {
             appendLine(
                 "You can make small programs for the user: calculators, trackers, checklists, timers, quizzes, small games. " +

@@ -51,6 +51,8 @@ data class AiProviderRequest(
     val ownItems: CloudItems? = null,
     /** Starai may end the reply with a `<<mood:...>>` tag (the user's expression stickers switch). */
     val allowExpressions: Boolean = false,
+    /** Star's outfits and current outfit (her own, not the user's personal details). */
+    val wardrobe: WardrobeState? = null,
     /** The Notebook preview, bounded (the user's "Share Notebook with Starai" switch); null = not sent. */
     val notebook: CloudNotebook? = null,
     /**

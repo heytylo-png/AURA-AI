@@ -124,6 +124,8 @@ class HybridAiEngine(
         ownItems: CloudItems? = null,
         /** The user's expression stickers switch. */
         allowExpressions: Boolean = false,
+        /** Star's wardrobe (see [WardrobePrompt]). */
+        wardrobe: WardrobeState? = null,
         /** The shortened Notebook preview (the user's notebook switch); null = none. */
         notebook: CloudNotebook? = null,
         /** Every Notebook entry, in full, for the read tool. Empty when the notebook isn't shared. */
@@ -250,6 +252,7 @@ class HybridAiEngine(
             attachmentNote = listOfNotNull(referenceNote(references), attachmentNote).joinToString("\n\n").ifEmpty { null },
             ownItems = ownItems,
             allowExpressions = allowExpressions,
+            wardrobe = wardrobe,
             notebook = notebook,
             notebookEntries = notebookEntries,
             drive = drive,

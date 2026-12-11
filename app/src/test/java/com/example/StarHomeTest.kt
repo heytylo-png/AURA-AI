@@ -54,6 +54,7 @@ class AuraTabsTest {
         for (tab in listOf(AuraTabs.PROJECTS, AuraTabs.TASKS, AuraTabs.MEMORY, AuraTabs.IDENTITY, AuraTabs.APARTMENT, AuraTabs.DASHBOARD)) {
             assertEquals(AuraTabs.MORE, AuraTabs.backFrom(tab))
         }
+        assertEquals(AuraTabs.MORE, AuraTabs.backFrom(AuraTabs.CLOSET))
     }
 
     @Test fun moreIsHighlightedForEverythingButStarAndChat() {
@@ -132,6 +133,20 @@ class StarHomeTest {
         rule.waitForIdle()
         assertEquals(AuraTabs.APARTMENT, viewModel.selectedTab.value)
         rule.onNodeWithTag("nav_tab_more").assertIsSelected()
+
+        rule.runOnUiThread { viewModel.setSelectedTab(AuraTabs.MORE) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("more_closet").performClick()
+        rule.waitForIdle()
+        assertEquals(AuraTabs.CLOSET, viewModel.selectedTab.value)
+        rule.onNodeWithTag("closet_current").assertIsDisplayed()
+        // Suggest only fills the chat box; it never changes what she wears.
+        val before = viewModel.wardrobe.value.outfit
+        val other = com.example.ai.Outfit.entries.first { it != before }
+        rule.onNodeWithTag("closet_suggest_${other.key}").performClick()
+        rule.waitForIdle()
+        assertEquals(AuraTabs.CHAT, viewModel.selectedTab.value)
+        assertEquals(before, viewModel.wardrobe.value.outfit)
 
         rule.runOnUiThread { viewModel.setSelectedTab(AuraTabs.MORE) }
         rule.waitForIdle()
