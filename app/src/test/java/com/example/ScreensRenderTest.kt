@@ -49,7 +49,17 @@ import java.io.File
 class ScreensRenderTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-    @After fun close() = AppDatabase.closeDatabase()
+    // Let database reads started by the last screen shown (e.g. Chat after a drive ends) finish before
+    // the database is closed, the same way the apartment tests do; closing under them failed on main.
+    @After fun close() {
+        val t0 = System.currentTimeMillis()
+        while (System.currentTimeMillis() - t0 < 1_000) {
+            Thread.sleep(20)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
+        rule.waitForIdle()
+        AppDatabase.closeDatabase()
+    }
 
     private val screens = listOf(
         com.example.ui.AuraTabs.STAR to "star",
