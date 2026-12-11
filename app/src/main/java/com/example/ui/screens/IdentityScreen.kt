@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -69,6 +70,7 @@ fun IdentityScreen(viewModel: AuraViewModel) {
     var responseLength by remember(currentIdentity) { mutableStateOf(currentIdentity.responseLength) }
     var coreValues by remember(currentIdentity) { mutableStateOf(currentIdentity.coreValues) }
     var customDirectives by remember(currentIdentity) { mutableStateOf(currentIdentity.customDirectives) }
+    var selfFile by remember(currentIdentity) { mutableStateOf(currentIdentity.selfFile) }
     var pitch by remember(currentIdentity) { mutableFloatStateOf(currentIdentity.voicePitch) }
     var speed by remember(currentIdentity) { mutableFloatStateOf(currentIdentity.voiceSpeed) }
     var autoSpeak by remember(currentIdentity) { mutableStateOf(currentIdentity.autoSpeakResponses) }
@@ -342,6 +344,23 @@ fun IdentityScreen(viewModel: AuraViewModel) {
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 2
                     )
+
+                    Spacer(Modifier.height(8.dp))
+
+                    OutlinedTextField(
+                        value = selfFile,
+                        onValueChange = { selfFile = it.take(com.example.data.model.StaraiSelf.MAX_LENGTH) },
+                        label = { Text("Who she is (self file)") },
+                        supportingText = {
+                            Text("In her own words. Sent to Claude with every message, and used instead of the personality style above. Leave empty to use the style.")
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("identity_self_file"),
+                        minLines = 6
+                    )
+                    TextButton(
+                        onClick = { selfFile = com.example.data.model.StaraiSelf.DEFAULT },
+                        modifier = Modifier.testTag("identity_self_file_reset")
+                    ) { Text("Restore the agreed version") }
                 }
             }
 
@@ -446,7 +465,8 @@ fun IdentityScreen(viewModel: AuraViewModel) {
                         customDirectives = customDirectives,
                         voicePitch = pitch,
                         voiceSpeed = speed,
-                        autoSpeakResponses = autoSpeak
+                        autoSpeakResponses = autoSpeak,
+                        selfFile = selfFile
                     )
                     viewModel.updateIdentity(updated)
                     savedFeedback = true

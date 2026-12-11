@@ -229,7 +229,10 @@ internal fun AiIdentityConfig.forCloud(): AiIdentityConfig {
         responseLength = responseLength,
         // The default directive talks about "active goals and project constraints", which the
         // cloud never receives; sending it made Claude claim context it does not have.
-        customDirectives = ""
+        customDirectives = "",
+        // The self file is persona text the user writes for Claude on purpose; the Identity screen says
+        // it is sent with every message. Capped so a pasted wall of text can't bloat every request.
+        selfFile = selfFile.trim().take(com.example.data.model.StaraiSelf.MAX_LENGTH)
     )
 }
 
