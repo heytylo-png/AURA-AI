@@ -124,6 +124,24 @@ class StarHomeTest {
         assertFalse(viewModel.isGenerating.value)
     }
 
+    @Test fun handsFreeTalkShowsStarInHerOutfitAndEndsBackHome() {
+        val viewModel = open()
+        rule.onNodeWithTag("star_home_hands_free").performClick()
+        rule.waitUntil(5_000) { viewModel.driveMode.value }
+        assertTrue(viewModel.talkMode.value)
+        rule.onNodeWithTag("talk_screen").assertExists()
+        rule.onNodeWithTag("talk_star").assertExists()
+        // Close the mic so the loop doesn't run under the test.
+        rule.onNodeWithTag("drive_mute").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("end_drive").performClick()
+        rule.waitForIdle()
+        assertFalse(viewModel.driveMode.value)
+        assertFalse(viewModel.talkMode.value)
+        assertEquals(AuraTabs.STAR, viewModel.selectedTab.value)
+        rule.runOnUiThread { viewModel.setDriveMuted(false) }
+    }
+
     @Test fun moreReachesTheApartmentAndSettings() {
         val viewModel = open()
         rule.onNodeWithTag("nav_tab_more").performClick()

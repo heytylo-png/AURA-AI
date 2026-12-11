@@ -785,7 +785,7 @@ class AuraViewModel @JvmOverloads constructor(
         val text = com.example.voice.SpeechText.prepare(markdown)
         if (text.isBlank()) return
         val pitch = _identity.value.voicePitch
-        val speed = _identity.value.voiceSpeed * if (_driveMode.value) com.example.voice.DriveMode.SPEED_FACTOR else 1f
+        val speed = _identity.value.voiceSpeed * if (_driveMode.value && !_talkMode.value) com.example.voice.DriveMode.SPEED_FACTOR else 1f
         speechJob?.cancel()
         voiceManager.stopAll()
         if (!fromCloud || !_elevenLabsVoice.value || !cloudChatEnabled.value) {
@@ -1004,6 +1004,15 @@ class AuraViewModel @JvmOverloads constructor(
     /** After a drive: what Starai suggested and is waiting for a decision; null = nothing to show. */
     val driveSummary: StateFlow<String?> = _driveSummary.asStateFlow()
     fun clearDriveSummary() { _driveSummary.value = null }
+    private val _talkMode = MutableStateFlow(false)
+    /** The hands-free loop is running as talk mode (Star on screen in her outfit), not a drive. */
+    val talkMode: StateFlow<Boolean> = _talkMode.asStateFlow()
+
+    /**
+     * Talk mode: the drive's hands-free loop for just talking with Star at home. It continues the open
+     * chat, else the last talk-mode chat, else makes one. No Spotify opener, normal voice speed.
+     */
+    fun startTalk() = startDrive(talk = true)
 
     // ---- Spotify ----
     private val spotifyStore = com.example.spotify.SpotifyStore(application)
@@ -1141,15 +1150,17 @@ class AuraViewModel @JvmOverloads constructor(
      * open, it continues the last drive's chat, or makes one and remembers it. Voice replies are
      * always on while driving. The Spotify opener runs on its own and never touches the chat.
      */
-    fun startDrive() {
+    fun startDrive(talk: Boolean = false) {
         if (_driveMode.value) return
         stopVoice()
         _driveSummary.value = null
         driveNote = null
         driveStartedAt = System.currentTimeMillis()
-        startOpener()
+        _talkMode.value = talk
+        if (!talk) startOpener()
+        val lastKey = if (talk) "last_talk_session" else "last_session"
         viewModelScope.launch {
-            val lastDrive = drivePrefs.getLong("last_session", -1L).takeIf { it > 0 }
+            val lastDrive = drivePrefs.getLong(lastKey, -1L).takeIf { it > 0 }
             val existing = com.example.voice.DriveMode.sessionToContinue(_activeSession.value?.id, lastDrive) { id ->
                 chatRepository.getSessionById(id) != null
             }
@@ -1160,13 +1171,13 @@ class AuraViewModel @JvmOverloads constructor(
                 }
                 existing
             } else {
-                val title = com.example.voice.DriveMode.sessionTitle(driveStartedAt)
+                val title = if (talk) com.example.voice.DriveMode.talkSessionTitle(driveStartedAt) else com.example.voice.DriveMode.sessionTitle(driveStartedAt)
                 val newId = chatRepository.createNewSession(title = title, projectId = _activeProject.value?.id)
                 _activeSession.value = chatRepository.getSessionById(newId) ?: ChatSessionEntity(id = newId, title = title)
                 loadChatMessages()
                 newId
             }
-            drivePrefs.edit().putLong("last_session", id).apply()
+            drivePrefs.edit().putLong(lastKey, id).apply()
             driveSessionId = id
             _driveMode.value = true
         }
@@ -1181,8 +1192,10 @@ class AuraViewModel @JvmOverloads constructor(
         cancelSend()
         stopVoice()
         _driveMode.value = false
-        // Back to the chat the drive was in, with its spoken turns.
-        _selectedTab.value = 1
+        val wasTalk = _talkMode.value
+        _talkMode.value = false
+        // A drive returns to the chat it was in, with its spoken turns; talk mode returns to Star's home.
+        _selectedTab.value = if (wasTalk) com.example.ui.AuraTabs.STAR else com.example.ui.AuraTabs.CHAT
         val session = driveSessionId ?: return null
         driveSessionId = null
         return viewModelScope.launch {
@@ -1190,7 +1203,8 @@ class AuraViewModel @JvmOverloads constructor(
                 .mapNotNull { taskActionDao.getActionById(it) }
             val waiting = com.example.voice.DriveMode.waiting(actions).size
             _driveSummary.value = listOfNotNull(
-                com.example.voice.DriveMode.summary(_identity.value.name, waiting).takeIf { waiting > 0 },
+                (if (wasTalk) com.example.voice.DriveMode.talkSummary(_identity.value.name, waiting)
+                else com.example.voice.DriveMode.summary(_identity.value.name, waiting)).takeIf { waiting > 0 },
                 driveNote
             ).joinToString("\n\n").ifEmpty { null }
             driveNote = null
@@ -2009,6 +2023,7 @@ class AuraViewModel @JvmOverloads constructor(
                         getApplication(), db.savedMediaDao()
                     ) { _shareLibraryPictures.value && cloudChatEnabled.value } else null,
                     drive = _driveMode.value && !summarize,
+                    talk = _talkMode.value && !summarize,
                     summaryGuide = if (summarize) com.example.data.model.ChatSummary.guide() else null
                 ).collect { state ->
                     when (state) {

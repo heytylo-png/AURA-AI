@@ -212,6 +212,15 @@ fun StarHomeScreen(viewModel: AuraViewModel) {
                     Text("Type")
                 }
             }
+            // Hands-free: she listens, answers aloud and listens again, in her adult form and chosen outfit.
+            androidx.compose.material3.TextButton(
+                onClick = {
+                    viewModel.voiceManager.stopListening()
+                    viewModel.startTalk()
+                },
+                enabled = !generating,
+                modifier = Modifier.padding(top = 8.dp).testTag("star_home_hands_free")
+            ) { Text("Talk hands-free") }
         }
     }
 }

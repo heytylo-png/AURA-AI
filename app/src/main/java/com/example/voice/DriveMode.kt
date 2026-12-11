@@ -24,6 +24,26 @@ object DriveMode {
             "attention on the road, keep it very brief."
 
     /**
+     * What Starai is told in talk mode: the same hands-free voice loop as a drive, but the user is just
+     * talking with her (not driving), so no road rules and a little more room to talk.
+     */
+    const val TALK_GUIDE =
+        "TALK MODE: the user is talking with you out loud, hands-free, and everything you write is read aloud in your " +
+            "voice. This is the same conversation as before, so carry it on naturally (no fresh greeting). Keep your " +
+            "personality exactly as it is, just spoken: usually one to four sentences, like a real conversation, and longer " +
+            "only if they ask for a story or an explanation. No markdown, lists, headings, links, emoji or code, and nothing " +
+            "they'd need to look at or tap. Anything you propose with a tool (a to-do, a memory, a notebook entry) waits " +
+            "until talk mode ends, when they approve or dismiss it; say it's saved for later, never that it's done."
+
+    /** The title of a chat made for talk mode when none was open. */
+    fun talkSessionTitle(now: Long): String =
+        "Talk · " + java.text.SimpleDateFormat("MMM d, h:mm a", java.util.Locale.getDefault()).format(java.util.Date(now))
+
+    /** "Starai suggested 2 things while you talked." */
+    fun talkSummary(aiName: String, waiting: Int): String =
+        "$aiName suggested ${if (waiting == 1) "one thing" else "$waiting things"} while you talked. Nothing changes until you approve."
+
+    /**
      * Which chat a drive continues: the open one, else the last drive's chat if it still exists,
      * else null (a new chat is made once and remembered). A drive never starts a cold chat when one is open.
      */

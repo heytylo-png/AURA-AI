@@ -62,6 +62,8 @@ data class AiProviderRequest(
     val notebookEntries: List<NotebookReadEntry> = emptyList(),
     /** Drive mode is on: replies are spoken, short and unhurried. */
     val drive: Boolean = false,
+    /** With [drive]: hands-free talk mode rather than a drive (different spoken guide). */
+    val talk: Boolean = false,
     /** This request is "Summarize this chat": the task and template Claude is told (see ChatSummary.guide). */
     val summaryGuide: String? = null,
     /** Separately consented, read-only lookup; no library bytes leave the phone until requested. */
