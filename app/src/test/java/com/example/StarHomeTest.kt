@@ -11,6 +11,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AppDatabase
 import com.example.ui.AuraTabs
 import com.example.ui.MainScreen
+import com.example.ui.screens.StarHomeTalk
 import com.example.ui.theme.AuraTheme
 import com.example.viewmodel.AuraViewModel
 import org.junit.After
@@ -24,6 +25,25 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+
+/** Which reply the home screen shows for a Talk exchange. */
+class StarHomeTalkTest {
+    private val replies = listOf(100L to "old reply", 500L to "new reply")
+
+    @Test fun nothingBeforeATalk() {
+        assertNull(StarHomeTalk.replyToShow(null, generating = false, streaming = null, replies = replies))
+    }
+
+    @Test fun liveTextWhileSheWrites() {
+        assertEquals("typing", StarHomeTalk.replyToShow(400L, generating = true, streaming = "typing", replies = replies))
+        assertNull(StarHomeTalk.replyToShow(400L, generating = true, streaming = "", replies = replies))
+    }
+
+    @Test fun herFirstReplyAfterTheTalkNotAnOlderOne() {
+        assertEquals("new reply", StarHomeTalk.replyToShow(400L, generating = false, streaming = null, replies = replies))
+        assertNull(StarHomeTalk.replyToShow(600L, generating = false, streaming = null, replies = replies))
+    }
+}
 
 /** Back and the More highlight, as plain rules. */
 class AuraTabsTest {
@@ -86,16 +106,21 @@ class StarHomeTest {
         rule.onNodeWithTag("star_home_type").performClick()
         rule.waitForIdle()
         assertEquals(AuraTabs.CHAT, viewModel.selectedTab.value)
-        assertFalse(viewModel.voiceOnOpen.value)
     }
 
-    @Test fun talkOpensChatAndChatHandlesTheMicRequestOnce() {
+    @Test fun talkStaysOnStarsHome() {
         val viewModel = open()
         rule.onNodeWithTag("star_home_talk").performClick()
         rule.waitForIdle()
-        assertEquals(AuraTabs.CHAT, viewModel.selectedTab.value)
-        // Chat consumed the request (it asks for the mic, or starts listening), so it won't repeat.
-        assertFalse(viewModel.voiceOnOpen.value)
+        // Talk listens here (or asks for the mic); it never leaves her home.
+        assertEquals(AuraTabs.STAR, viewModel.selectedTab.value)
+        rule.onNodeWithTag("star_home").assertIsDisplayed()
+    }
+
+    @Test fun nothingHeardSendsNothing() {
+        val viewModel = open()
+        assertFalse(viewModel.sendFromHome("   "))
+        assertFalse(viewModel.isGenerating.value)
     }
 
     @Test fun moreReachesTheApartmentAndSettings() {

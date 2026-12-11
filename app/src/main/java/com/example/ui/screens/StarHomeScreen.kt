@@ -1,5 +1,10 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -10,12 +15,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,31 +34,95 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.example.data.model.Sender
+import com.example.ui.components.MarkdownText
 import com.example.ui.components.StaraiMascot
 import com.example.ui.components.StaraiMood
 import com.example.ui.theme.auraBackground
 import com.example.viewmodel.AuraViewModel
+import com.example.voice.VoiceState
+
+/** What the home screen shows under Star for one Talk exchange. Pure, so it's unit-tested. */
+object StarHomeTalk {
+    /** Her reply to show: the live text while she writes, else her newest reply since [sentAt]; null if none yet. */
+    fun replyToShow(sentAt: Long?, generating: Boolean, streaming: String?, replies: List<Pair<Long, String>>): String? {
+        if (sentAt == null) return null
+        if (generating) return streaming?.takeIf { it.isNotBlank() }
+        return replies.lastOrNull { it.first >= sentAt }?.second?.takeIf { it.isNotBlank() }
+    }
+}
 
 /**
- * Star's home: the first thing the app shows. Her chibi body, her name, and two ways to reach her:
- * Talk (opens chat with the mic on) and Type (opens chat). Everything else lives under More.
+ * Star's home: the first thing the app shows. Her chibi body, her name, and two ways to reach her.
+ * Talk keeps you here: she listens (your words show as you speak), the message sends by itself when
+ * you stop, and her reply appears under her and is read aloud. Anything she proposes still waits for
+ * approval in Chat. Type opens Chat.
  *
  * Her body shows her current mood (thinking while she writes, a reaction for a few seconds, asleep
  * late at night). Tapping her gets a small reaction.
  */
 @Composable
 fun StarHomeScreen(viewModel: AuraViewModel) {
+    val context = LocalContext.current
     val identity by viewModel.identity.collectAsState()
     val mood by viewModel.staraiMood.collectAsState()
     val mascotOn by viewModel.mascotEnabled.collectAsState()
+    val voiceState by viewModel.voiceManager.voiceState.collectAsState()
+    val generating by viewModel.isGenerating.collectAsState()
+    val streaming by viewModel.currentStreamingText.collectAsState()
+    val messages by viewModel.chatMessages.collectAsState()
     val name = identity.name.ifBlank { "Starai" }
     val shown = if (mascotOn) mood else StaraiMood.CONTENT
+
+    // One exchange at a time: what you said, and when it was sent (her reply is the first one after it).
+    var heard by rememberSaveable { mutableStateOf("") }
+    var sentAt by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    fun listen() {
+        heard = ""
+        viewModel.voiceManager.startListening(
+            onResult = { spoken ->
+                heard = spoken
+                val at = System.currentTimeMillis()
+                if (viewModel.sendFromHome(spoken)) sentAt = at
+            },
+            onPartial = { partial -> heard = partial },
+            onError = { reason -> viewModel.voiceNotice(reason) }
+        )
+    }
+
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) listen()
+    }
+
+    fun onTalk() {
+        when (voiceState) {
+            VoiceState.LISTENING -> viewModel.voiceManager.stopListening()
+            VoiceState.SPEAKING, VoiceState.PROCESSING -> viewModel.stopVoice()
+            VoiceState.IDLE -> {
+                if (generating) return
+                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
+                if (granted) listen() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+    }
+
+    val replies = remember(messages) { messages.filter { it.sender == Sender.AI }.map { it.timestamp to it.text } }
+    val reply = StarHomeTalk.replyToShow(sentAt, generating, streaming, replies)
 
     Box(
         modifier = Modifier
@@ -58,12 +132,12 @@ fun StarHomeScreen(viewModel: AuraViewModel) {
         contentAlignment = Alignment.Center
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             StaraiMascot(
                 mood = shown,
-                size = 240.dp,
+                size = if (sentAt == null) 240.dp else 180.dp,
                 modifier = Modifier
                     .testTag("star_home_body")
                     .clickable(
@@ -72,22 +146,62 @@ fun StarHomeScreen(viewModel: AuraViewModel) {
                         onClickLabel = "Poke $name"
                     ) { if (mascotOn) viewModel.reactMascot(StaraiMood.SMUG) }
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
             Text(
                 text = name,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onBackground
             )
-            Spacer(Modifier.height(32.dp))
+
+            // What you said (live while listening).
+            if (heard.isNotBlank()) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = "“$heard”",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontStyle = FontStyle.Italic,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("star_home_heard")
+                )
+            }
+
+            // Her reply, in a bubble under her.
+            if (sentAt != null && (reply != null || generating)) {
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(18.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("star_home_reply")
+                ) {
+                    if (reply != null) {
+                        MarkdownText(text = reply, color = MaterialTheme.colorScheme.onSurface)
+                    } else {
+                        Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                val (label, icon) = when (voiceState) {
+                    VoiceState.LISTENING -> "Listening… tap to stop" to Icons.Default.Stop
+                    VoiceState.SPEAKING, VoiceState.PROCESSING -> "Stop" to Icons.Default.Stop
+                    VoiceState.IDLE -> "Talk" to Icons.Default.Mic
+                }
                 Button(
-                    onClick = viewModel::talkFromHome,
+                    onClick = { onTalk() },
+                    enabled = voiceState != VoiceState.IDLE || !generating,
                     modifier = Modifier.height(52.dp).testTag("star_home_talk")
                 ) {
-                    Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Talk")
+                    Text(label)
                 }
                 OutlinedButton(
                     onClick = { viewModel.setSelectedTab(com.example.ui.AuraTabs.CHAT) },
