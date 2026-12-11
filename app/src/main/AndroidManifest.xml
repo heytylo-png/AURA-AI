@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Puts the next reminder back after the phone restarts. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Keeps a reply finishing for a few minutes after the user leaves the app (ReplyKeepAliveService). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- Saving a picture or video to the gallery on Android 9 and older (newer versions need no permission). -->
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
@@ -60,6 +62,10 @@
                 android:resource="@xml/shared_files" />
         </provider>
 
+        <service
+            android:name=".ai.ReplyKeepAliveService"
+            android:exported="false"
+            android:foregroundServiceType="shortService" />
         <receiver
             android:name=".reminders.ReminderAlarmReceiver"
             android:exported="false" />
