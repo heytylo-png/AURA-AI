@@ -1,0 +1,12 @@
+{
+  "model": "gpt-image-2",
+  "quality": "medium",
+  "pieces": [
+    {
+      "piece": "under_hair",
+      "file": "outfits/painter_coat/under_hair.png",
+      "regions": "tools/masks/hair_moving.png"
+    }
+  ],
+  "errors": []
+}
