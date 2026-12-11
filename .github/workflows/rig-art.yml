@@ -27,7 +27,7 @@ jobs:
       - name: Install Pillow
         run: python3 -m pip install --quiet pillow
 
-      - name: Make face pieces
+      - name: Make the pieces
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
         # Pieces listed in tools/run_pieces.txt (one per line) are redone alone; otherwise every job runs.
@@ -37,7 +37,7 @@ jobs:
         run: |
           git config user.name "aura-rig-bot"
           git config user.email "aura-rig-bot@users.noreply.github.com"
-          git add art/starai-rig/parts art/starai-rig/previews art/starai-rig/tools/face_run.json
+          git add art/starai-rig
           git diff --cached --quiet && { echo "Nothing new."; exit 0; }
           git commit -m "Rig art: face pieces from run ${{ github.run_id }} [rig-output]"
           git push

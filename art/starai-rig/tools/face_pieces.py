@@ -88,8 +88,13 @@ def main():
     key = os.environ.get("OPENAI_API_KEY", "")
     if not key or key == "not-set":
         sys.exit("OPENAI_API_KEY is not set.")
-    spec = json.load(open(os.path.join(ROOT, "tools", "face_jobs.json")))
-    wanted = set(sys.argv[1:])
+    args = sys.argv[1:]
+    jobs_file = "face_jobs.json"
+    if len(args) >= 2 and args[0] == "--jobs":
+        jobs_file, args = args[1], args[2:]
+    spec = json.load(open(os.path.join(ROOT, "tools", jobs_file)))
+    stem = jobs_file.replace("_jobs.json", "")
+    wanted = set(args)
     jobs = [j for j in spec["jobs"] if not wanted or j["piece"] in wanted][:MAX_JOBS]
 
     master = Image.open(os.path.join(ROOT, spec["source"])).convert("RGBA")
@@ -105,7 +110,10 @@ def main():
     for job in jobs:
         piece = job["piece"]
         # OpenAI's mask: transparent where it may repaint. Slightly larger than the patch we keep.
-        keep = region_mask(master.size, job["regions"], spec)
+        if "mask_file" in job:
+            keep = Image.open(os.path.join(ROOT, job["mask_file"])).convert("L")
+        else:
+            keep = region_mask(master.size, job["regions"], spec)
         grow = keep.filter(ImageFilter.MaxFilter(9))
         m_big = grow.crop((cx0, cy0, cx1, cy1)).resize((EDIT_SIZE, EDIT_SIZE))
         openai_mask = Image.new("RGBA", (EDIT_SIZE, EDIT_SIZE), (0, 0, 0, 255))
@@ -123,18 +131,25 @@ def main():
         alpha = keep.filter(ImageFilter.GaussianBlur(FEATHER))
         piece_img = patch_rgb.convert("RGBA")
         piece_img.putalpha(alpha)
-        path = os.path.join(ROOT, "parts", f"face_{piece}.png")
-        piece_img.save(path)
-        run["pieces"].append({"piece": piece, "file": f"parts/face_{piece}.png", "regions": job["regions"]})
+        rel = job.get("out", f"parts/{stem}_{piece}.png")
+        if job.get("full_canvas"):
+            # The master with only the masked area replaced: an opaque layer to draw other pieces on.
+            full = master.copy()
+            full.alpha_composite(piece_img)
+            piece_img = full
+        os.makedirs(os.path.dirname(os.path.join(ROOT, rel)), exist_ok=True)
+        piece_img.save(os.path.join(ROOT, rel))
+        run["pieces"].append({"piece": piece, "file": rel, "regions": job.get("regions", job.get("mask_file"))})
         print(f"{piece}: ok", flush=True)
 
     # Preview: the master face, then every piece on it.
     tiles = [("resting (master)", master)]
-    shown = [{"piece": j["piece"], "file": f"parts/face_{j['piece']}.png"} for j in spec["jobs"]
-             if os.path.exists(os.path.join(ROOT, "parts", f"face_{j['piece']}.png"))]
+    shown = [{"piece": j["piece"], "file": j.get("out", f"parts/{stem}_{j['piece']}.png")} for j in spec["jobs"]
+             if os.path.exists(os.path.join(ROOT, j.get("out", f"parts/{stem}_{j['piece']}.png")))]
     for p in shown:
         im = master.copy()
-        im.alpha_composite(Image.open(os.path.join(ROOT, p["file"])))
+        layer = Image.open(os.path.join(ROOT, p["file"])).convert("RGBA")
+        im = layer if layer.getextrema()[3][0] == 255 else (im.alpha_composite(layer) or im)
         tiles.append((p["piece"], im))
     tw, th = 300, 300
     cols = 4
@@ -142,15 +157,15 @@ def main():
     sheet = Image.new("RGB", (cols * tw, rows * (th + 28)), (40, 40, 46))
     d = ImageDraw.Draw(sheet)
     font = ImageFont.load_default()
-    fx0, fy0, fx1, fy1 = 372, 200, 672, 500  # the face itself
+    fx0, fy0, fx1, fy1 = spec.get("preview_box", [372, 200, 672, 500])
     for i, (label, im) in enumerate(tiles):
         x, y = (i % cols) * tw, (i // cols) * (th + 28)
         bg = Image.new("RGBA", im.size, (210, 210, 214, 255))
         bg.alpha_composite(im)
         sheet.paste(bg.crop((fx0, fy0, fx1, fy1)).convert("RGB").resize((tw, th)), (x, y + 28))
         d.text((x + 8, y + 8), label, fill=(240, 240, 240), font=font)
-    sheet.save(os.path.join(ROOT, "previews", "face_preview.png"))
-    json.dump(run, open(os.path.join(ROOT, "tools", "face_run.json"), "w"), indent=2)
+    sheet.save(os.path.join(ROOT, "previews", f"{stem}_preview.png"))
+    json.dump(run, open(os.path.join(ROOT, "tools", f"{stem}_run.json"), "w"), indent=2)
     if run["errors"]:
         print(f"{len(run['errors'])} piece(s) failed; see tools/face_run.json")
 
