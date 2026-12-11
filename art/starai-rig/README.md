@@ -41,4 +41,12 @@ Each piece in `manifest.json` has `"status"`:
 
 `tools/face_pieces.py` makes the face pieces listed in `tools/face_jobs.json`. Each piece is a patch: only its masked regions (eyes and brows, mouth, cheeks) are repainted by an OpenAI image edit. Everything else comes from the master unchanged, so every piece lines up exactly.
 
-It runs in GitHub Actions (`.github/workflows/rig-art.yml`) whenever a branch named `rig-art-run/...` is pushed with changes under `tools/`. To redo only some pieces, list them in `tools/run_pieces.txt`, one per line. The results are committed back to the same branch.
+It runs in GitHub Actions (`.github/workflows/rig-art.yml`) whenever a branch named `rig-art-run/...` is pushed with changes under `tools/`. To make pieces, put what to run in `tools/run_pieces.txt` (piece names, or `--jobs hair_jobs.json`); without that file nothing paid runs, and the file is removed after the run. The results are committed back to the same branch.
+
+## The rig and the preview video
+
+`rig.json` lists the layers in draw order (back to front), what each is attached to, where it swings from (`pivot`), how it bends (`bend`: no movement at the root, growing to full over `length` pixels), and how it moves (`physics`: a damped spring with a natural frequency, damping and wind strength, plus a short delay so pieces don't move in lockstep). The app will read the same file.
+
+`tools/render_rig.py OUT.mp4` turns it into a preview video; `--rest-check` also confirms that with nothing moving she looks like the master picture.
+
+The hair: `tools/cut_hair.py` cuts the pieces, the cloud job `tools/hair_jobs.json` paints what's under the moving strands, and `tools/clean_under.py` removes ghost edges and keeps the original picture everywhere except under the strands. Run them in that order.

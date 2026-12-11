@@ -322,6 +322,159 @@
       "status": "approved",
       "added": "2026-12-11",
       "approved": "2026-12-11"
+    },
+    {
+      "file": "parts/hair_ahoge.png",
+      "label": "ahoge strand (bounces most)",
+      "kind": "part",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11",
+      "made_by": "tools/cut_hair.py (cut from the painter coat master)",
+      "pivot": [
+        503,
+        62
+      ]
+    },
+    {
+      "file": "parts/hair_bangs_center.png",
+      "label": "center bangs, the main fringe over her forehead",
+      "kind": "part",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11",
+      "made_by": "tools/cut_hair.py (cut from the painter coat master)",
+      "pivot": [
+        521,
+        150
+      ]
+    },
+    {
+      "file": "parts/hair_front_lock_r.png",
+      "label": "front lock framing her right cheek (left side of the picture)",
+      "kind": "part",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11",
+      "made_by": "tools/cut_hair.py (cut from the painter coat master)",
+      "pivot": [
+        414,
+        212
+      ]
+    },
+    {
+      "file": "parts/hair_front_lock_l.png",
+      "label": "front lock framing her left cheek (right side of the picture)",
+      "kind": "part",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11",
+      "made_by": "tools/cut_hair.py (cut from the painter coat master)",
+      "pivot": [
+        630,
+        212
+      ]
+    },
+    {
+      "file": "parts/hair_side_tuft_r.png",
+      "label": "side tuft, outer hair on her right (left side of the picture)",
+      "kind": "part",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11",
+      "made_by": "tools/cut_hair.py (cut from the painter coat master)",
+      "pivot": [
+        372,
+        205
+      ]
+    },
+    {
+      "file": "parts/hair_side_tuft_l.png",
+      "label": "side tuft, outer hair on her left (right side of the picture)",
+      "kind": "part",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11",
+      "made_by": "tools/cut_hair.py (cut from the painter coat master)",
+      "pivot": [
+        676,
+        205
+      ]
+    },
+    {
+      "file": "parts/hair_crown_back.png",
+      "label": "crown and back hair: moves only with her head",
+      "kind": "part",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11",
+      "made_by": "tools/cut_hair.py (cut from the painter coat master)"
+    },
+    {
+      "file": "outfits/painter_coat/under_hair.png",
+      "label": "Painter coat figure with the moving hair taken off and what's behind painted in (forehead, inner hair, background); drawn first",
+      "kind": "outfit",
+      "outfit": "painter_coat",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11",
+      "made_by": "tools/hair_jobs.json (OpenAI edit) + tools/clean_under.py"
+    },
+    {
+      "file": "reference/ref_hair_segmentation.png",
+      "label": "Owner's hair segmentation diagram (labels are from the viewer's side)",
+      "kind": "reference",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "approved",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "previews/hair_segmentation.png",
+      "label": "How the hair was split, coloured like the owner's diagram",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "previews/hair_motion.mp4",
+      "label": "10-second preview: only her hair moving, in a gentle breeze",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-11"
     }
   ],
   "piece_fields": {
