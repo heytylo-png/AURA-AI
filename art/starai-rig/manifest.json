@@ -1,0 +1,35 @@
+{
+  "about": "Labels for every piece of Star's rig art. See README.md for naming and rules.",
+  "canvas": null,
+  "base": null,
+  "pieces": [
+    {
+      "file": "reference/ref_outfit_painter_coat.png",
+      "label": "Painter coat, approved full-body art (standing straight, arms down)",
+      "kind": "reference",
+      "size": [1024, 1536],
+      "status": "approved",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "reference/ref_outfit_cardigan.png",
+      "label": "Cozy cardigan, approved full-body art (hands in pockets, legs crossed)",
+      "kind": "reference",
+      "size": [1024, 1536],
+      "status": "approved",
+      "added": "2026-12-11"
+    }
+  ],
+  "piece_fields": {
+    "file": "path inside art/starai-rig",
+    "label": "what the piece is, in plain words",
+    "kind": "reference | base | part | outfit",
+    "outfit": "outfit key, for outfit pieces only",
+    "parent": "the piece it moves with (for example eye_iris_l moves with head_face)",
+    "above": "the piece it sits on top of",
+    "pivot": "[x, y] on the canvas where it turns from",
+    "size": "[width, height] in pixels",
+    "status": "draft | approved | replaced",
+    "added": "date"
+  }
+}
