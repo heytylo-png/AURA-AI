@@ -926,6 +926,8 @@ class AuraViewModel @JvmOverloads constructor(
         val voicePitch = identityPrefs.getFloat("voicePitch", 1.0f)
         val voiceSpeed = identityPrefs.getFloat("voiceSpeed", 1.05f)
         val autoSpeak = identityPrefs.getBoolean("autoSpeakResponses", false)
+        // Absent on older installs: they get Star's agreed self file.
+        val selfFile = identityPrefs.getString("selfFile", null) ?: com.example.data.model.StaraiSelf.DEFAULT
 
         return AiIdentityConfig(
             name = name,
@@ -935,7 +937,8 @@ class AuraViewModel @JvmOverloads constructor(
             customDirectives = customDirectives,
             voicePitch = voicePitch,
             voiceSpeed = voiceSpeed,
-            autoSpeakResponses = autoSpeak
+            autoSpeakResponses = autoSpeak,
+            selfFile = selfFile
         )
     }
 
@@ -949,6 +952,7 @@ class AuraViewModel @JvmOverloads constructor(
             .putFloat("voicePitch", config.voicePitch)
             .putFloat("voiceSpeed", config.voiceSpeed)
             .putBoolean("autoSpeakResponses", config.autoSpeakResponses)
+            .putString("selfFile", config.selfFile)
             .apply()
     }
 
