@@ -171,6 +171,7 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
                     onNavigateToApartment = { viewModel.setSelectedTab(AuraTabs.APARTMENT) }
                 )
                 AuraTabs.MORE -> com.example.ui.screens.MoreScreen(viewModel = viewModel)
+                AuraTabs.CLOSET -> com.example.ui.screens.ClosetScreen(viewModel = viewModel)
                 1 -> ChatScreen(viewModel = viewModel)
                 2 -> ProjectsScreen(
                     viewModel = viewModel,

@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assignment
+import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
@@ -56,6 +57,7 @@ fun MoreScreen(viewModel: AuraViewModel) {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
         )
         MoreRow(Icons.Default.Home, "$name's apartment", "more_apartment") { viewModel.setSelectedTab(AuraTabs.APARTMENT) }
+        MoreRow(Icons.Default.Checkroom, "$name's closet", "more_closet") { viewModel.setSelectedTab(AuraTabs.CLOSET) }
         MoreRow(Icons.Default.Person, "Who $name is", "more_identity") { viewModel.setSelectedTab(AuraTabs.IDENTITY) }
         MoreRow(Icons.Default.Psychology, "Memory", "more_memory") { viewModel.setSelectedTab(AuraTabs.MEMORY) }
         HorizontalDivider(Modifier.padding(vertical = 4.dp))

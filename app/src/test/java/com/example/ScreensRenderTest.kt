@@ -68,7 +68,8 @@ class ScreensRenderTest {
         com.example.ui.AuraTabs.TASKS to "tasks",
         com.example.ui.AuraTabs.MEMORY to "memory",
         com.example.ui.AuraTabs.DASHBOARD to "dashboard",
-        com.example.ui.AuraTabs.MORE to "more"
+        com.example.ui.AuraTabs.MORE to "more",
+        com.example.ui.AuraTabs.CLOSET to "closet"
     )
 
     private fun seed(app: Application) = runBlocking {

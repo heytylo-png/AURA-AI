@@ -346,6 +346,15 @@ fun ChatScreen(viewModel: AuraViewModel) {
         }
     }
 
+    // A suggestion from Star's closet: fill the box (the user still decides whether to send it).
+    val chatDraft by viewModel.chatDraft.collectAsState()
+    LaunchedEffect(chatDraft) {
+        chatDraft?.let { draft ->
+            inputText = draft
+            viewModel.consumeChatDraft()
+        }
+    }
+
     // Smoothly auto-scroll when new messages are added to the conversation
     LaunchedEffect(messages.size) {
         if (totalItemCount > 0) {

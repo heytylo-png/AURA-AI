@@ -1687,6 +1687,39 @@ class AuraViewModel @JvmOverloads constructor(
         _selectedTab.value = tabIndex
     }
 
+    private val wardrobePrefs by lazy { getApplication<Application>().getSharedPreferences("aura_wardrobe", android.content.Context.MODE_PRIVATE) }
+    private val _wardrobe = MutableStateFlow(loadWardrobe())
+    /** What Star is wearing, why, and since when. She changes it herself (see [com.example.ai.OutfitTag]). */
+    val wardrobe: StateFlow<com.example.ai.WardrobeState> = _wardrobe.asStateFlow()
+
+    private fun loadWardrobe(): com.example.ai.WardrobeState {
+        val prefs = getApplication<Application>().getSharedPreferences("aura_wardrobe", android.content.Context.MODE_PRIVATE)
+        val outfit = com.example.ai.Outfit.of(prefs.getString("outfit", null)) ?: com.example.ai.Outfit.DEFAULT
+        return com.example.ai.WardrobeState(outfit, prefs.getString("reason", null), prefs.getString("since", null))
+    }
+
+    /** Applies Star's choice from a reply's tag, with her reason. */
+    private fun wearOutfit(choice: com.example.ai.OutfitTag.Choice) {
+        val since = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        wardrobePrefs.edit()
+            .putString("outfit", choice.outfit.key)
+            .putString("reason", choice.reason)
+            .putString("since", since)
+            .apply()
+        _wardrobe.value = com.example.ai.WardrobeState(choice.outfit, choice.reason, since)
+    }
+
+    /** "Suggest" in Star's closet: puts a suggestion in the chat box for the user to send (or not). She decides. */
+    fun suggestOutfit(outfit: com.example.ai.Outfit) {
+        _chatDraft.value = "How about the ${outfit.title.lowercase()} today?"
+        _selectedTab.value = com.example.ui.AuraTabs.CHAT
+    }
+
+    private val _chatDraft = MutableStateFlow<String?>(null)
+    /** Text to put in Chat's message box once (e.g. an outfit suggestion); Chat clears it. */
+    val chatDraft: StateFlow<String?> = _chatDraft.asStateFlow()
+    fun consumeChatDraft() { _chatDraft.value = null }
+
     /** Set just before a Talk message from Star's home is sent; read and cleared by [sendMessage]. */
     private var speakNextReply = false
 
@@ -1969,6 +2002,7 @@ class AuraViewModel @JvmOverloads constructor(
                         com.example.ai.CloudItems.from(dao.getAll(), dao.getFolders(), programDao.getAll())
                     } else null,
                     allowExpressions = _expressionStickers.value && !summarize,
+                    wardrobe = if (summarize) null else _wardrobe.value,
                     notebook = com.example.ai.CloudNotebook.from(sharedNotebook),
                     notebookEntries = com.example.ai.CloudNotebook.readEntries(sharedNotebook),
                     libraryView = if (_shareLibraryPictures.value && !summarize) com.example.ai.PhoneLibraryImageView(
@@ -1980,7 +2014,7 @@ class AuraViewModel @JvmOverloads constructor(
                     when (state) {
                         is HybridAiState.Starting -> {}
                         is HybridAiState.Streaming -> {
-                            _currentStreamingText.value = com.example.ai.ExpressionTag.stripStreaming(state.text)
+                            _currentStreamingText.value = com.example.ai.ExpressionTag.stripStreaming(com.example.ai.OutfitTag.stripStreaming(state.text))
                             _streamingModelUsed.value = state.modelUsed
                             // New text means the search is done and Claude is writing again.
                             _streamingActivity.value = null
@@ -2010,8 +2044,11 @@ class AuraViewModel @JvmOverloads constructor(
                                 actionId = taskActionDao.insertAction(cardToSave)
                             }
 
+                            // Star's <<outfit:...>> choice is applied here and never reaches the chat.
+                            val outfitTagged = com.example.ai.OutfitTag.parse(state.fullText)
+                            if (!summarize && state.modelUsed == AiModelUsed.CLOUD) outfitTagged.choice?.let(::wearOutfit)
                             // The <<mood:...>> tag never reaches the chat; its expression is kept only when allowed.
-                            val tagged = com.example.ai.ExpressionTag.parse(state.fullText).let { parsed ->
+                            val tagged = com.example.ai.ExpressionTag.parse(outfitTagged.text).let { parsed ->
                                 if (!summarize) parsed
                                 else parsed.copy(
                                     text = if (summaryDraft != null) {

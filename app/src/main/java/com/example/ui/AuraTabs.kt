@@ -14,9 +14,10 @@ object AuraTabs {
     const val APARTMENT = 6
     const val DASHBOARD = 7
     const val MORE = 8
+    const val CLOSET = 9
 
     /** Screens opened from More: Back returns to More rather than straight home. */
-    val OPENED_FROM_MORE = setOf(PROJECTS, TASKS, MEMORY, IDENTITY, APARTMENT, DASHBOARD)
+    val OPENED_FROM_MORE = setOf(PROJECTS, TASKS, MEMORY, IDENTITY, APARTMENT, DASHBOARD, CLOSET)
 
     /** Where Back goes from [tab]; null when Back should leave the app (already home). */
     fun backFrom(tab: Int): Int? = when (tab) {
