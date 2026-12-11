@@ -754,6 +754,15 @@ class AuraViewModel @JvmOverloads constructor(
         _elevenLabsVoice.value = enabled
     }
 
+    private val _quickVoiceModel = MutableStateFlow(privacyPrefs.getBoolean("quick_voice_model", true))
+    /** Spoken conversation uses the relay's quicker, cheaper model (on by default). Typed chat never does. */
+    val quickVoiceModel: StateFlow<Boolean> = _quickVoiceModel.asStateFlow()
+
+    fun setQuickVoiceModel(enabled: Boolean) {
+        privacyPrefs.edit().putBoolean("quick_voice_model", enabled).apply()
+        _quickVoiceModel.value = enabled
+    }
+
     private val relaySpeech by lazy {
         com.example.voice.RelaySpeech(BuildConfig.AURA_RELAY_URL, relayAuth, getApplication<Application>().cacheDir)
     }
@@ -2035,6 +2044,8 @@ class AuraViewModel @JvmOverloads constructor(
                     ) { _shareLibraryPictures.value && cloudChatEnabled.value } else null,
                     drive = _driveMode.value && !summarize,
                     talk = _talkMode.value && !summarize,
+                    // Spoken conversation (drives, talk mode, Talk on Star's home) may use the quicker model.
+                    quick = _quickVoiceModel.value && !summarize && (_driveMode.value || speakThisReply),
                     summaryGuide = if (summarize) com.example.data.model.ChatSummary.guide() else null
                 ).collect { state ->
                     when (state) {

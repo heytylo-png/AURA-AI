@@ -64,6 +64,8 @@ data class AiProviderRequest(
     val drive: Boolean = false,
     /** With [drive]: hands-free talk mode rather than a drive (different spoken guide). */
     val talk: Boolean = false,
+    /** Spoken conversation: the relay may answer with its quicker, cheaper model (not when writing a program). */
+    val quick: Boolean = false,
     /** This request is "Summarize this chat": the task and template Claude is told (see ChatSummary.guide). */
     val summaryGuide: String? = null,
     /** Separately consented, read-only lookup; no library bytes leave the phone until requested. */

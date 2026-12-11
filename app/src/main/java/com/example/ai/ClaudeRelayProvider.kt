@@ -100,6 +100,7 @@ class ClaudeRelayProvider(
             .apply { if (request.allowMedia) put("media", true) }
             .apply { if (request.allowLibrarySave) put("library", true) }
             .apply { if (request.allowPrograms) put("programs", true) }
+            .apply { if (request.quick) put("quick", true) }
             .apply { if (request.allowSavePicture) put("madePicture", true) }
             .apply { if (request.libraryView != null) put("view_library", true) }
             .apply {

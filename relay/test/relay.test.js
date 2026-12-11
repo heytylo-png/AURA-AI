@@ -206,7 +206,7 @@ test("request bodies are validated", () => {
 
   assert.deepEqual(
     validateChatBody({ messages: [{ role: "user", content: "a", extra: 1 }, { role: "assistant", content: "b" }, { role: "user", content: "c" }] }),
-    { system: undefined, messages: [{ role: "user", content: "a" }, { role: "assistant", content: "b" }, { role: "user", content: "c" }], actions: false, web: false, fetch: false, media: false, library: false, programs: false, madePicture: false, notebook: [] }
+    { system: undefined, messages: [{ role: "user", content: "a" }, { role: "assistant", content: "b" }, { role: "user", content: "c" }], actions: false, web: false, fetch: false, media: false, library: false, programs: false, quick: false, madePicture: false, notebook: [] }
   );
   assert.throws(() => validateChatBody({ messages: [{ role: "user", content: "x" }], actions: "yes" }), RelayError);
 });
@@ -1742,7 +1742,7 @@ test("spend: Claude cost comes from reported usage, including cache and web sear
     input_tokens: 1_000_000, cache_creation_input_tokens: 1_000_000, cache_read_input_tokens: 1_000_000,
     output_tokens: 1_000_000, web_search_requests: 3,
   });
-  assert.equal(Math.round(usd * 100) / 100, 14.73);
+  assert.equal(Math.round(usd * 100) / 100, 14.63);
   assert.equal(SPEND.claudeCostUsd({}), 0);
   assert.equal(SPEND.claudeCostUsd({ input_tokens: -5, output_tokens: NaN }), 0);
   assert.equal(SPEND.speechCostUsd(1000), 0.05);
@@ -1842,4 +1842,35 @@ test("usage endpoint: signed-in user sees today's spending and the cap; it needs
 
   const health = await (await handle(new Request("https://relay.example/health"), env)).json();
   assert.equal(health.limits, true);
+});
+
+// ---- Quick model for spoken conversation ----
+import { chatModel } from "../src/index.js";
+
+test("quick: spoken requests use the quick model, except when Claude may write a program", () => {
+  assert.equal(chatModel({}, { quick: true }), "claude-haiku-5-5");
+  assert.equal(chatModel({}, { quick: false }), "claude-sonnet-5-5");
+  assert.equal(chatModel({}, { quick: true, programs: true }), "claude-sonnet-5-5");
+  assert.equal(chatModel({ ANTHROPIC_QUICK_MODEL: "x-quick", ANTHROPIC_MODEL: "x-main" }, { quick: true }), "x-quick");
+  assert.equal(chatModel({ ANTHROPIC_MODEL: "x-main" }, {}), "x-main");
+});
+
+test("quick: Haiku is priced at its own rates, with the long-prompt tier past 100k tokens", () => {
+  const short = SPEND.claudeCostUsd({ input_tokens: 50_000, output_tokens: 50_000 }, "claude-haiku-5-5");
+  assert.equal(Math.round(short * 1e6) / 1e6, 0.03);
+  const long = SPEND.claudeCostUsd({ input_tokens: 150_000, output_tokens: 1000 }, "claude-haiku-5-5");
+  assert.equal(Math.round(long * 1e6) / 1e6, 0.0775);
+  assert.equal(SPEND.claudeCostUsd({ output_tokens: 1_000_000 }, "something-new"), 10, "unknown models are priced as Sonnet");
+});
+
+test("quick: the flag reaches Claude as the quick model and must be a boolean", async () => {
+  const { handle, env, calls } = setup();
+  const token = await makeToken();
+  const res = await post(handle, env, { token, body: { messages: [{ role: "user", content: "hi" }], quick: true } });
+  assert.equal(res.status, 200);
+  await res.text();
+  const sent = JSON.parse(calls.find((c) => c.url.startsWith("https://api.anthropic.com")).init.body);
+  assert.equal(sent.model, "claude-haiku-5-5");
+  const bad = await post(handle, env, { token, body: { messages: [{ role: "user", content: "hi" }], quick: "yes" } });
+  assert.equal(bad.status, 400);
 });

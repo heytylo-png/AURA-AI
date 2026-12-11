@@ -12,12 +12,22 @@
 /** Default daily cap, in dollars. Override with the DAILY_SPEND_LIMIT_USD var. */
 export const DEFAULT_DAILY_SPEND_LIMIT_USD = 3;
 
-/** Claude Sonnet 5.5, USD per million tokens (Anthropic list price). */
+/** Claude Sonnet 5.5, USD per million tokens (Anthropic list price; cache reads halved on 2026-10-07). */
 export const CLAUDE_PRICES = {
   input: 2.0,
   cacheWrite: 2.5,
-  cacheRead: 0.2,
+  cacheRead: 0.1,
   output: 10.0,
+};
+
+/**
+ * Claude Haiku 5.5 (the quick model for spoken conversation), USD per million tokens. Priced by prompt
+ * length: a prompt over 100,000 tokens pays [long] for the whole request.
+ */
+export const HAIKU_PRICES = {
+  short: { input: 0.1, cacheWrite: 0.125, cacheRead: 0.01, output: 0.5 },
+  long: { input: 0.5, cacheWrite: 0.625, cacheRead: 0.05, output: 2.5 },
+  longFrom: 100_000,
 };
 
 /** Anthropic web search: $10 per 1,000 searches. */
@@ -36,14 +46,18 @@ export const MEDIA_ESTIMATE_USD = {
 
 const MICROS = 1_000_000;
 
-/** What one Claude reply cost, from its reported usage. */
-export function claudeCostUsd(usage = {}) {
+/** What one Claude reply cost, from its reported usage. Unknown models are priced as Sonnet (the higher). */
+export function claudeCostUsd(usage = {}, model = "") {
   const n = (k) => (Number.isFinite(usage[k]) && usage[k] > 0 ? usage[k] : 0);
+  const prompt = n("input_tokens") + n("cache_creation_input_tokens") + n("cache_read_input_tokens");
+  const p = /haiku/i.test(model)
+    ? (prompt > HAIKU_PRICES.longFrom ? HAIKU_PRICES.long : HAIKU_PRICES.short)
+    : CLAUDE_PRICES;
   const tokens =
-    (n("input_tokens") * CLAUDE_PRICES.input +
-      n("cache_creation_input_tokens") * CLAUDE_PRICES.cacheWrite +
-      n("cache_read_input_tokens") * CLAUDE_PRICES.cacheRead +
-      n("output_tokens") * CLAUDE_PRICES.output) / MICROS;
+    (n("input_tokens") * p.input +
+      n("cache_creation_input_tokens") * p.cacheWrite +
+      n("cache_read_input_tokens") * p.cacheRead +
+      n("output_tokens") * p.output) / MICROS;
   return tokens + n("web_search_requests") * WEB_SEARCH_USD;
 }
 
