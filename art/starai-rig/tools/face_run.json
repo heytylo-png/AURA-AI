@@ -1,0 +1,31 @@
+{
+  "model": "gpt-image-2",
+  "quality": "medium",
+  "pieces": [
+    {
+      "piece": "eyes_brow_up",
+      "file": "parts/face_eyes_brow_up.png",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ]
+    },
+    {
+      "piece": "eyes_soft",
+      "file": "parts/face_eyes_soft.png",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ]
+    },
+    {
+      "piece": "eyes_wide",
+      "file": "parts/face_eyes_wide.png",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ]
+    }
+  ],
+  "errors": []
+}

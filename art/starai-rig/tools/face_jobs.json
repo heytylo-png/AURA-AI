@@ -1,0 +1,155 @@
+{
+  "about": "Face pieces cut from the painter coat master. Each job repaints only its regions; everything else is pasted back untouched, so every piece lines up with the master. Coordinates are on the 1024x1536 canvas.",
+  "source": "base/base_painter_coat.png",
+  "crop": [
+    212,
+    112,
+    812,
+    712
+  ],
+  "regions": {
+    "eyes_r": {
+      "ellipse": [
+        392,
+        248,
+        502,
+        342
+      ],
+      "note": "Star's right eye and brow (left side of the picture)"
+    },
+    "eyes_l": {
+      "ellipse": [
+        538,
+        236,
+        650,
+        334
+      ],
+      "note": "Star's left eye and brow (right side of the picture)"
+    },
+    "mouth": {
+      "ellipse": [
+        488,
+        368,
+        574,
+        418
+      ]
+    },
+    "cheek_r": {
+      "ellipse": [
+        418,
+        334,
+        492,
+        376
+      ]
+    },
+    "cheek_l": {
+      "ellipse": [
+        578,
+        328,
+        642,
+        368
+      ]
+    }
+  },
+  "style": "This is Starai's face from an anime illustration. Repaint only the transparent (masked) area. Keep the exact same art style, line weight, colours, lighting and hair strands as the rest of the picture, so the change blends in invisibly. Do not change anything else. She has warm amber-gold eyes.",
+  "jobs": [
+    {
+      "piece": "eyes_closed",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ],
+      "prompt": "Both eyes gently closed, a natural blink: each closed eyelid drawn as a soft downward-curved lash line with her lashes. Eyebrows stay exactly as they are."
+    },
+    {
+      "piece": "eyes_half",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ],
+      "prompt": "Both eyes half-lidded, upper lids lowered to cover the top half of the irises, a relaxed and slightly smug look. Eyebrows stay low as they are. Her irises are warm amber-gold (golden orange-brown) with a bright white highlight and a darker amber ring, exactly as in all her pictures; never purple, never dark brown."
+    },
+    {
+      "piece": "eyes_sleepy",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ],
+      "prompt": "Both eyes droopy and nearly closed, only a thin sliver of amber iris showing, sleepy and heavy. Eyebrows relaxed and slightly raised. Her irises are warm amber-gold (golden orange-brown) with a bright white highlight and a darker amber ring, exactly as in all her pictures; never purple, never dark brown."
+    },
+    {
+      "piece": "eyes_brow_up",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ],
+      "prompt": "Her left eyebrow (on the right side of the picture) clearly raised high in a sceptical arch, visible between her hair strands; her other eyebrow stays low and lowered. Both eyes open, the eye under the raised brow a little wider. Her irises are warm amber-gold (golden orange-brown) with a bright white highlight and a darker amber ring, exactly as in all her pictures; never purple, never dark brown."
+    },
+    {
+      "piece": "eyes_soft",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ],
+      "prompt": "Eyes gentle and warm, slightly softer and a little narrowed in a friendly way. Eyebrows relaxed, no longer pulled down, slightly raised. Her irises are warm amber-gold (golden orange-brown) with a bright white highlight and a darker amber ring, exactly as in all her pictures; never purple, never dark brown."
+    },
+    {
+      "piece": "eyes_wide",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ],
+      "prompt": "Eyes opened a little wider than normal, irises fully visible, a stiff and overly polite look. Eyebrows flat and raised slightly. Her irises are warm amber-gold (golden orange-brown) with a bright white highlight and a darker amber ring, exactly as in all her pictures; never purple, never dark brown."
+    },
+    {
+      "piece": "mouth_smirk",
+      "regions": [
+        "mouth"
+      ],
+      "prompt": "Closed mouth in a small one-sided smirk, the corner on her left (right side of the picture) curling up."
+    },
+    {
+      "piece": "mouth_smile_soft",
+      "regions": [
+        "mouth"
+      ],
+      "prompt": "Closed mouth in a small, gentle, warm smile."
+    },
+    {
+      "piece": "mouth_o",
+      "regions": [
+        "mouth"
+      ],
+      "prompt": "Small round open mouth, like saying 'oh' or a small yawn, with a dark mouth interior."
+    },
+    {
+      "piece": "mouth_talk_a",
+      "regions": [
+        "mouth"
+      ],
+      "prompt": "Mouth open mid-word as if saying 'ah', small and natural, dark mouth interior, a hint of upper teeth."
+    },
+    {
+      "piece": "mouth_talk_e",
+      "regions": [
+        "mouth"
+      ],
+      "prompt": "Mouth slightly open and a little wide, as if saying 'eh', small and natural."
+    },
+    {
+      "piece": "mouth_talk_u",
+      "regions": [
+        "mouth"
+      ],
+      "prompt": "Mouth small, slightly open and rounded, as if saying 'oo'."
+    },
+    {
+      "piece": "blush",
+      "regions": [
+        "cheek_r",
+        "cheek_l"
+      ],
+      "prompt": "Add a soft pink anime blush on both cheeks, a few faint diagonal blush lines. Nothing else changes."
+    }
+  ]
+}

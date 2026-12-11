@@ -1,0 +1,43 @@
+name: Rig art
+
+# Makes Starai's rig pieces with OpenAI image edits (art/starai-rig/tools). Runs only when a branch
+# named rig-art-run/... is pushed, and commits the results back to that branch. Never runs on PRs,
+# so the OpenAI key is never exposed to pull-request code.
+on:
+  push:
+    branches: ['rig-art-run/**']
+    paths: ['art/starai-rig/tools/**', '.github/workflows/rig-art.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rig-art-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  face:
+    if: "!contains(github.event.head_commit.message, '[rig-output]')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Pillow
+        run: python3 -m pip install --quiet pillow
+
+      - name: Make face pieces
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        # Pieces listed in tools/run_pieces.txt (one per line) are redone alone; otherwise every job runs.
+        run: python3 art/starai-rig/tools/face_pieces.py $(cat art/starai-rig/tools/run_pieces.txt 2>/dev/null)
+
+      - name: Commit the pieces back to this branch
+        run: |
+          git config user.name "aura-rig-bot"
+          git config user.email "aura-rig-bot@users.noreply.github.com"
+          git add art/starai-rig/parts art/starai-rig/previews art/starai-rig/tools/face_run.json
+          git diff --cached --quiet && { echo "Nothing new."; exit 0; }
+          git commit -m "Rig art: face pieces from run ${{ github.run_id }} [rig-output]"
+          git push

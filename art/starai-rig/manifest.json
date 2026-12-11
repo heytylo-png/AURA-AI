@@ -1,13 +1,22 @@
 {
   "about": "Labels for every piece of Star's rig art. See README.md for naming and rules.",
-  "canvas": null,
-  "base": null,
+  "canvas": [
+    1024,
+    1536
+  ],
+  "base": {
+    "face_master": "base/base_painter_coat.png",
+    "framing": "top of head to mid-thigh, camera at chest height, straight on (owner's choice, from the Animates screenshot)"
+  },
   "pieces": [
     {
       "file": "reference/ref_outfit_painter_coat.png",
       "label": "Painter coat, approved full-body art (standing straight, arms down)",
       "kind": "reference",
-      "size": [1024, 1536],
+      "size": [
+        1024,
+        1536
+      ],
       "status": "approved",
       "added": "2026-12-11"
     },
@@ -15,9 +24,304 @@
       "file": "reference/ref_outfit_cardigan.png",
       "label": "Cozy cardigan, approved full-body art (hands in pockets, legs crossed)",
       "kind": "reference",
-      "size": [1024, 1536],
+      "size": [
+        1024,
+        1536
+      ],
       "status": "approved",
       "added": "2026-12-11"
+    },
+    {
+      "file": "base/base_painter_coat.png",
+      "label": "Painter coat, master picture in the rig framing. Its face is Star's one shared face.",
+      "kind": "base",
+      "outfit": "painter_coat",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "approved",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "base/base_cardigan.png",
+      "label": "Cozy cardigan, master picture in the rig framing. Head sits a few pixels lower and right of the painter coat; shared face pieces get a measured offset.",
+      "kind": "base",
+      "outfit": "cardigan",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "approved",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "reference/ref_expressions.png",
+      "label": "Expression sheet (reference for shapes, not cut directly): neutral listening, smirk, brow up, soft, stiff and formal, sleepy.",
+      "kind": "reference",
+      "size": [
+        1536,
+        1024
+      ],
+      "status": "approved",
+      "added": "2026-12-11",
+      "expressions": {
+        "neutral_listening": "resting face: guarded, brows low (owner confirmed this is her face)",
+        "smirk": "one-sided smile, half-lidded",
+        "brow_up": "one brow raised, sceptical",
+        "soft": "warm, small smile, blush",
+        "stiff_formal": "wide-eyed, flat mouth: formal politeness means something's wrong",
+        "sleepy": "half-closed eyes, small open mouth, yawn bubbles"
+      }
+    },
+    {
+      "file": "parts/face_eyes_closed.png",
+      "label": "both eyes closed (blink)",
+      "kind": "part",
+      "parent": "head",
+      "above": "base",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "approved",
+      "added": "2026-12-11",
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
+    },
+    {
+      "file": "parts/face_eyes_half.png",
+      "label": "both eyes half-lidded (smug, smirk)",
+      "kind": "part",
+      "parent": "head",
+      "above": "base",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "approved",
+      "added": "2026-12-11",
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
+    },
+    {
+      "file": "parts/face_eyes_sleepy.png",
+      "label": "both eyes droopy, nearly closed (sleepy)",
+      "kind": "part",
+      "parent": "head",
+      "above": "base",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "approved",
+      "added": "2026-12-11",
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
+    },
+    {
+      "file": "parts/face_eyes_brow_up.png",
+      "label": "her left brow raised, sceptical (brow up)",
+      "kind": "part",
+      "parent": "head",
+      "above": "base",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "approved",
+      "added": "2026-12-11",
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
+    },
+    {
+      "file": "parts/face_eyes_soft.png",
+      "label": "eyes gentle and warm, brows relaxed (soft)",
+      "kind": "part",
+      "parent": "head",
+      "above": "base",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "approved",
+      "added": "2026-12-11",
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
+    },
+    {
+      "file": "parts/face_eyes_wide.png",
+      "label": "eyes a little wide, brows raised (stiff and formal)",
+      "kind": "part",
+      "parent": "head",
+      "above": "base",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "approved",
+      "added": "2026-12-11",
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
+    },
+    {
+      "file": "parts/face_mouth_smirk.png",
+      "label": "closed one-sided smirk",
+      "kind": "part",
+      "parent": "head",
+      "above": "base",
+      "regions": [
+        "mouth"
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "approved",
+      "added": "2026-12-11",
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
+    },
+    {
+      "file": "parts/face_mouth_smile_soft.png",
+      "label": "closed gentle smile",
+      "kind": "part",
+      "parent": "head",
+      "above": "base",
+      "regions": [
+        "mouth"
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "approved",
+      "added": "2026-12-11",
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
+    },
+    {
+      "file": "parts/face_mouth_o.png",
+      "label": "small round open mouth (oh, yawn)",
+      "kind": "part",
+      "parent": "head",
+      "above": "base",
+      "regions": [
+        "mouth"
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "approved",
+      "added": "2026-12-11",
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
+    },
+    {
+      "file": "parts/face_mouth_talk_a.png",
+      "label": "talking: 'ah'",
+      "kind": "part",
+      "parent": "head",
+      "above": "base",
+      "regions": [
+        "mouth"
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "approved",
+      "added": "2026-12-11",
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
+    },
+    {
+      "file": "parts/face_mouth_talk_e.png",
+      "label": "talking: 'eh'",
+      "kind": "part",
+      "parent": "head",
+      "above": "base",
+      "regions": [
+        "mouth"
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "approved",
+      "added": "2026-12-11",
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
+    },
+    {
+      "file": "parts/face_mouth_talk_u.png",
+      "label": "talking: 'oo'",
+      "kind": "part",
+      "parent": "head",
+      "above": "base",
+      "regions": [
+        "mouth"
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "approved",
+      "added": "2026-12-11",
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
+    },
+    {
+      "file": "parts/face_blush.png",
+      "label": "soft blush on both cheeks",
+      "kind": "part",
+      "parent": "head",
+      "above": "base",
+      "regions": [
+        "cheek_r",
+        "cheek_l"
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "approved",
+      "added": "2026-12-11",
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
+    },
+    {
+      "file": "previews/face_preview.png",
+      "label": "Preview sheet of every face piece on the master face",
+      "kind": "reference",
+      "status": "approved",
+      "added": "2026-12-11",
+      "approved": "2026-12-11"
     }
   ],
   "piece_fields": {
