@@ -81,6 +81,8 @@ object AuraPrompt {
         notebook: CloudNotebook? = null,
         /** The user is driving: short, spoken, unhurried replies (see [com.example.voice.DriveMode]). */
         drive: Boolean = false,
+        /** With [drive]: it's talk mode (hands-free at home), not a drive. */
+        talk: Boolean = false,
         /** This request is "Summarize this chat" (see [com.example.data.model.ChatSummary]): the task and template. */
         summaryGuide: String? = null
     ): String = buildString {
@@ -108,7 +110,7 @@ object AuraPrompt {
                     "picture belongs with a set they keep together (e.g. \"Starai stickers\"), using the same folder name each time." else "")
         )
         if (summaryGuide != null) appendLine(summaryGuide)
-        if (drive) appendLine(com.example.voice.DriveMode.GUIDE)
+        if (drive) appendLine(if (talk) com.example.voice.DriveMode.TALK_GUIDE else com.example.voice.DriveMode.GUIDE)
         // Nothing to see while driving, so no stickers either.
         if (expressions && !drive) appendLine(EXPRESSION_GUIDE)
         if (wardrobe != null && summaryGuide == null) appendLine(WardrobePrompt.guide(wardrobe))

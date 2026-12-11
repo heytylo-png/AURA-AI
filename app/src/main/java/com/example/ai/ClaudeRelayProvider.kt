@@ -88,6 +88,7 @@ class ClaudeRelayProvider(
                     wardrobe = request.wardrobe,
                     notebook = request.notebook,
                     drive = request.drive,
+                    talk = request.talk,
                     summaryGuide = request.summaryGuide
                 )
             )

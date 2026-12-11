@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -83,6 +84,9 @@ fun DriveScreen(viewModel: AuraViewModel) {
     val muted by viewModel.driveMuted.collectAsState()
     val pushToTalk by viewModel.drivePushToTalk.collectAsState()
     val silenceMs by viewModel.driveSilenceMs.collectAsState()
+    // Talk mode: the same loop at home, with Star on screen in the outfit she chose.
+    val talk by viewModel.talkMode.collectAsState()
+    val wardrobe by viewModel.wardrobe.collectAsState()
     var misses by remember { mutableIntStateOf(0) }
     var holding by remember { mutableStateOf(false) }
     // What's been heard so far, waiting for the pause to end (hands-free only).
@@ -205,8 +209,8 @@ fun DriveScreen(viewModel: AuraViewModel) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black)
-            .testTag("drive_screen")
+            .then(if (talk) Modifier.background(Color(0xFF1A1A1C)) else Modifier.background(Color.Black))
+            .testTag(if (talk) "talk_screen" else "drive_screen")
             .safeDrawingPadding()
     ) {
         Column(
@@ -214,20 +218,41 @@ fun DriveScreen(viewModel: AuraViewModel) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("Driving with ${identity.name}", color = Color(0xFF9A9A9A), fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp))
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    Modifier.size(180.dp).scale(scale).clip(CircleShape).background(ring.copy(alpha = 0.25f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(Modifier.size(110.dp).clip(CircleShape).background(ring))
+            Text(
+                (if (talk) "Talking with " else "Driving with ") + identity.name,
+                color = Color(0xFF9A9A9A), fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp)
+            )
+            if (talk) {
+                // Star herself, in the outfit she picked; a small ring under her shows listening/speaking.
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f, fill = false)) {
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(wardrobe.outfit.drawable),
+                        contentDescription = "${identity.name} in the ${wardrobe.outfit.title.lowercase()}",
+                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                        modifier = Modifier.weight(1f, fill = false).heightIn(max = 420.dp).testTag("talk_star")
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(14.dp).scale(scale).clip(CircleShape).background(ring))
+                        Spacer(Modifier.width(10.dp))
+                        Text(status, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("drive_status"))
+                    }
                 }
-                Spacer(Modifier.height(32.dp))
-                Text(status, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("drive_status"))
+            } else {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier.size(180.dp).scale(scale).clip(CircleShape).background(ring.copy(alpha = 0.25f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(Modifier.size(110.dp).clip(CircleShape).background(ring))
+                    }
+                    Spacer(Modifier.height(32.dp))
+                    Text(status, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("drive_status"))
+                }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 val buttonShape = RoundedCornerShape(20.dp)
-                val talkModifier = Modifier.fillMaxWidth().height(96.dp).clip(buttonShape)
+                val talkModifier = Modifier.fillMaxWidth().height(if (talk) 72.dp else 96.dp).clip(buttonShape)
                 if (!hasMic) {
                     Box(
                         talkModifier.background(Color(0xFF2A2A2A)).combinedClickable(onClick = { micPermission.launch(Manifest.permission.RECORD_AUDIO) }),
@@ -298,8 +323,8 @@ fun DriveScreen(viewModel: AuraViewModel) {
                     onClick = { viewModel.endDrive() },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A), contentColor = Color.White),
                     shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.fillMaxWidth().height(72.dp).testTag("end_drive")
-                ) { Text("End drive", fontSize = 22.sp) }
+                    modifier = Modifier.fillMaxWidth().height(if (talk) 56.dp else 72.dp).testTag("end_drive")
+                ) { Text(if (talk) "End talk" else "End drive", fontSize = 22.sp) }
             }
         }
     }

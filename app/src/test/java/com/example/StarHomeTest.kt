@@ -124,6 +124,30 @@ class StarHomeTest {
         assertFalse(viewModel.isGenerating.value)
     }
 
+    @Test fun handsFreeTalkShowsStarInHerOutfitAndEndsBackHome() {
+        // Same setup as the drive screen test: mic allowed, drive prefs clean, a chat to continue.
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        app.getSharedPreferences("aura_drive", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        kotlinx.coroutines.runBlocking {
+            AppDatabase.getInstance(app).chatSessionDao().insertSession(com.example.data.model.ChatSessionEntity(title = "Evening"))
+        }
+        val viewModel = open()
+        rule.onNodeWithTag("star_home_hands_free").assertExists().performClick()
+        rule.waitUntil(10_000) { viewModel.driveMode.value }
+        assertTrue(viewModel.talkMode.value)
+        rule.onNodeWithTag("talk_screen").assertExists()
+        rule.onNodeWithTag("talk_star").assertExists()
+        // Close the mic so the loop doesn't run under the test.
+        rule.onNodeWithTag("drive_mute").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("end_drive").performClick()
+        rule.waitForIdle()
+        assertFalse(viewModel.driveMode.value)
+        assertFalse(viewModel.talkMode.value)
+        assertEquals(AuraTabs.STAR, viewModel.selectedTab.value)
+        rule.runOnUiThread { viewModel.setDriveMuted(false) }
+    }
+
     @Test fun moreReachesTheApartmentAndSettings() {
         val viewModel = open()
         rule.onNodeWithTag("nav_tab_more").performClick()
