@@ -9,7 +9,7 @@ Nothing here goes into the app yet. Pieces are copied into the app only once the
 | Folder | What goes in it |
 |---|---|
 | `reference/` | Approved art used as reference only, never animated directly. |
-| `base/` | The canon base picture: one standard pose that every outfit and every movement is built on. |
+| `base/` | One master picture per outfit, all in the same framing (top of head to mid-thigh, camera at chest height, straight on). Pieces are cut from these. The painter coat's face is her one shared face. |
 | `parts/` | Pieces shared by every outfit: face, eyes, brows, mouths, hair, skin. |
 | `outfits/<outfit>/` | Pieces that belong to one outfit: clothes, and arms or legs where clothes cover them. The folder name matches the outfit's key in `ai/Wardrobe.kt` (`painter_coat`, `cardigan`). |
 
