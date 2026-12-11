@@ -88,9 +88,10 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved",
       "added": "2026-12-11",
-      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)"
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/face_eyes_half.png",
@@ -106,9 +107,10 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved",
       "added": "2026-12-11",
-      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)"
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/face_eyes_sleepy.png",
@@ -124,9 +126,10 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved",
       "added": "2026-12-11",
-      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)"
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/face_eyes_brow_up.png",
@@ -142,9 +145,10 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved",
       "added": "2026-12-11",
-      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)"
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/face_eyes_soft.png",
@@ -160,9 +164,10 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved",
       "added": "2026-12-11",
-      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)"
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/face_eyes_wide.png",
@@ -178,9 +183,10 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved",
       "added": "2026-12-11",
-      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)"
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/face_mouth_smirk.png",
@@ -195,9 +201,10 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved",
       "added": "2026-12-11",
-      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)"
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/face_mouth_smile_soft.png",
@@ -212,9 +219,10 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved",
       "added": "2026-12-11",
-      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)"
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/face_mouth_o.png",
@@ -229,9 +237,10 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved",
       "added": "2026-12-11",
-      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)"
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/face_mouth_talk_a.png",
@@ -246,9 +255,10 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved",
       "added": "2026-12-11",
-      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)"
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/face_mouth_talk_e.png",
@@ -263,9 +273,10 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved",
       "added": "2026-12-11",
-      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)"
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/face_mouth_talk_u.png",
@@ -280,9 +291,10 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved",
       "added": "2026-12-11",
-      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)"
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/face_blush.png",
@@ -298,16 +310,18 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved",
       "added": "2026-12-11",
-      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)"
+      "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
+      "approved": "2026-12-11"
     },
     {
       "file": "previews/face_preview.png",
       "label": "Preview sheet of every face piece on the master face",
       "kind": "reference",
-      "status": "draft",
-      "added": "2026-12-11"
+      "status": "approved",
+      "added": "2026-12-11",
+      "approved": "2026-12-11"
     }
   ],
   "piece_fields": {
