@@ -15,6 +15,9 @@ ELEVENLABS_MODEL = "eleven_flash_v2_5"
 # workflow adds it when the AURA_USAGE_KV_ID repository secret is set (see relay/README.md).
 DAILY_CHAT_LIMIT = "300"
 DAILY_SPEAK_LIMIT = "150"
+# Estimated dollars per user per day across Claude, speech, images, videos and listening (see
+# src/spend.js). Once reached, paid requests are refused until midnight UTC. "0" turns it off.
+DAILY_SPEND_LIMIT_USD = "3"
 # Web search (only when the user turns it on in the app): searches per reply, and replies with
 # web search per user per day. Each search is billed by Anthropic (about $10 per 1,000).
 WEB_SEARCH_MAX_USES = "3"

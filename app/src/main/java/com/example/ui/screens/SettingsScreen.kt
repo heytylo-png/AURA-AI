@@ -715,6 +715,28 @@ fun SettingsScreen(
                         )
                     }
 
+                    // Today's estimated spending against the relay's daily cap.
+                    val spendToday by viewModel.spendToday.collectAsState()
+                    androidx.compose.runtime.LaunchedEffect(Unit) { if (viewModel.relayConfigured) viewModel.refreshSpendToday() }
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = spendToday ?: "Today's spending: not checked yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp).testTag("spend_today")
+                        )
+                        androidx.compose.material3.TextButton(
+                            onClick = viewModel::refreshSpendToday,
+                            enabled = viewModel.relayConfigured,
+                            modifier = Modifier.testTag("spend_today_refresh")
+                        ) { Text("Check") }
+                    }
+
                     // Claude relay access ID: the owner adds it to the relay's allowlist once.
                     val relayAccessId by viewModel.relayAccessId.collectAsState()
                     val relayAccessStatus by viewModel.relayAccessStatus.collectAsState()

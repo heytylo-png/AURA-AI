@@ -759,6 +759,22 @@ class AuraViewModel @JvmOverloads constructor(
     }
     private var speechJob: kotlinx.coroutines.Job? = null
 
+    private val relayUsage by lazy { com.example.ai.RelayUsage(BuildConfig.AURA_RELAY_URL, relayAuth) }
+    private val _spendToday = MutableStateFlow<String?>(null)
+    /** Settings line: today's estimated spending and the daily cap, or why it couldn't be checked. */
+    val spendToday: StateFlow<String?> = _spendToday.asStateFlow()
+
+    /** Asks the relay for today's spending (only the sign-in token is sent). */
+    fun refreshSpendToday() {
+        _spendToday.value = "Checking today's spending…"
+        viewModelScope.launch {
+            _spendToday.value = relayUsage.today().fold(
+                onSuccess = { it.describe() },
+                onFailure = { "Couldn't check today's spending: ${it.message}" }
+            )
+        }
+    }
+
     /**
      * Reads a reply aloud. The ElevenLabs voice is used only for replies that came from Claude
      * ([fromCloud]) and only when it is switched on; on failure the phone's voice reads it instead.

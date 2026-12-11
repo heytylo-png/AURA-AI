@@ -7,7 +7,9 @@ Anthropic API key inside the (public) APK.
   listed in `ALLOWED_UIDS`; streams Claude's reply back unchanged.
 - `POST /v1/speak`: same sign-in; turns up to 1,500 characters of text into speech with
   ElevenLabs (fixed voice and model) and returns MP3 audio.
-- `GET /health`: shows only whether chat and speech are configured.
+- `GET /health`: shows only whether chat and speech are configured, and `limits`: whether the
+  daily caps below are on.
+- `GET /v1/usage`: for the signed-in user, today's estimated spending and the cap (shown in Aura's Settings).
 
 Each allowed user may make 15 chat and 15 speech requests per minute.
 
@@ -16,6 +18,13 @@ it needs a place to keep the counts. To turn it on, create a KV namespace in the
 dashboard (Storage & Databases -> KV -> Create), copy its ID into a repository secret named
 `AURA_USAGE_KV_ID`, and re-run the relay deployment. Without the secret the relay works as
 before, with only the per-minute limits.
+
+Daily spending cap (`DAILY_SPEND_LIMIT_USD`, default $3 per user per day, same KV store): the relay
+estimates what each request costs (Claude from the token usage it reports, speech by characters,
+images, videos and listening by a fixed estimate; prices in `src/spend.js`) and refuses paid
+requests with `daily_spend` once the day's total reaches the cap, until midnight UTC. Set it to
+`"0"` to turn it off. It is an estimate: keep the spend limits in the Anthropic, ElevenLabs and
+OpenAI consoles as the hard backstop.
 
 The model (`claude-sonnet-5-5`) and output limit are fixed in `wrangler.toml`, so the
 app cannot request a different model or very long outputs.
