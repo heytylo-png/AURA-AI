@@ -20,6 +20,8 @@
 //   ALLOWED_UIDS        secret, comma-separated Firebase user IDs ("access IDs" shown in Aura's Settings)
 //   FIREBASE_PROJECT_ID var, the Firebase project the app signs in to
 //   ANTHROPIC_MODEL     var, default claude-sonnet-5-5
+//   ANTHROPIC_QUICK_MODEL var, default claude-haiku-5-5: used when the app marks a request "quick"
+//                       (spoken conversation), except when Claude may write a program
 //   MAX_OUTPUT_TOKENS   var, default 2048
 //   DAILY_CHAT_LIMIT    var, default 300: chat requests per user per day (needs the USAGE binding)
 //   DAILY_SPEAK_LIMIT   var, default 150: speech requests per user per day (needs the USAGE binding)
@@ -42,6 +44,13 @@ const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
 const DEFAULT_MODEL = "claude-sonnet-5-5";
+const DEFAULT_QUICK_MODEL = "claude-haiku-5-5";
+
+/** The model for one chat request: the quick model for spoken conversation, else the main one. */
+export function chatModel(env, chat) {
+  if (chat?.quick && !chat.programs) return env.ANTHROPIC_QUICK_MODEL || DEFAULT_QUICK_MODEL;
+  return env.ANTHROPIC_MODEL || DEFAULT_MODEL;
+}
 const DEFAULT_MAX_OUTPUT_TOKENS = 2048;
 const MAX_MESSAGES = 40;
 const MAX_TOTAL_CHARS = 100_000;
@@ -735,6 +744,9 @@ export function validateChatBody(body) {
   if (body.programs !== undefined && typeof body.programs !== "boolean") {
     throw new RelayError(400, "invalid_request", "programs must be true or false.");
   }
+  if (body.quick !== undefined && typeof body.quick !== "boolean") {
+    throw new RelayError(400, "invalid_request", "quick must be true or false.");
+  }
   if (body.madePicture !== undefined && typeof body.madePicture !== "boolean") {
     throw new RelayError(400, "invalid_request", "madePicture must be true or false.");
   }
@@ -773,6 +785,7 @@ export function validateChatBody(body) {
     media: body.media === true,
     library: body.library === true,
     programs: body.programs === true,
+    quick: body.quick === true,
     madePicture: body.madePicture === true,
     ...(body.view_library === true ? { viewLibrary: true } : {}),
     ...(turnContext ? { turnContext } : {}),
@@ -868,11 +881,11 @@ export function logUsage(body, model, log = (line) => console.log(line), onUsage
   }));
 }
 
-function anthropicRequest({ env, system, messages, tools, oneToolCall, programs, turnContext }) {
+function anthropicRequest({ env, system, messages, tools, oneToolCall, programs, turnContext, model }) {
   const baseMaxTokens = Number(env.MAX_OUTPUT_TOKENS) || DEFAULT_MAX_OUTPUT_TOKENS;
   const cached = withCacheBreakpoints(system, messages, turnContext);
   return {
-    model: env.ANTHROPIC_MODEL || DEFAULT_MODEL,
+    model: model || env.ANTHROPIC_MODEL || DEFAULT_MODEL,
     max_tokens: programs ? Math.max(baseMaxTokens, PROGRAM_MAX_OUTPUT_TOKENS) : baseMaxTokens,
     ...(cached.system ? { system: cached.system } : {}),
     messages: cached.messages,
@@ -1092,6 +1105,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
           },
           body: JSON.stringify(anthropicRequest({
             env, system, messages, tools, oneToolCall, programs: chat.programs, turnContext: chat.turnContext,
+            model: chatModel(env, chat),
           })),
         });
         if (upstream.status === 401) {
@@ -1137,7 +1151,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         }
         if (!upstream.body) throw new RelayError(502, "upstream_error", "Claude API returned an empty response.");
         return new Response(
-          logUsage(upstream.body, env.ANTHROPIC_MODEL || DEFAULT_MODEL, undefined, (usage) => addSpend(env.USAGE, uid, claudeCostUsd(usage), now())),
+          logUsage(upstream.body, chatModel(env, chat), undefined, (usage) => addSpend(env.USAGE, uid, claudeCostUsd(usage, chatModel(env, chat)), now())),
           { status: upstream.status, headers: upstream.headers }
         );
       }

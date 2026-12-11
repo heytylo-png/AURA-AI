@@ -715,6 +715,32 @@ fun SettingsScreen(
                         )
                     }
 
+                    // Quicker, cheaper model for spoken conversation.
+                    val quickVoiceModel by viewModel.quickVoiceModel.collectAsState()
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Quicker model when talking", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Spoken conversation (Talk, talk mode, drives) uses Claude Haiku: faster replies, much cheaper. Typed chat, and anything where she writes a program, keeps the main model.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = quickVoiceModel,
+                            onCheckedChange = viewModel::setQuickVoiceModel,
+                            enabled = cloudChatEnabled,
+                            colors = auraSwitchColors(),
+                            modifier = Modifier.testTag("quick_voice_model_switch")
+                        )
+                    }
+
                     // Today's estimated spending against the relay's daily cap.
                     val spendToday by viewModel.spendToday.collectAsState()
                     androidx.compose.runtime.LaunchedEffect(Unit) { if (viewModel.relayConfigured) viewModel.refreshSpendToday() }

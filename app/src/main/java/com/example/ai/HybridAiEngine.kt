@@ -133,6 +133,7 @@ class HybridAiEngine(
         /** Drive mode is on. */
         drive: Boolean = false,
         talk: Boolean = false,
+        quick: Boolean = false,
         /** "Summarize this chat": the task and template for Claude (see ChatSummary.guide); null = a normal message. */
         summaryGuide: String? = null,
         libraryView: LibraryImageView? = null
@@ -258,6 +259,7 @@ class HybridAiEngine(
             notebookEntries = notebookEntries,
             drive = drive,
             talk = talk,
+            quick = quick,
             summaryGuide = summaryGuide
         ).forCloud(sharePersonalContext).copy(
             openTodos = sharedTodos.take(CloudTodos.MAX),
