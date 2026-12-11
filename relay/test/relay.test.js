@@ -180,7 +180,7 @@ test("health reports configuration without secrets", async () => {
   const { handle, env } = setup();
   const res = await handle(new Request("https://relay.example/health"), env);
   const body = await res.json();
-  assert.deepEqual(body, { ok: true, speech: false, media: false });
+  assert.deepEqual(body, { ok: true, speech: false, media: false, limits: false });
   assert.ok(!JSON.stringify(body).includes("sk-test"));
 });
 
@@ -1732,4 +1732,114 @@ test("caching: turn_context must be a string", async () => {
   const { handle, env } = setup();
   const res = await post(handle, env, { token: await makeToken(), body: { messages: [{ role: "user", content: "Hi" }], turn_context: 5 } });
   assert.equal(res.status, 400);
+});
+
+// ---- Daily spending cap (spend.js) ----
+import * as SPEND from "../src/spend.js";
+
+test("spend: Claude cost comes from reported usage, including cache and web searches", () => {
+  const usd = SPEND.claudeCostUsd({
+    input_tokens: 1_000_000, cache_creation_input_tokens: 1_000_000, cache_read_input_tokens: 1_000_000,
+    output_tokens: 1_000_000, web_search_requests: 3,
+  });
+  assert.equal(Math.round(usd * 100) / 100, 14.73);
+  assert.equal(SPEND.claudeCostUsd({}), 0);
+  assert.equal(SPEND.claudeCostUsd({ input_tokens: -5, output_tokens: NaN }), 0);
+  assert.equal(SPEND.speechCostUsd(1000), 0.05);
+  assert.equal(SPEND.mediaCostUsd("video", 8), 0.8);
+  assert.equal(SPEND.mediaCostUsd("unknown"), 0);
+});
+
+test("spend: the cap setting defaults to $3, accepts a number, and 0 turns it off", async () => {
+  assert.equal(SPEND.spendLimitUsd({}), 3);
+  assert.equal(SPEND.spendLimitUsd({ DAILY_SPEND_LIMIT_USD: "5.5" }), 5.5);
+  assert.equal(SPEND.spendLimitUsd({ DAILY_SPEND_LIMIT_USD: "lots" }), 3);
+  const store = fakeStore();
+  await SPEND.addSpend(store, "u", 10, NOW);
+  assert.equal(await SPEND.withinSpendLimit(store, "u", 0, NOW), true);
+  assert.equal(await SPEND.withinSpendLimit(null, "u", 1, NOW), true);
+});
+
+test("spend: counts per user and per UTC day", async () => {
+  const store = fakeStore();
+  await SPEND.addSpend(store, "a", 1.25, NOW);
+  await SPEND.addSpend(store, "a", 0.5, NOW);
+  assert.equal(await SPEND.spentTodayUsd(store, "a", NOW), 1.75);
+  assert.equal(await SPEND.spentTodayUsd(store, "b", NOW), 0);
+  assert.equal(await SPEND.spentTodayUsd(store, "a", NOW + 86_400_000), 0);
+  assert.equal(store.puts[0].options.expirationTtl, 2 * 86400);
+});
+
+test("spend: a finished Claude stream is added to today's spending", async () => {
+  const stream = [
+    'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":100000,"cache_read_input_tokens":0}}}\n\n',
+    'event: message_delta\ndata: {"type":"message_delta","usage":{"output_tokens":10000,"server_tool_use":{"web_search_requests":1}}}\n\n',
+    "event: message_stop\ndata: {}\n\n",
+  ].join("");
+  const { handle, env } = setup({ upstream: () => new Response(stream, { headers: { "content-type": "text/event-stream" } }) });
+  env.USAGE = fakeStore();
+  const res = await post(handle, env, { token: await makeToken() });
+  assert.equal(res.status, 200);
+  await res.text();
+  // 100k input ($0.20) + 10k output ($0.10) + 1 search ($0.01)
+  assert.equal(Math.round((await SPEND.spentTodayUsd(env.USAGE, ALLOWED, NOW)) * 100) / 100, 0.31);
+});
+
+test("spend: once the cap is reached, chat and speech are refused with daily_spend", async () => {
+  const { handle, env, calls } = setup();
+  env.USAGE = fakeStore();
+  env.DAILY_SPEND_LIMIT_USD = "1";
+  env.ELEVENLABS_API_KEY = "el-key";
+  env.ELEVENLABS_VOICE_ID = "voice";
+  await SPEND.addSpend(env.USAGE, ALLOWED, 1, NOW);
+  const token = await makeToken();
+  const before = calls.filter((c) => c.url.startsWith("https://api.anthropic.com")).length;
+  const chat = await post(handle, env, { token });
+  assert.equal(chat.status, 429);
+  const body = await chat.json();
+  assert.equal(body.error.type, "daily_spend");
+  assert.match(body.error.message, /\$1\.00/);
+  assert.equal(calls.filter((c) => c.url.startsWith("https://api.anthropic.com")).length, before, "Claude was not called");
+
+  const speak = await handle(new Request("https://relay.example/v1/speak", {
+    method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({ text: "hi" }),
+  }), env);
+  assert.equal(speak.status, 429);
+  assert.equal((await speak.json()).error.type, "daily_spend");
+});
+
+test("spend: speech adds its characters; another user is unaffected by someone's cap", async () => {
+  const { handle, env } = setup();
+  env.USAGE = fakeStore();
+  env.ELEVENLABS_API_KEY = "el-key";
+  env.ELEVENLABS_VOICE_ID = "voice";
+  const res = await handle(new Request("https://relay.example/v1/speak", {
+    method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${await makeToken()}` },
+    body: JSON.stringify({ text: "x".repeat(1000) }),
+  }), env);
+  assert.equal(res.status, 200);
+  assert.equal(await SPEND.spentTodayUsd(env.USAGE, ALLOWED, NOW), 0.05);
+  await SPEND.addSpend(env.USAGE, "someone-else", 100, NOW);
+  assert.equal(await SPEND.withinSpendLimit(env.USAGE, ALLOWED, 3, NOW), true);
+});
+
+test("usage endpoint: signed-in user sees today's spending and the cap; it needs sign-in", async () => {
+  const { handle, env } = setup();
+  const get = async (token) => handle(new Request("https://relay.example/v1/usage", {
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+  }), env);
+  assert.equal((await get(null)).status, 401);
+
+  let res = await get(await makeToken());
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { tracking: false, spent_usd: 0, limit_usd: null, resets: "midnight UTC" });
+
+  env.USAGE = fakeStore();
+  await SPEND.addSpend(env.USAGE, ALLOWED, 0.4321, NOW);
+  res = await get(await makeToken());
+  assert.deepEqual(await res.json(), { tracking: true, spent_usd: 0.4321, limit_usd: 3, resets: "midnight UTC" });
+
+  const health = await (await handle(new Request("https://relay.example/health"), env)).json();
+  assert.equal(health.limits, true);
 });

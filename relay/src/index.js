@@ -8,7 +8,9 @@
 // POST /v1/speak  same sign-in; body: { "text": "..." }; response: MP3 audio from ElevenLabs.
 // POST /v1/image, /v1/video, GET /v1/video/status, /v1/video/content: images and videos made by
 //                 OpenAI, same sign-in (see media.js).
-// GET  /health    no auth; reports only whether chat, speech and media are configured.
+// GET  /health    no auth; reports only whether chat, speech and media are configured, and whether
+//                  the daily limits (USAGE store) are on.
+// GET  /v1/usage  today's estimated spending and the cap, for the signed-in user.
 //
 // Only Firebase users listed in ALLOWED_UIDS may call /v1/chat. The model, output limit and
 // request size are fixed here, so a stolen token cannot pick an expensive model or huge outputs.
@@ -22,6 +24,8 @@
 //   DAILY_CHAT_LIMIT    var, default 300: chat requests per user per day (needs the USAGE binding)
 //   DAILY_SPEAK_LIMIT   var, default 150: speech requests per user per day (needs the USAGE binding)
 //   DAILY_SEARCH_LIMIT  var, default 100: chat requests with web search per user per day (needs USAGE)
+//   DAILY_SPEND_LIMIT_USD var, default 3: estimated dollars per user per day across Claude, speech
+//                       and media; 0 turns it off (needs USAGE; see spend.js)
 //   WEB_SEARCH_MAX_USES var, default 3: most web searches Claude may run for one reply
 //   WEB_FETCH_MAX_USES  var, default 3: most links Claude may open for one reply
 //   USAGE               optional KV namespace that holds the daily counts
@@ -30,6 +34,7 @@
 import { MEDIA_TOOLS, MEDIA_PATHS, MediaError, handleMedia, mediaConfigured } from "./media.js";
 import { keyRejectedMessage } from "./keys.js";
 import { handleListen } from "./listen.js";
+import { addSpend, claudeCostUsd, mediaCostUsd, speechCostUsd, spendLimitMessage, spendLimitUsd, spentTodayUsd, withinSpendLimit } from "./spend.js";
 import { READ_NOTEBOOK_TOOL, NotebookInputError, cleanNotebook, notebookReadStream, MAX_FULL_NOTEBOOK_READS, MAX_NOTEBOOK_READ_ROUNDS } from "./notebook.js";
 import { VIEW_LIBRARY_TOOL, INFO_LIBRARY_TOOL, sealViewState, openViewState, mergeViewResults } from "./library-view.js";
 
@@ -820,7 +825,7 @@ export function withCacheBreakpoints(system, messages, turnContext) {
  * Passes a Claude stream through unchanged and, when it ends, logs its token usage (numbers only:
  * never text, ids or anything the user wrote) so cache hits can be checked in the Worker's logs.
  */
-export function logUsage(body, model, log = (line) => console.log(line)) {
+export function logUsage(body, model, log = (line) => console.log(line), onUsage = null) {
   const decoder = new TextDecoder();
   let buf = "";
   const usage = {};
@@ -833,6 +838,8 @@ export function logUsage(body, model, log = (line) => console.log(line)) {
     for (const key of ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"]) {
       if (Number.isFinite(u[key])) usage[key] = u[key];
     }
+    const searches = u.server_tool_use?.web_search_requests;
+    if (Number.isFinite(searches)) usage.web_search_requests = searches;
   };
   return body.pipeThrough(new TransformStream({
     transform(chunk, controller) {
@@ -842,7 +849,7 @@ export function logUsage(body, model, log = (line) => console.log(line)) {
       buf = lines.pop();
       lines.forEach(take);
     },
-    flush() {
+    async flush() {
       take(buf + decoder.decode());
       if (Object.keys(usage).length) {
         log("claude usage " + JSON.stringify({
@@ -852,6 +859,10 @@ export function logUsage(body, model, log = (line) => console.log(line)) {
           cache_read_input_tokens: usage.cache_read_input_tokens ?? 0,
           output_tokens: usage.output_tokens ?? 0,
         }));
+        // Counted toward the daily spending cap. Never breaks the stream.
+        if (onUsage) {
+          try { await onUsage(usage); } catch {}
+        }
       }
     },
   }));
@@ -887,14 +898,15 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         ok: configured,
         speech: Boolean(env.ELEVENLABS_API_KEY && env.ELEVENLABS_API_KEY !== "not-set" && env.ELEVENLABS_VOICE_ID),
         media: mediaConfigured(env),
+        limits: Boolean(env.USAGE),
       });
     }
     const isListen = url.pathname === "/v1/listen";
     const isMedia = MEDIA_PATHS.includes(url.pathname) || isListen;
-    if (url.pathname !== "/v1/chat" && url.pathname !== "/v1/speak" && !isMedia) {
+    if (url.pathname !== "/v1/chat" && url.pathname !== "/v1/speak" && url.pathname !== "/v1/usage" && !isMedia) {
       return json(404, { error: { type: "not_found", message: "Not found." } });
     }
-    if (request.method !== "POST" && !isMedia) return json(405, { error: { type: "method_not_allowed", message: "Use POST." } });
+    if (request.method !== "POST" && !isMedia && url.pathname !== "/v1/usage") return json(405, { error: { type: "method_not_allowed", message: "Use POST." } });
 
     // Same sign-in and allowlist for every endpoint.
     async function authorize() {
@@ -916,6 +928,35 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
       if (!(await withinDailyLimit(env.USAGE, kind, uid, dailyLimit, now()))) {
         throw new RelayError(429, "daily_limit", `Today's limit of ${dailyLimit} ${kind} requests is used up. It resets at midnight UTC.`);
       }
+      const cap = spendLimitUsd(env);
+      if (!(await withinSpendLimit(env.USAGE, uid, cap, now()))) {
+        throw new RelayError(429, "daily_spend", spendLimitMessage(cap));
+      }
+    }
+
+    // Media and listening are counted when they start (an estimate per request), since their real
+    // cost isn't reported back; checking on a video or downloading it doesn't call [limit].
+    async function mediaLimit(uid, kind, daily) {
+      await checkLimit(env.MEDIA_LIMITER, uid, kind, daily);
+      await addSpend(env.USAGE, uid, mediaCostUsd(kind, Number(env.VIDEO_MAX_SECONDS) || 8), now());
+    }
+
+    if (url.pathname === "/v1/usage") {
+      try {
+        if (request.method !== "GET") throw new RelayError(405, "method_not_allowed", "Use GET.");
+        const uid = await authorize();
+        const cap = spendLimitUsd(env);
+        const tracking = Boolean(env.USAGE);
+        return json(200, {
+          tracking,
+          spent_usd: Math.round((await spentTodayUsd(env.USAGE, uid, now())) * 10000) / 10000,
+          limit_usd: tracking && cap > 0 ? cap : null,
+          resets: "midnight UTC",
+        });
+      } catch (e) {
+        if (e instanceof RelayError) return errorResponse(e);
+        return errorResponse(new RelayError(500, "relay_error", "The relay failed unexpectedly."));
+      }
     }
 
     if (isMedia) {
@@ -932,13 +973,13 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
           }
           return await handleListen({
             body, env, uid, fetchImpl,
-            limit: (kind, daily) => checkLimit(env.MEDIA_LIMITER, uid, kind, daily),
+            limit: (kind, daily) => mediaLimit(uid, kind, daily),
           });
         }
         return await handleMedia({
           request, url, env, uid, fetchImpl,
           // Only creating counts: checking on a video or downloading it costs nothing.
-          limit: (kind, daily) => checkLimit(env.MEDIA_LIMITER, uid, kind, daily),
+          limit: (kind, daily) => mediaLimit(uid, kind, daily),
         });
       } catch (e) {
         if (e instanceof RelayError || e instanceof MediaError) return errorResponse(e);
@@ -986,6 +1027,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
           } catch {}
           throw new RelayError(upstream.status, "tts_upstream_error", detail);
         }
+        await addSpend(env.USAGE, uid, speechCostUsd(text.length), now());
         return new Response(upstream.body, {
           status: 200,
           headers: { "content-type": "audio/mpeg", "cache-control": "no-store" },
@@ -1094,7 +1136,10 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
           throw new RelayError(status, "upstream_error", detail);
         }
         if (!upstream.body) throw new RelayError(502, "upstream_error", "Claude API returned an empty response.");
-        return new Response(logUsage(upstream.body, env.ANTHROPIC_MODEL || DEFAULT_MODEL), { status: upstream.status, headers: upstream.headers });
+        return new Response(
+          logUsage(upstream.body, env.ANTHROPIC_MODEL || DEFAULT_MODEL, undefined, (usage) => addSpend(env.USAGE, uid, claudeCostUsd(usage), now())),
+          { status: upstream.status, headers: upstream.headers }
+        );
       }
 
       const tools = chatTools(chat, env, { offerRead: offerNotebook });
