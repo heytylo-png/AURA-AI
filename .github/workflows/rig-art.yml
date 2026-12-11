@@ -30,7 +30,8 @@ jobs:
       - name: Make face pieces
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-        run: python3 art/starai-rig/tools/face_pieces.py
+        # Pieces listed in tools/run_pieces.txt (one per line) are redone alone; otherwise every job runs.
+        run: python3 art/starai-rig/tools/face_pieces.py $(cat art/starai-rig/tools/run_pieces.txt 2>/dev/null)
 
       - name: Commit the pieces back to this branch
         run: |

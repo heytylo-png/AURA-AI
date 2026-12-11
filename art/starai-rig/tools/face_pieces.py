@@ -130,7 +130,9 @@ def main():
 
     # Preview: the master face, then every piece on it.
     tiles = [("resting (master)", master)]
-    for p in run["pieces"]:
+    shown = [{"piece": j["piece"], "file": f"parts/face_{j['piece']}.png"} for j in spec["jobs"]
+             if os.path.exists(os.path.join(ROOT, "parts", f"face_{j['piece']}.png"))]
+    for p in shown:
         im = master.copy()
         im.alpha_composite(Image.open(os.path.join(ROOT, p["file"])))
         tiles.append((p["piece"], im))
