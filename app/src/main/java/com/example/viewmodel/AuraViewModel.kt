@@ -1671,19 +1671,20 @@ class AuraViewModel @JvmOverloads constructor(
         _selectedTab.value = tabIndex
     }
 
-    /** Set by Talk on Star's home: Chat turns the mic on once when it opens, then clears this. */
-    private val _voiceOnOpen = MutableStateFlow(false)
-    val voiceOnOpen: StateFlow<Boolean> = _voiceOnOpen.asStateFlow()
+    /** Set just before a Talk message from Star's home is sent; read and cleared by [sendMessage]. */
+    private var speakNextReply = false
 
-    /** Talk on Star's home: opens Chat with the mic on. Voice still fills the box for review (audit SEC-13). */
-    fun talkFromHome() {
-        _voiceOnOpen.value = true
-        _selectedTab.value = com.example.ui.AuraTabs.CHAT
-    }
-
-    /** Called by Chat when it has handled a Talk request. */
-    fun consumeVoiceOnOpen() {
-        _voiceOnOpen.value = false
+    /**
+     * Talk on Star's home: sends what was heard as a message and has her read the reply aloud
+     * (her ElevenLabs voice when that's on, else the phone's). The user stays on her home screen.
+     * Anything she proposes still waits for approval in Chat. Returns false if nothing was sent.
+     */
+    fun sendFromHome(spoken: String): Boolean {
+        if (spoken.isBlank()) return false
+        speakNextReply = true
+        val sent = sendMessage(spoken.trim())
+        if (!sent) speakNextReply = false
+        return sent
     }
 
     fun setRoutingMode(mode: HybridRoutingMode) {
@@ -1832,6 +1833,9 @@ class AuraViewModel @JvmOverloads constructor(
         summarize: Boolean = false
     ): Boolean {
         if ((text.isBlank() && images.isEmpty() && video == null && audio == null) || _isGenerating.value) return false
+        // Talk on Star's home: this one reply is read aloud even with auto-speak off. Cleared here, so it never lingers.
+        val speakThisReply = speakNextReply
+        speakNextReply = false
         val currentProj = _activeProject.value
         // Set before anything else runs, so a second tap can't send the message twice.
         _isGenerating.value = true
@@ -2037,7 +2041,7 @@ class AuraViewModel @JvmOverloads constructor(
                             state.librarySave?.let { saveAttachmentsToLibrary(imageNames, it, replyId) }
 
                             // If auto-speak enabled, speak the answer
-                            if (_identity.value.autoSpeakResponses || _driveMode.value) {
+                            if (_identity.value.autoSpeakResponses || _driveMode.value || speakThisReply) {
                                 speakReply(tagged.text, fromCloud = state.modelUsed == AiModelUsed.CLOUD)
                             }
                             _driveBusy.value = false
