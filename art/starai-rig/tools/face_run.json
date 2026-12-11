@@ -1,0 +1,105 @@
+{
+  "model": "gpt-image-2",
+  "quality": "medium",
+  "pieces": [
+    {
+      "piece": "eyes_closed",
+      "file": "parts/face_eyes_closed.png",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ]
+    },
+    {
+      "piece": "eyes_half",
+      "file": "parts/face_eyes_half.png",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ]
+    },
+    {
+      "piece": "eyes_sleepy",
+      "file": "parts/face_eyes_sleepy.png",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ]
+    },
+    {
+      "piece": "eyes_brow_up",
+      "file": "parts/face_eyes_brow_up.png",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ]
+    },
+    {
+      "piece": "eyes_soft",
+      "file": "parts/face_eyes_soft.png",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ]
+    },
+    {
+      "piece": "eyes_wide",
+      "file": "parts/face_eyes_wide.png",
+      "regions": [
+        "eyes_r",
+        "eyes_l"
+      ]
+    },
+    {
+      "piece": "mouth_smirk",
+      "file": "parts/face_mouth_smirk.png",
+      "regions": [
+        "mouth"
+      ]
+    },
+    {
+      "piece": "mouth_smile_soft",
+      "file": "parts/face_mouth_smile_soft.png",
+      "regions": [
+        "mouth"
+      ]
+    },
+    {
+      "piece": "mouth_o",
+      "file": "parts/face_mouth_o.png",
+      "regions": [
+        "mouth"
+      ]
+    },
+    {
+      "piece": "mouth_talk_a",
+      "file": "parts/face_mouth_talk_a.png",
+      "regions": [
+        "mouth"
+      ]
+    },
+    {
+      "piece": "mouth_talk_e",
+      "file": "parts/face_mouth_talk_e.png",
+      "regions": [
+        "mouth"
+      ]
+    },
+    {
+      "piece": "mouth_talk_u",
+      "file": "parts/face_mouth_talk_u.png",
+      "regions": [
+        "mouth"
+      ]
+    },
+    {
+      "piece": "blush",
+      "file": "parts/face_blush.png",
+      "regions": [
+        "cheek_r",
+        "cheek_l"
+      ]
+    }
+  ],
+  "errors": []
+}
