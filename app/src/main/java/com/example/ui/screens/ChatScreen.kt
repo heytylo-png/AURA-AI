@@ -346,6 +346,17 @@ fun ChatScreen(viewModel: AuraViewModel) {
         }
     }
 
+    // Talk on Star's home: turn the mic on once (asking for permission first if needed).
+    val voiceOnOpen by viewModel.voiceOnOpen.collectAsState()
+    LaunchedEffect(voiceOnOpen) {
+        if (voiceOnOpen) {
+            viewModel.consumeVoiceOnOpen()
+            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            if (granted) startVoiceInput() else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
     // Smoothly auto-scroll when new messages are added to the conversation
     LaunchedEffect(messages.size) {
         if (totalItemCount > 0) {
