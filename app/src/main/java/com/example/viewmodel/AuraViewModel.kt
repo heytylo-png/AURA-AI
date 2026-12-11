@@ -990,6 +990,17 @@ class AuraViewModel @JvmOverloads constructor(
     private val _isGenerating = MutableStateFlow(false)
     val isGenerating: StateFlow<Boolean> = _isGenerating.asStateFlow()
 
+    // While a reply is being written, keep it alive if the user leaves the app (see ReplyKeepAliveService).
+    init {
+        viewModelScope.launch {
+            _isGenerating.collect { generating ->
+                val app = getApplication<Application>()
+                if (generating) com.example.ai.ReplyKeepAliveService.start(app, _identity.value.name)
+                else com.example.ai.ReplyKeepAliveService.stop(app)
+            }
+        }
+    }
+
     // ---- Starai's mascot: her expression follows what happens (see Mascot). ----
 
     // ---- Drive mode ----
