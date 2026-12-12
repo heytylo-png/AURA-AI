@@ -68,9 +68,9 @@ def load_json(*parts):
     return json.load(open(os.path.join(*parts)))
 
 
-def load_rig():
+def load_rig(pose_file=None):
     index = load_json(RIG, "index.json")
-    pose = load_json(RIG, index["pose"])
+    pose = load_json(RIG, pose_file or os.environ.get("RIG_POSE") or index["pose"])
     physics = load_json(RIG, index["physics"])
     if "secondary" in index:          # accessories and clothing: same spring model, own file
         sec = load_json(RIG, index["secondary"])
@@ -757,9 +757,10 @@ def main():
     ap.add_argument("--say", default=None, help="a line she speaks (mouth flaps by syllable), e.g. \"I'm fine. Your move.\"")
     ap.add_argument("--say-at", type=float, default=1.0, help="when she starts speaking (seconds)")
     ap.add_argument("--mouth-track", default=None, help="JSON [[seconds, state], ...] to drive the mouth directly")
+    ap.add_argument("--pose", default=None, help="pose file under rig/ (default: the index's pose), e.g. poses/cardigan_front.json")
     args = ap.parse_args()
 
-    index, pose, physics, presets, body = load_rig()
+    index, pose, physics, presets, body = load_rig(args.pose)
     if args.timeline:
         timeline = [(s.split("@")[0], float(s.split("@")[1])) for s in args.timeline.split(",")]
     else:
@@ -780,7 +781,7 @@ def main():
         full = (0, 0) + tuple(pose["canvas"])
         rest_layers = [Layer(s, pose["canvas"], full) for s in pose["layers"]]
         rest = composite(render_layers(rest_layers, {}, None, 0, None), np.array(bgs["master_grey"][::-1], np.float32), full)
-        master = cv2.imread(os.path.join(ROOT, "base", "base_painter_coat.png")).astype(np.float32)
+        master = cv2.imread(os.path.join(ROOT, pose.get("validation", {}).get("master", "base/base_painter_coat.png"))).astype(np.float32)
         diff = np.abs(rest - master).max(-1)
         print(f"rest pose vs original: mean difference {diff.mean():.3f} (0-255 scale); "
               f"pixels off by more than 24: {(diff > 24).sum()} of {diff.size}")

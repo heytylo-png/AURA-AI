@@ -1,0 +1,29 @@
+{
+  "about": "What lies behind the cardigan Starai's moving hair (tools/cardigan_face.py cut). The masked area (the moving strands) is repainted as what would show if they swung away; everything else is the master unchanged.",
+  "source": "base/base_cardigan.png",
+  "crop": [
+    250,
+    0,
+    810,
+    560
+  ],
+  "preview_box": [
+    250,
+    0,
+    810,
+    560
+  ],
+  "regions": {},
+  "grow": 3,
+  "feather": 1,
+  "style": "This is Starai, an anime illustration with black hair and warm amber-gold eyes. Repaint only the transparent (masked) area. Keep the exact same art style, line weight, colours and lighting as the rest of the picture so the change blends in invisibly. Do not change anything outside the mask.",
+  "jobs": [
+    {
+      "piece": "cardigan_under_hair",
+      "mask_file": "tools/masks/cardigan_hair_moving.png",
+      "out": "outfits/cardigan/under_hair_raw.png",
+      "full_canvas": true,
+      "prompt": "Remove the loose front and side hair strands in the masked area and paint what is underneath them: her bare forehead and temples (smooth warm skin, no strands), her eyebrows and eyelid creases continued naturally where strands crossed them, the tops of her ears, a short smooth inner layer of the same black hair hugging her head that ends higher up than the removed strands, and the plain flat light-gray background around her head. No loose strands, no bangs, no ahoge in the masked area. Keep her eyes, eyebrows and earrings exactly as they are."
+    }
+  ]
+}
