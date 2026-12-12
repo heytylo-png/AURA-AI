@@ -43,12 +43,31 @@ Each piece in `manifest.json` has `"status"`:
 
 It runs in GitHub Actions (`.github/workflows/rig-art.yml`) whenever a branch named `rig-art-run/...` is pushed with changes under `tools/`. To make pieces, put what to run in `tools/run_pieces.txt` (piece names, or `--jobs hair_jobs.json`); without that file nothing paid runs, and the file is removed after the run. The results are committed back to the same branch.
 
-## The rig and the preview video
+## The rig: pose, physics and presets
 
-`rig.json` lists the layers in draw order (back to front), what each is attached to, where it swings from (`pivot`), how it bends (`bend`: no movement at the root, growing to full over `length` pixels), and how it moves (`physics`: a damped spring with a natural frequency, damping and wind strength, plus a short delay so pieces don't move in lockstep). The app will read the same file.
+The rig is kept in separate parts under `rig/`, apart from the art and from the renderer:
 
-`tools/render_rig.py OUT.mp4 --preset indoor_idle|outdoor_breeze --bg both` turns it into a preview video, side by side on a light and a dark background; `--rest-check` also confirms that with nothing moving she matches the master picture.
+| File | What it holds | Changes when |
+|---|---|---|
+| `rig/index.json` | which pose, physics and presets to load; the default preset; how long a preset switch blends (`transition_seconds`); motion levels; test backgrounds | rarely |
+| `rig/poses/<outfit>_<pose>.json` | the art files, draw order (back to front), what each piece is attached to, its `pivot` (canvas pixels) and the shape of its bend | a new pose or outfit gets its own file |
+| `rig/physics/hair.json` | each piece's own spring (`freq`, `damping`; the bangs also have a `tip_spring`) | only to tune how the hair itself behaves; one entry per piece |
+| `rig/presets/<name>.json` | what pushes the hair, and each piece's gain and delay | to tune or add a preset |
 
-Presets (in `rig.json`) only change what pushes the hair: indoors, small drifts and two nudges when she shifts; outdoors, a breeze with gusts. Each piece's own spring (stiffness and damping) is the same in both, so the ahoge's bounce is identical, only its push differs. The center bangs also have a `tip`: a second, quicker bend for the outer part of the strands only, so the tips flex while the roots stay anchored.
+A new pose or outfit brings its own art, pivots and bend shapes, uses the same piece ids, and inherits the shared physics and presets with no engine change.
+
+**How a piece moves.** It swings about its pivot by an angle from its damped spring. It bends rather than turning stiffly: there is no movement for `start` pixels from the pivot, growing to full over `length` pixels (`curve` above 1 keeps more of the movement near the tips). The center bangs also have a quicker tip spring that flexes only their outer part (`tip_bend.from` onwards), so their tips move while the roots stay anchored.
+
+**Presets (approved 2026-12-11):**
+- `indoor_idle` (default): no wind. Each piece drifts slightly on its own, out of step with the others, and now and then she shifts her weight: a short push either way that every piece feels with its own delay, then settles. Averages to zero. The ahoge has the most independent spring; the bangs move mostly at the tips; the front locks and side tufts move slightly with their own timing; the crown stays still.
+- `outdoor_breeze`: a gentle breeze with occasional stronger gusts. The ahoge reacts first and most, the side tufts more than the bangs, each piece with its own delay, settling after each gust. These values reproduce the approved preview exactly.
+
+Each preset's gusts or weight shifts have a `preview_schedule` (fixed times, used for the preview videos) and `live` settings (random spacing and strength, how the app makes them while running).
+
+**Switching presets** blends what pushes the hair from the old preset to the new one over `transition_seconds` (2.5 s). The springs keep running, so nothing snaps or resets.
+
+**Motion levels** (`index.json`): `full`; `reduced` (about a third of the movement, no gusts, calmer springs) for a reduced-motion setting; `off` (still) for the system's "remove animations".
+
+**Previews:** `tools/render_rig.py OUT.mp4 [--timeline indoor_idle@0,outdoor_breeze@7] [--motion full|reduced|off] [--live --seed N] [--bg both]` renders light and dark side by side; `--rest-check` confirms that with nothing moving she matches the master picture.
 
 The hair: `tools/cut_hair.py` cuts the pieces (cuts follow the dark outlines between strands; neighbours overlap softly; earrings become their own layer and the hair behind them is filled in; outer edges are un-mixed from the grey background), the cloud job `tools/hair_jobs.json` paints what's under the moving strands (kept as `under_hair_raw.png`), and `tools/clean_under.py` builds the final under layer: original art everywhere except under the strands, blended softly, the original hair kept under every seam and root, ghost edges removed, background transparent. Run them in that order. `tools/rigutil.py` holds the shared background-removal code.

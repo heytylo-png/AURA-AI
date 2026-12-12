@@ -332,14 +332,14 @@
         1024,
         1536
       ],
-      "status": "approved-v1",
+      "status": "approved",
       "added": "2026-12-11",
       "made_by": "tools/cut_hair.py v2 (cuts follow strand outlines; soft overlaps; transparent outer edge)",
       "pivot": [
         503,
         62
       ],
-      "note": "Owner approved V1 as a proof of concept (2026-12-11); V2 fixes pending approval"
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/hair_bangs_center.png",
@@ -350,14 +350,14 @@
         1024,
         1536
       ],
-      "status": "approved-v1",
+      "status": "approved",
       "added": "2026-12-11",
       "made_by": "tools/cut_hair.py v2 (cuts follow strand outlines; soft overlaps; transparent outer edge)",
       "pivot": [
         521,
         150
       ],
-      "note": "Owner approved V1 as a proof of concept (2026-12-11); V2 fixes pending approval"
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/hair_front_lock_r.png",
@@ -368,14 +368,14 @@
         1024,
         1536
       ],
-      "status": "approved-v1",
+      "status": "approved",
       "added": "2026-12-11",
       "made_by": "tools/cut_hair.py v2 (cuts follow strand outlines; soft overlaps; transparent outer edge)",
       "pivot": [
         414,
         212
       ],
-      "note": "Owner approved V1 as a proof of concept (2026-12-11); V2 fixes pending approval"
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/hair_front_lock_l.png",
@@ -386,14 +386,14 @@
         1024,
         1536
       ],
-      "status": "approved-v1",
+      "status": "approved",
       "added": "2026-12-11",
       "made_by": "tools/cut_hair.py v2 (cuts follow strand outlines; soft overlaps; transparent outer edge)",
       "pivot": [
         630,
         212
       ],
-      "note": "Owner approved V1 as a proof of concept (2026-12-11); V2 fixes pending approval"
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/hair_side_tuft_r.png",
@@ -404,14 +404,14 @@
         1024,
         1536
       ],
-      "status": "approved-v1",
+      "status": "approved",
       "added": "2026-12-11",
       "made_by": "tools/cut_hair.py v2 (cuts follow strand outlines; soft overlaps; transparent outer edge)",
       "pivot": [
         372,
         205
       ],
-      "note": "Owner approved V1 as a proof of concept (2026-12-11); V2 fixes pending approval"
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/hair_side_tuft_l.png",
@@ -422,14 +422,14 @@
         1024,
         1536
       ],
-      "status": "approved-v1",
+      "status": "approved",
       "added": "2026-12-11",
       "made_by": "tools/cut_hair.py v2 (cuts follow strand outlines; soft overlaps; transparent outer edge)",
       "pivot": [
         676,
         205
       ],
-      "note": "Owner approved V1 as a proof of concept (2026-12-11); V2 fixes pending approval"
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/hair_crown_back.png",
@@ -440,10 +440,10 @@
         1024,
         1536
       ],
-      "status": "approved-v1",
+      "status": "approved",
       "added": "2026-12-11",
       "made_by": "tools/cut_hair.py v2 (cuts follow strand outlines; soft overlaps; transparent outer edge)",
-      "note": "Owner approved V1 as a proof of concept (2026-12-11); V2 fixes pending approval"
+      "approved": "2026-12-11"
     },
     {
       "file": "outfits/painter_coat/under_hair.png",
@@ -454,9 +454,10 @@
         1024,
         1536
       ],
-      "status": "draft",
+      "status": "approved",
       "added": "2026-12-11",
-      "made_by": "tools/clean_under.py v2 from under_hair_raw.png"
+      "made_by": "tools/clean_under.py v2 from under_hair_raw.png",
+      "approved": "2026-12-11"
     },
     {
       "file": "reference/ref_hair_segmentation.png",
@@ -485,8 +486,9 @@
         1024,
         1536
       ],
-      "status": "draft",
-      "added": "2026-12-11"
+      "status": "approved",
+      "added": "2026-12-11",
+      "approved": "2026-12-11"
     },
     {
       "file": "parts/acc_earring_l.png",
@@ -497,8 +499,9 @@
         1024,
         1536
       ],
-      "status": "draft",
-      "added": "2026-12-11"
+      "status": "approved",
+      "added": "2026-12-11",
+      "approved": "2026-12-11"
     },
     {
       "file": "outfits/painter_coat/under_hair_raw.png",
@@ -510,14 +513,30 @@
     },
     {
       "file": "previews/hair_indoor_idle.mp4",
-      "label": "Hair rig V2, indoor idle preset, light | dark backgrounds, 10 s",
+      "label": "Hair presets V1, indoor idle preset, light | dark backgrounds, 10 s",
+      "kind": "reference",
+      "status": "approved",
+      "added": "2026-12-11",
+      "approved": "2026-12-11"
+    },
+    {
+      "file": "previews/hair_outdoor_breeze.mp4",
+      "label": "Hair presets V1, outdoor breeze preset, light | dark backgrounds, 10 s",
+      "kind": "reference",
+      "status": "approved",
+      "added": "2026-12-11",
+      "approved": "2026-12-11"
+    },
+    {
+      "file": "previews/hair_preset_switch.mp4",
+      "label": "Preset switch demo: indoor idle, then outdoor breeze at 7 s, back to indoor at 16 s; springs keep running (24 s, light | dark)",
       "kind": "reference",
       "status": "draft",
       "added": "2026-12-11"
     },
     {
-      "file": "previews/hair_outdoor_breeze.mp4",
-      "label": "Hair rig V2, outdoor breeze preset, light | dark backgrounds, 10 s",
+      "file": "previews/hair_reduced_motion.mp4",
+      "label": "Outdoor breeze at the reduced motion level (10 s, light | dark)",
       "kind": "reference",
       "status": "draft",
       "added": "2026-12-11"
@@ -534,5 +553,9 @@
     "size": "[width, height] in pixels",
     "status": "draft | approved | replaced",
     "added": "date"
+  },
+  "rig": {
+    "index": "rig/index.json",
+    "about": "The rig's pose, physics and presets live under rig/, apart from the art (see README)."
   }
 }
