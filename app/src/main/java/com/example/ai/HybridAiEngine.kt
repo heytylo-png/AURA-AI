@@ -126,6 +126,7 @@ class HybridAiEngine(
         allowExpressions: Boolean = false,
         /** Star's wardrobe (see [WardrobePrompt]). */
         wardrobe: WardrobeState? = null,
+        moodGuide: String? = null,
         /** The shortened Notebook preview (the user's notebook switch); null = none. */
         notebook: CloudNotebook? = null,
         /** Every Notebook entry, in full, for the read tool. Empty when the notebook isn't shared. */
@@ -255,6 +256,7 @@ class HybridAiEngine(
             ownItems = ownItems,
             allowExpressions = allowExpressions,
             wardrobe = wardrobe,
+            moodGuide = moodGuide,
             notebook = notebook,
             notebookEntries = notebookEntries,
             drive = drive,

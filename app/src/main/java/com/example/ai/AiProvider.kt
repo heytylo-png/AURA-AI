@@ -53,6 +53,8 @@ data class AiProviderRequest(
     val allowExpressions: Boolean = false,
     /** Star's outfits and current outfit (her own, not the user's personal details). */
     val wardrobe: WardrobeState? = null,
+    /** Star's kept mood, as prompt text (her own state, not the user's). */
+    val moodGuide: String? = null,
     /** The Notebook preview, bounded (the user's "Share Notebook with Starai" switch); null = not sent. */
     val notebook: CloudNotebook? = null,
     /**

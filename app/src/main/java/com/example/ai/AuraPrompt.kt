@@ -77,6 +77,8 @@ object AuraPrompt {
         expressions: Boolean = false,
         /** Star's outfits and what she's wearing; she may change it with an `<<outfit:...>>` tag. */
         wardrobe: WardrobeState? = null,
+        /** Her kept mood guide (from [MoodPrompt.guide]); null leaves it out. */
+        moodGuide: String? = null,
         /** The user's Notebook, if they share it (see [CloudNotebook]). */
         notebook: CloudNotebook? = null,
         /** The user is driving: short, spoken, unhurried replies (see [com.example.voice.DriveMode]). */
@@ -114,6 +116,7 @@ object AuraPrompt {
         // Nothing to see while driving, so no stickers either.
         if (expressions && !drive) appendLine(EXPRESSION_GUIDE)
         if (wardrobe != null && summaryGuide == null) appendLine(WardrobePrompt.guide(wardrobe))
+        if (moodGuide != null && summaryGuide == null) appendLine(moodGuide)
         if (programs) {
             appendLine(
                 "You can make small programs for the user: calculators, trackers, checklists, timers, quizzes, small games. " +

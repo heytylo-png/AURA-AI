@@ -137,6 +137,10 @@ class StarHomeTest {
         assertTrue(viewModel.talkMode.value)
         rule.onNodeWithTag("talk_screen").assertExists()
         rule.onNodeWithTag("talk_star").assertExists()
+        // Tapping her when she isn't speaking does nothing (it only interrupts her voice).
+        rule.onNodeWithTag("talk_star").performClick()
+        rule.waitForIdle()
+        assertTrue(viewModel.talkMode.value)
         // Close the mic so the loop doesn't run under the test.
         rule.onNodeWithTag("drive_mute").performClick()
         rule.waitForIdle()

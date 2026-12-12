@@ -41,9 +41,11 @@ object Mascot {
      * The mood to show: thinking while a reply is being written; otherwise the latest reaction while
      * it lasts; otherwise content, or asleep at night.
      */
-    fun moodFor(generating: Boolean, moment: StaraiMood?, hour: Int): StaraiMood = when {
+    fun moodFor(generating: Boolean, moment: StaraiMood?, hour: Int, kept: StaraiMood? = null): StaraiMood = when {
         generating -> StaraiMood.THINKING
         moment != null -> moment
+        // The mood she keeps between replies (see com.example.ai.MoodState), while it's fresh.
+        kept != null -> kept
         hour in SLEEP_HOURS -> StaraiMood.SLEEPY
         else -> StaraiMood.CONTENT
     }
