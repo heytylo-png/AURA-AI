@@ -1,0 +1,35 @@
+{
+  "about": "Talking mouth, modelled on the other Star app (star-app-2-live, ANIMATION.md 'Idle talking mouth', rai-motion.ts): while she speaks, the mouth flaps one syllable at a time: small -> peak -> small -> closed, each step 90-120 ms. The peak is 'open', now and then 'oo', and on excited lines (two or more '!', or one '!' with a SHOUTED word) sometimes 'wide'. Once the real voice level is known, silence holds the mouth closed and quiet speech opens it only to 'small'. Blinking waits while she speaks. Closed is her resting mouth (the body art); the other shapes are patches (tools/mouth_shapes.py).",
+  "group": "mouth",
+  "step_seconds": [
+    0.09,
+    0.12
+  ],
+  "syllable": [
+    "small",
+    "PEAK",
+    "small",
+    "closed"
+  ],
+  "peak": "open",
+  "oo_chance": 0.12,
+  "wide_hype_chance": 0.4,
+  "voice_level": {
+    "silent_below": 0.04,
+    "quiet_below": 0.12
+  },
+  "pauses": {
+    "about": "Without a voice level (previews), punctuation holds the mouth closed: comma-like, then sentence ends.",
+    "comma": [
+      0.16,
+      0.26
+    ],
+    "stop": [
+      0.3,
+      0.45
+    ]
+  },
+  "blink_while_speaking": false,
+  "preview_line": "I'm fine. Your move.",
+  "preview_seed": 5
+}
