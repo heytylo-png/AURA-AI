@@ -119,6 +119,18 @@ def eye_mask(master):
     return out
 
 
+def lash_mask(shape):
+    """Each eye's whole opening with its upper lash and outer flick: the outline the blink lids use
+    (tools/blink_lids.py EYES_CARDIGAN), so the lash stays with the eye (never in a hair piece) and the
+    closed lid covers all of it."""
+    from blink_lids import EYES_CARDIGAN, catmull
+    m = np.zeros(shape, np.uint8)
+    for spec in EYES_CARDIGAN.values():
+        pts = np.round(catmull(spec["open"], closed=True)).astype(np.int32)
+        cv2.fillPoly(m, [pts], 1)
+    return ndi.binary_dilation(m > 0, iterations=1)
+
+
 def brow_mask(dark):
     H, W = dark.shape
     out = np.zeros((H, W), bool)
@@ -144,7 +156,7 @@ def segment(master):
     for side in ("r", "l"):
         a = np.array(Image.open(P(OUT, f"acc_earring_{side}.png")))[..., 3] > 20
         ear |= ndi.binary_dilation(a, iterations=1)
-    eyes = eye_mask(master)
+    eyes = eye_mask(master) | lash_mask((H, W))
     brows = brow_mask((lum < 80) & ~eyes)
     features = ndi.binary_dilation(eyes | brows, iterations=1)
     hair &= ~features & ~ear
@@ -327,7 +339,7 @@ def build():
     # only what the moving pieces cover (with their soft edges): next to them the original art stays, which
     # is also exactly what shows there when the hair moves
     covered = ndi.binary_dilation(moving, iterations=1) | (ndi.binary_dilation(moving, iterations=3) & hair_all)
-    use = fill & covered & ~keep & ~ear
+    use = fill & covered & ~keep & ~ear & ~features
     # the painted area: brows continued where strands crossed them; faint grey ghosts next to the
     # background made background again
     painted = raw.copy()
