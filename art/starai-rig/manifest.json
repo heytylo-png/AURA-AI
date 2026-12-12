@@ -531,12 +531,27 @@
       "file": "previews/hair_preset_switch.mp4",
       "label": "Preset switch demo: indoor idle, then outdoor breeze at 7 s, back to indoor at 16 s; springs keep running (24 s, light | dark)",
       "kind": "reference",
+      "status": "approved",
+      "added": "2026-12-11",
+      "approved": "2026-12-11"
+    },
+    {
+      "file": "previews/hair_reduced_motion.mp4",
+      "label": "Outdoor breeze at the reduced motion level, with gentle breathing: no gusts, no swinging springs (10 s, light | dark)",
+      "kind": "reference",
       "status": "draft",
       "added": "2026-12-11"
     },
     {
-      "file": "previews/hair_reduced_motion.mp4",
-      "label": "Outdoor breeze at the reduced motion level (10 s, light | dark)",
+      "file": "previews/breathing_indoor_idle.mp4",
+      "label": "Breathing and torso movement with indoor idle hair; the hair responds to the body (16 s, head to waist, light | dark)",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "previews/breathing_motion_map.png",
+      "label": "Where she moves at full breath: head rigid, torso fading to still at the waist",
       "kind": "reference",
       "status": "draft",
       "added": "2026-12-11"
@@ -556,6 +571,6 @@
   },
   "rig": {
     "index": "rig/index.json",
-    "about": "The rig's pose, physics and presets live under rig/, apart from the art (see README)."
+    "about": "The rig's pose, physics, presets and body motion live under rig/, apart from the art (see README)."
   }
 }

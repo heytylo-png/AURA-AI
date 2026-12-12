@@ -118,5 +118,66 @@
       "parent": "head",
       "label": "Her left earring, in front of the hair (secondary physics later)"
     }
-  ]
+  ],
+  "views": {
+    "about": "Preview framings [x0, y0, x1, y1] on the canvas.",
+    "head": [
+      180,
+      0,
+      860,
+      680
+    ],
+    "upper": [
+      112,
+      0,
+      912,
+      1120
+    ],
+    "full": [
+      64,
+      0,
+      960,
+      1536
+    ]
+  },
+  "body": {
+    "about": "How this pose's body layer moves with breathing and sway (rig/body/body.json says how much). The head (face, crown, hair pieces and earrings) moves as one rigid piece, so the face never distorts. Below it, the torso carries the movement fully above 'full_above_y' and fades it out to nothing at 'still_below_y' (waist), so hips, hands and legs stay put and the coat stretches far less than a percent. A new pose gives its own lines and points here.",
+    "head": {
+      "about": "Everything above the chin (at the neck) or above the hair ends (at the sides) is the head; it blends into the torso over 'blend_px'. The head turns about 'neck_point'.",
+      "neck_point": [
+        525,
+        450
+      ],
+      "chin_y": 445,
+      "hair_end_y": 492,
+      "neck_x": [
+        455,
+        600
+      ],
+      "blend_px": 70,
+      "side_blend_px": 60
+    },
+    "torso": {
+      "full_above_y": 500,
+      "still_below_y": 1060,
+      "hip_pivot": [
+        512,
+        1100
+      ]
+    },
+    "shoulders": {
+      "about": "Where the shoulders lift a little more than the chest.",
+      "points": [
+        [
+          332,
+          600
+        ],
+        [
+          716,
+          600
+        ]
+      ],
+      "radius_px": 85
+    }
+  }
 }

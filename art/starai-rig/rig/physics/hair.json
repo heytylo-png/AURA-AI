@@ -1,5 +1,5 @@
 {
-  "about": "Each hair piece's own spring: its natural frequency (cycles per second) and damping (0 = bounces forever, 1 = settles without overshoot). These describe the hair itself, so they are the same in every preset and every pose; presets only change what pushes it. Each piece can be adjusted on its own.",
+  "about": "Each hair piece's own spring: its natural frequency (cycles per second) and damping (0 = bounces forever, 1 = settles without overshoot). These describe the hair itself, so they are the same in every preset and every pose; presets only change what pushes it. Each piece can be adjusted on its own. 'inertia' scales how much a piece feels the head moving: the bangs' roots stay anchored (0.3), the ahoge reacts most (2.0).",
   "pieces": {
     "hair_side_tuft_r": {
       "spring": {
@@ -33,17 +33,23 @@
       "tip_spring": {
         "freq": 2.0,
         "damping": 0.32
-      }
+      },
+      "inertia": 0.3
     },
     "hair_ahoge": {
       "spring": {
         "freq": 2.2,
         "damping": 0.12
-      }
+      },
+      "inertia": 2.0
     },
     "hair_crown_back": {
       "about": "Stays still relative to the head; moves only when the head does (later).",
       "static": true
     }
+  },
+  "body_coupling": {
+    "about": "How strongly the hair springs feel the head moving (breathing, sway, later turns and nods): each piece is pushed the way its own weight would swing when its root moves, scaled by gain and by the piece's 'inertia' (default 1). Slow, small body movement gives a small lag and settle, not a lean. 0 = hair moves rigidly with the head.",
+    "gain": 20.0
   }
 }

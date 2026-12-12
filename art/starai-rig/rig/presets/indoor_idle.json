@@ -73,5 +73,8 @@
       "shift": 0.85,
       "lag": 0.26
     }
-  }
+  },
+  "status": "approved",
+  "approved": "2026-12-11",
+  "default_locked": "Default preset, locked by the owner 2026-12-11."
 }
