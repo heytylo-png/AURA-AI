@@ -383,8 +383,8 @@ def build():
         print(f"{name}: patch area {int((a > 0.5).sum())} px")
 
     cv2.imwrite(path("outfits", "painter_coat", "under_hair.png"), new_body)
-    for k, p in pieces.items():
-        cv2.imwrite(path("parts", f"{k}.png"), p)
+    for k in owners:   # only the pieces that got strands
+        cv2.imwrite(path("parts", f"{k}.png"), pieces[k])
     for name, p in patches.items():
         cv2.imwrite(path("parts", f"face_blink_{name}.png"), p)
     sheet(body, new_body, pieces, patches)
