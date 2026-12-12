@@ -127,6 +127,10 @@ class RigGpuTest {
                 var over8 = 0
                 var over32 = 0
                 var worst = 0
+                var bx0 = w; var by0 = h; var bx1 = -1; var by1 = -1
+                var inCloth = 0
+                val samples = ArrayList<String>()
+                val cb = o.pose.cloth?.box
                 for (y in 0 until h) {
                     val gy = h - 1 - y
                     for (x in 0 until w) {
@@ -136,14 +140,21 @@ class RigGpuTest {
                         for (c in 0..3) d = maxOf(d, abs((ref.get(a + c).toInt() and 255) - (got.get(b + c).toInt() and 255)))
                         sum += d
                         if (d > 8) over8++
-                        if (d > 32) over32++
+                        if (d > 32) {
+                            over32++
+                            bx0 = minOf(bx0, x); by0 = minOf(by0, y); bx1 = maxOf(bx1, x); by1 = maxOf(by1, y)
+                            if (cb != null && x >= cb[0] && x < cb[2] && y >= cb[1] && y < cb[3]) inCloth++
+                            if (samples.size < 6 && over32 % 97 == 1) samples.add("($x,$y) want " +
+                                (0..3).map { ref.get(a + it).toInt() and 255 } + " got " + (0..3).map { got.get(b + it).toInt() and 255 })
+                        }
                         if (d > worst) worst = d
                     }
                 }
                 val mean = sum / (w * h)
                 val ok = mean <= 0.35 && over8 <= w * h / 2000 && over32 <= 60
                 if (!ok) failures++
-                val line = "%s: mean %.3f, >8: %d px, >32: %d px, max %d %s".format(name, mean, over8, over32, worst, if (ok) "ok" else "FAIL")
+                val line = "%s: mean %.3f, >8: %d px, >32: %d px, max %d %s".format(name, mean, over8, over32, worst, if (ok) "ok" else "FAIL") +
+                    if (over32 > 0) " | >32 within ($bx0,$by0)-($bx1,$by1), $inCloth in the cloth box; $samples" else ""
                 Log.i(TAG, line)
                 report.appendLine(line)
                 want.recycle()
