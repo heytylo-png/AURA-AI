@@ -1,0 +1,22 @@
+{
+  "model": "gpt-image-2",
+  "quality": "medium",
+  "pieces": [
+    {
+      "piece": "eyes_open",
+      "file": "parts/raw/eyes_open_raw.png",
+      "regions": "tools/masks/eye_band.png"
+    },
+    {
+      "piece": "eyes_half",
+      "file": "parts/raw/eyes_half_raw.png",
+      "regions": "tools/masks/eye_band.png"
+    },
+    {
+      "piece": "eyes_closed",
+      "file": "parts/raw/eyes_closed_raw.png",
+      "regions": "tools/masks/eye_band.png"
+    }
+  ],
+  "errors": []
+}
