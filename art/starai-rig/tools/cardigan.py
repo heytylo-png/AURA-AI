@@ -5,7 +5,8 @@ The owner's draft rig pack (starai_winter_rig_v1_draft: its own regenerated full
 and pivots) guided which pieces exist, their order, what they hang from and what passes in front of them; its
 base and drawings are not used, because they are a different picture of her.
 
-  body       The master with the background removed (V2 standard: un-mixed edges; the figure's interior below
+  body       (outfits/cardigan/under_accessories.png; tools/cardigan_face.py adds the hair work -> under.png)
+             The master with the background removed (V2 standard: un-mixed edges; the figure's interior below
              the neck kept solid with its own colour) and every moving accessory removed, with what it hid
              rebuilt: the knit under the bow and pendant (ribs continued from the knit below), and the
              surroundings under the earrings, satchel and tassels (painted in, transparency included, so the
@@ -176,7 +177,8 @@ def top_point(m, rows=3):
 
 
 def write_pose(P, occ):
-    """rig/poses/cardigan_front.json: draft, static (no presets push these pieces yet)."""
+    """The static stage's pose (rig stage 7, #160). Kept for reference: the pose is now written by
+    tools/cardigan_face.py pose (hair, face states, body regions added), which reads the current pose file."""
     import json
     piv = {k: top_point(P[k]) for k in ("acc_earring_r", "acc_earring_l", "acc_pendant", "acc_tassel_red", "acc_tassel_cream")}
     ring = P["acc_satchel"] & box_mask(P["acc_satchel"].shape, (292, 1030, 340, 1080))
@@ -372,8 +374,8 @@ def build(preview):
     strap_px = poly_mask((H, W), STRAP_POLY) | poly_mask((H, W), STRAP_IN_BAG)
     body = fill_nearest(body, hang, arm | ndi.binary_dilation(strap_px, iterations=3))
     small = ears | hang
-    Image.fromarray(np.clip(body, 0, 255).astype(np.uint8), "RGBA").save(os.path.join(ROOT, f"{OUT}/under.png"))
-    write_pose(P, occ)
+    Image.fromarray(np.clip(body, 0, 255).astype(np.uint8), "RGBA").save(os.path.join(ROOT, f"{OUT}/under_accessories.png"))
+    print("next: tools/cardigan_face.py build (hair, writes the body layer under.png)")
     print("body written; rebuilt under the bow/pendant:", int((knit_hole | pend).sum()), "px; chain continued:", chain_px,
           "px; under earrings, satchel, tassels:", int(small.sum()), "px")
 

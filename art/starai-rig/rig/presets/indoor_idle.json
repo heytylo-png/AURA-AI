@@ -104,6 +104,21 @@
       "shift": 1.3,
       "lag": 0.15
     },
-    "status": "draft: rig stage 6, waiting for the owner's visual approval"
+    "status": "draft: rig stage 6, waiting for the owner's visual approval",
+    "pendant": {
+      "drift": 0.6,
+      "shift": 1.4,
+      "lag": 0.12
+    },
+    "satchel": {
+      "drift": 0.12,
+      "shift": 0.3,
+      "lag": 0.25
+    },
+    "tassel": {
+      "drift": 1.3,
+      "shift": 3.0,
+      "lag": 0.18
+    }
   }
 }

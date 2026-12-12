@@ -1,5 +1,5 @@
 {
-  "about": "DRAFT (rig stage 7, winter): the cozy cardigan, front pose, from its approved master. Static: no preset pushes these pieces yet, and hair, eyes and mouth are still part of the body (the cardigan's face is drawn differently from the painter coat's, so the shared face pieces don't fit; owner to decide). Pivots measured from the cut pieces (tools/cardigan.py), refined from the draft rig pack's starter values.",
+  "about": "DRAFT (rig stage 7, winter): the cozy cardigan, front pose, from its approved master (tools/cardigan.py, tools/cardigan_face.py). Its own hair pieces, blink lids and mouth placement (its face is drawn differently from the painter coat's); the same engine, presets, blink and speech timing.",
   "outfit": "cardigan",
   "canvas": [
     1024,
@@ -116,7 +116,12 @@
         "start": 40,
         "length": 150,
         "curve": 1.3
-      }
+      },
+      "hangs_from": "acc_satchel",
+      "hangs_from_pivot": [
+        316.5,
+        1031.0
+      ]
     },
     {
       "id": "acc_tassel_cream",
@@ -131,7 +136,12 @@
         "start": 80,
         "length": 110,
         "curve": 1.3
-      }
+      },
+      "hangs_from": "acc_satchel",
+      "hangs_from_pivot": [
+        316.5,
+        1031.0
+      ]
     },
     {
       "id": "occ_strap_end",
@@ -142,6 +152,136 @@
       "id": "occ_arm_r",
       "file": "outfits/cardigan/occ_arm_r.png",
       "label": "Occluder: her right forearm and hand, in front of the satchel and tassels (static, from the master)."
+    },
+    {
+      "id": "eyes_closing",
+      "file": "outfits/cardigan/face_blink_closing.png",
+      "parent": "head",
+      "state": [
+        "eyes",
+        "closing"
+      ],
+      "label": "Blink: closing (lids painted on her open eyes, tools/blink_lids.py cardigan)"
+    },
+    {
+      "id": "eyes_half",
+      "file": "outfits/cardigan/face_blink_half.png",
+      "parent": "head",
+      "state": [
+        "eyes",
+        "half"
+      ],
+      "label": "Blink: half (lids painted on her open eyes, tools/blink_lids.py cardigan)"
+    },
+    {
+      "id": "eyes_closed",
+      "file": "outfits/cardigan/face_blink_closed.png",
+      "parent": "head",
+      "state": [
+        "eyes",
+        "closed"
+      ],
+      "label": "Blink: closed (lids painted on her open eyes, tools/blink_lids.py cardigan)"
+    },
+    {
+      "id": "mouth_small",
+      "file": "outfits/cardigan/face_mouth_small.png",
+      "parent": "head",
+      "state": [
+        "mouth",
+        "small"
+      ],
+      "label": "Talking mouth: small (the coat's approved shape on her lips, tools/mouth_shapes.py cardigan)"
+    },
+    {
+      "id": "mouth_open",
+      "file": "outfits/cardigan/face_mouth_open.png",
+      "parent": "head",
+      "state": [
+        "mouth",
+        "open"
+      ],
+      "label": "Talking mouth: open (the coat's approved shape on her lips, tools/mouth_shapes.py cardigan)"
+    },
+    {
+      "id": "mouth_oo",
+      "file": "outfits/cardigan/face_mouth_oo.png",
+      "parent": "head",
+      "state": [
+        "mouth",
+        "oo"
+      ],
+      "label": "Talking mouth: oo (the coat's approved shape on her lips, tools/mouth_shapes.py cardigan)"
+    },
+    {
+      "id": "mouth_wide",
+      "file": "outfits/cardigan/face_mouth_wide.png",
+      "parent": "head",
+      "state": [
+        "mouth",
+        "wide"
+      ],
+      "label": "Talking mouth: wide (the coat's approved shape on her lips, tools/mouth_shapes.py cardigan)"
+    },
+    {
+      "id": "hair_side_tuft_r",
+      "file": "outfits/cardigan/hair_side_tuft_r.png",
+      "parent": "head",
+      "label": "Hair: her right side tuft",
+      "pivot": [
+        395,
+        182
+      ],
+      "bend": {
+        "start": 15,
+        "length": 265,
+        "curve": 1.6
+      }
+    },
+    {
+      "id": "hair_side_tuft_l",
+      "file": "outfits/cardigan/hair_side_tuft_l.png",
+      "parent": "head",
+      "label": "Hair: her left side tuft",
+      "pivot": [
+        655,
+        176
+      ],
+      "bend": {
+        "start": 15,
+        "length": 250,
+        "curve": 1.6
+      }
+    },
+    {
+      "id": "hair_front_lock_r",
+      "file": "outfits/cardigan/hair_front_lock_r.png",
+      "parent": "head",
+      "label": "Hair: her right front lock",
+      "pivot": [
+        425,
+        208
+      ],
+      "bend": {
+        "start": 10,
+        "length": 145,
+        "curve": 1.5
+      }
+    },
+    {
+      "id": "hair_front_lock_l",
+      "file": "outfits/cardigan/hair_front_lock_l.png",
+      "parent": "head",
+      "label": "Hair: her left front lock",
+      "pivot": [
+        619,
+        208
+      ],
+      "bend": {
+        "start": 10,
+        "length": 155,
+        "curve": 1.5
+      }
     },
     {
       "id": "acc_earring_r",
@@ -166,26 +306,96 @@
       "rigid": true
     },
     {
-      "id": "occ_hair_over_earring_r",
-      "file": "outfits/cardigan/occ_hair_over_earring_r.png",
-      "label": "Occluder: hair over her right earring's hook (static for now; moves with the hair once it is cut).",
-      "parent": "head"
+      "id": "hair_over_earring_r_front_lock_r",
+      "file": "outfits/cardigan/hair_over_earring_r_front_lock_r.png",
+      "parent": "head",
+      "follows": "hair_front_lock_r",
+      "label": "The bit of hair: her right front lock over her right earring's hook: drawn above the earring, moves with its piece",
+      "pivot": [
+        425,
+        208
+      ],
+      "bend": {
+        "start": 10,
+        "length": 145,
+        "curve": 1.5
+      }
     },
     {
-      "id": "occ_hair_over_earring_l",
-      "file": "outfits/cardigan/occ_hair_over_earring_l.png",
-      "label": "Occluder: hair over her left earring's hook.",
-      "parent": "head"
+      "id": "hair_over_earring_r_side_tuft_r",
+      "file": "outfits/cardigan/hair_over_earring_r_side_tuft_r.png",
+      "parent": "head",
+      "follows": "hair_side_tuft_r",
+      "label": "The bit of hair: her right side tuft over her right earring's hook: drawn above the earring, moves with its piece",
+      "pivot": [
+        395,
+        182
+      ],
+      "bend": {
+        "start": 15,
+        "length": 265,
+        "curve": 1.6
+      }
+    },
+    {
+      "id": "hair_over_earring_l_front_lock_l",
+      "file": "outfits/cardigan/hair_over_earring_l_front_lock_l.png",
+      "parent": "head",
+      "follows": "hair_front_lock_l",
+      "label": "The bit of hair: her left front lock over her left earring's hook: drawn above the earring, moves with its piece",
+      "pivot": [
+        619,
+        208
+      ],
+      "bend": {
+        "start": 10,
+        "length": 155,
+        "curve": 1.5
+      }
+    },
+    {
+      "id": "hair_bangs_center",
+      "file": "outfits/cardigan/hair_bangs_center.png",
+      "parent": "head",
+      "label": "Hair: bangs, with the strands that cross her brows",
+      "pivot": [
+        532,
+        110
+      ],
+      "bend": {
+        "start": 25,
+        "length": 185,
+        "curve": 1.6
+      },
+      "tip_bend": {
+        "from": 0.45,
+        "curve": 1.4
+      }
+    },
+    {
+      "id": "hair_ahoge",
+      "file": "outfits/cardigan/hair_ahoge.png",
+      "parent": "head",
+      "label": "Hair: ahoge",
+      "pivot": [
+        500,
+        62
+      ],
+      "bend": {
+        "start": 0,
+        "length": 250,
+        "curve": 1.2
+      }
     }
   ],
   "body": {
-    "about": "Provisional regions, from the painter coat pose shifted to this master; to be measured before breathing is enabled.",
+    "about": "Measured on the cardigan master (rig/body/body.json says how much it moves). The head (face, hair pieces, earrings) is rigid on its neck; the torso carries the breath fully above full_above_y and fades to nothing at still_below_y.",
     "head": {
       "neck_point": [
         532,
-        470
+        425
       ],
-      "chin_y": 462,
+      "chin_y": 412,
       "hair_end_y": 470,
       "neck_x": [
         462,
@@ -195,22 +405,22 @@
       "side_blend_px": 60
     },
     "torso": {
-      "full_above_y": 520,
+      "full_above_y": 470,
       "still_below_y": 1060,
       "hip_pivot": [
-        512,
+        515,
         1100
       ]
     },
     "shoulders": {
       "points": [
         [
-          340,
-          600
+          335,
+          520
         ],
         [
-          720,
-          600
+          722,
+          520
         ]
       ],
       "radius_px": 85
@@ -220,8 +430,8 @@
     "head": [
       180,
       0,
-      844,
-      760
+      860,
+      680
     ],
     "upper": [
       112,
@@ -234,12 +444,57 @@
       0,
       960,
       1536
+    ],
+    "face": [
+      380,
+      180,
+      680,
+      406
+    ],
+    "lowerface": [
+      440,
+      320,
+      620,
+      410
     ]
   },
   "validation": {
     "about": "tools/validate_assets.py",
     "master": "base/base_cardigan.png",
-    "solid_below_y": 520
+    "solid_below_y": 520,
+    "attachments": [
+      {
+        "piece": "acc_pendant",
+        "to": "body",
+        "to_mask": "tools/masks/cardigan_chain.png",
+        "what": "its bail on the necklace chain",
+        "within_px": 3
+      },
+      {
+        "piece": "acc_satchel",
+        "to": "occ_strap_end",
+        "what": "its ring on the strap",
+        "within_px": 3
+      },
+      {
+        "piece": "acc_tassel_red",
+        "to": "acc_satchel",
+        "what": "its link on the satchel's buckle",
+        "within_px": 3
+      },
+      {
+        "piece": "acc_tassel_cream",
+        "to": "acc_satchel",
+        "what": "its clasp on the satchel",
+        "within_px": 3
+      }
+    ]
   },
-  "status": "draft"
+  "status": "draft",
+  "view": [
+    180,
+    0,
+    860,
+    680
+  ]
 }

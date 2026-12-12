@@ -15,7 +15,8 @@ only on excited lines). This script makes the same set for Starai from her own a
 
 Writes parts/face_mouth_small.png, face_mouth_open.png, face_mouth_oo.png, face_mouth_wide.png
 (patches on the canvas, drawn over the body and under the hair) and previews/mouth_shapes.png.
-Run from the repo root:  python3 art/starai-rig/tools/mouth_shapes.py
+Run from the repo root:  python3 art/starai-rig/tools/mouth_shapes.py [cardigan]
+(cardigan: the same shapes placed on the cardigan's lips, outfits/cardigan/face_mouth_*.png)
 """
 import os
 
@@ -103,20 +104,39 @@ def place(clean, col, alpha, w, h):
     return out
 
 
-def main():
+# Where the shapes go on another outfit's face (its own lips): the coat's shapes are lifted as above, then
+# placed here, scaled to that face (cardigan: its face is ~0.92 of the coat's, eye to eye and lip width).
+TARGETS = {
+    "cardigan": {"body": ("outfits", "cardigan", "under.png"), "box": (480, 342, 572, 402), "line": (504, 357, 548, 371),
+                 "lip_x": (511.0, 541.0), "lip_top": 363.5, "scale": 0.92, "out": "outfits/cardigan/face_mouth_{}.png",
+                 "sheet": (488, 348, 562, 396), "preview": "previews/cardigan_mouth_shapes.png"},
+}
+
+
+def main(target=None):
+    global BOX, LINE, LIP_X, LIP_TOP
     body = cv2.imread(path("outfits", "painter_coat", "under_hair.png"), cv2.IMREAD_UNCHANGED)
     rgb = body[..., :3].astype(np.float32)
     clean = clean_face(rgb)
-    x0, y0, x1, y1 = BOX
     lifted = {}
-    tiles = [rgb]
     for name, (src, w, h) in SHAPES.items():
         if src not in lifted:
             pc = cv2.imread(path("parts", f"face_mouth_{src}.png"), cv2.IMREAD_UNCHANGED).astype(np.float32)
             a = pc[..., 3:4] / 255
             lifted[src] = lift_mouth(pc[..., :3] * a + rgb * (1 - a), clean)
+    scale, out, sheet_box, preview = 1.0, "parts/face_mouth_{}.png", (496, 372, 566, 420), "previews/mouth_shapes.png"
+    if target:
+        t = TARGETS[target]
+        body = cv2.imread(path(*t["body"]), cv2.IMREAD_UNCHANGED)
+        rgb = body[..., :3].astype(np.float32)
+        BOX, LINE, LIP_X, LIP_TOP = t["box"], t["line"], t["lip_x"], t["lip_top"]
+        clean = clean_face(rgb)
+        scale, out, sheet_box, preview = t["scale"], t["out"], t["sheet"], t["preview"]
+    x0, y0, x1, y1 = BOX
+    tiles = [rgb]
+    for name, (src, w, h) in SHAPES.items():
         col, al = lifted[src]
-        frame = place(clean, col, al, w, h)
+        frame = place(clean, col, al, w * scale, h * scale)
         changed = np.abs(frame - rgb).max(-1) > 0.5
         mask = np.zeros(rgb.shape[:2], np.float32)
         mask[y0:y1, x0:x1] = ndi.binary_dilation(changed[y0:y1, x0:x1], iterations=2)
@@ -124,13 +144,15 @@ def main():
         patch = np.zeros(rgb.shape[:2] + (4,), np.uint8)
         patch[..., :3] = np.clip(np.rint(frame), 0, 255).astype(np.uint8)
         patch[..., 3] = np.clip(np.rint(mask * 255), 0, 255).astype(np.uint8)
-        cv2.imwrite(path("parts", f"face_mouth_{name}.png"), patch)
+        cv2.imwrite(path(out.format(name)), patch)
         tiles.append(frame)
-    sheet = np.hstack([cv2.resize(np.clip(t[372:420, 496:566], 0, 255).astype(np.uint8), None, fx=5, fy=5,
+    sx0, sy0, sx1, sy1 = sheet_box
+    sheet = np.hstack([cv2.resize(np.clip(t[sy0:sy1, sx0:sx1], 0, 255).astype(np.uint8), None, fx=5, fy=5,
                                   interpolation=cv2.INTER_CUBIC) for t in tiles])
-    cv2.imwrite(path("previews", "mouth_shapes.png"), sheet)
-    print("made mouth shapes:", ", ".join(SHAPES))
+    cv2.imwrite(path(preview), sheet)
+    print("made mouth shapes:", ", ".join(SHAPES), f"({target or 'painter_coat'})")
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(sys.argv[1] if len(sys.argv) > 1 else None)

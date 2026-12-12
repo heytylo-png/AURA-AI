@@ -1119,32 +1119,6 @@
       "added": "2026-12-11"
     },
     {
-      "file": "outfits/cardigan/occ_hair_over_earring_r.png",
-      "label": "Occluder: hair over her right earring's hook",
-      "kind": "outfit",
-      "outfit": "cardigan",
-      "parent": "head",
-      "size": [
-        1024,
-        1536
-      ],
-      "status": "draft",
-      "added": "2026-12-11"
-    },
-    {
-      "file": "outfits/cardigan/occ_hair_over_earring_l.png",
-      "label": "Occluder: hair over her left earring's hook",
-      "kind": "outfit",
-      "outfit": "cardigan",
-      "parent": "head",
-      "size": [
-        1024,
-        1536
-      ],
-      "status": "draft",
-      "added": "2026-12-11"
-    },
-    {
       "file": "previews/cardigan_static_assembly.png",
       "label": "Winter cardigan static rig: approval sheet (no animation)",
       "kind": "reference",
@@ -1157,6 +1131,326 @@
       "kind": "reference",
       "status": "draft",
       "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/face_blink_closing.png",
+      "label": "Blink: closing (lids painted on her open eyes, tools/blink_lids.py cardigan)",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "outfits/cardigan/face_blink_half.png",
+      "label": "Blink: half (lids painted on her open eyes, tools/blink_lids.py cardigan)",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "outfits/cardigan/face_blink_closed.png",
+      "label": "Blink: closed (lids painted on her open eyes, tools/blink_lids.py cardigan)",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "outfits/cardigan/face_mouth_small.png",
+      "label": "Talking mouth: small (the coat's approved shape on her lips, tools/mouth_shapes.py cardigan)",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "outfits/cardigan/face_mouth_open.png",
+      "label": "Talking mouth: open (the coat's approved shape on her lips, tools/mouth_shapes.py cardigan)",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "outfits/cardigan/face_mouth_oo.png",
+      "label": "Talking mouth: oo (the coat's approved shape on her lips, tools/mouth_shapes.py cardigan)",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "outfits/cardigan/face_mouth_wide.png",
+      "label": "Talking mouth: wide (the coat's approved shape on her lips, tools/mouth_shapes.py cardigan)",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "outfits/cardigan/hair_side_tuft_r.png",
+      "label": "Hair: her right side tuft",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "pivot": [
+        395,
+        182
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "outfits/cardigan/hair_side_tuft_l.png",
+      "label": "Hair: her left side tuft",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "pivot": [
+        655,
+        176
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "outfits/cardigan/hair_front_lock_r.png",
+      "label": "Hair: her right front lock",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "pivot": [
+        425,
+        208
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "outfits/cardigan/hair_front_lock_l.png",
+      "label": "Hair: her left front lock",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "pivot": [
+        619,
+        208
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "outfits/cardigan/hair_over_earring_r_front_lock_r.png",
+      "label": "The bit of hair: her right front lock over her right earring's hook: drawn above the earring, moves with its piece",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "pivot": [
+        425,
+        208
+      ],
+      "follows": "hair_front_lock_r",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "outfits/cardigan/hair_over_earring_r_side_tuft_r.png",
+      "label": "The bit of hair: her right side tuft over her right earring's hook: drawn above the earring, moves with its piece",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "pivot": [
+        395,
+        182
+      ],
+      "follows": "hair_side_tuft_r",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "outfits/cardigan/hair_over_earring_l_front_lock_l.png",
+      "label": "The bit of hair: her left front lock over her left earring's hook: drawn above the earring, moves with its piece",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "pivot": [
+        619,
+        208
+      ],
+      "follows": "hair_front_lock_l",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "outfits/cardigan/hair_bangs_center.png",
+      "label": "Hair: bangs, with the strands that cross her brows",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "pivot": [
+        532,
+        110
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "outfits/cardigan/hair_ahoge.png",
+      "label": "Hair: ahoge",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "pivot": [
+        500,
+        62
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "outfits/cardigan/under_hair_raw.png",
+      "label": "Cloud result: what lies under the cardigan's moving hair (tight mask)",
+      "kind": "outfit",
+      "status": "draft",
+      "added": "2026-12-12",
+      "outfit": "cardigan"
+    },
+    {
+      "file": "outfits/cardigan/under_accessories.png",
+      "label": "Winter body before the hair work (accessories removed; tools/cardigan.py)",
+      "kind": "outfit",
+      "status": "draft",
+      "added": "2026-12-12",
+      "outfit": "cardigan"
+    },
+    {
+      "file": "outfits/cardigan/under_clean.png",
+      "label": "Winter body before the soft-edge solve: what the blink lids are painted from",
+      "kind": "outfit",
+      "status": "draft",
+      "added": "2026-12-12",
+      "outfit": "cardigan"
+    },
+    {
+      "file": "previews/cardigan_indoor_idle_all.mp4",
+      "label": "Winter: indoor idle with every system, spoken line (light | dark)",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "previews/cardigan_outdoor_breeze.mp4",
+      "label": "Winter: outdoor breeze, live gusts seed 6 (light | dark)",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "previews/cardigan_talking_blinking.mp4",
+      "label": "Winter: talking and blinking close-up (light | dark)",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "previews/cardigan_reduced_and_transitions.mp4",
+      "label": "Winter: full vs reduced motion through preset transitions (light | dark)",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "previews/cardigan_hair_segmentation.png",
+      "label": "Winter: hair segmentation",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "previews/cardigan_blink_lids.png",
+      "label": "Winter: blink lids",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-12"
+    },
+    {
+      "file": "previews/cardigan_mouth_shapes.png",
+      "label": "Winter: mouth shapes",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-12"
     }
   ],
   "piece_fields": {

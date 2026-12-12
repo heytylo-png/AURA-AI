@@ -17,6 +17,8 @@ animated accessory gets the same checks. Fails (exit 1) if any requirement is br
      it, and no new see-through pixel may open inside the figure (rendered over black and over white).
   5. Rest pose vs the approved original. The assembled rig with nothing moving is compared with the master:
      mean difference and number of clearly different pixels, over grey and over black.
+  7. Attachments: each hanging piece listed in the pose's validation.attachments stays touching what it hangs
+     from (its chain, strap or bag) at every combination of maximum swings.
   6. Full-body previews. A full-body sheet (rest and maximum displacement, light and dark backgrounds) is
      written to previews/validate_<pose>_full.png for every run.
 
@@ -228,6 +230,52 @@ def validate(pose_path, index, physics, sheets=True):
             print(f"  4. coat regions at ±max ({sgn:+d}): offsets finite {ok}, largest step between neighbours {jump:.1f} px")
             if not ok:
                 fails.append("coat offsets invalid")
+
+    # 7. attachments: a hanging piece stays on what it hangs from at every maximum swing (the pendant on its
+    #    chain, the satchel on its strap, each tassel on the satchel). Listed per pose in validation.attachments.
+    for att in pose.get("validation", {}).get("attachments", []):
+        L = by_id[att["piece"]]
+        T = by_id[att["to"]]
+        lim = MAX_DISPLACEMENT.get(physics["pieces"].get(att["piece"], {}).get("class"), 0.0)
+        carrier = L.spec.get("hangs_from")
+        clim = MAX_DISPLACEMENT.get(physics["pieces"].get(carrier, {}).get("class"), 0.0) if carrier else 0.0
+        px, py = L.spec["pivot"]
+        worst, rest_gap = 0.0, None
+        for sa in (-1, 0, 1):
+            for sc in ((-1, 0, 1) if carrier else (0,)):
+                carry = (L.spec["hangs_from_pivot"], sc * clim) if carrier else None
+                _, a_piece = L.draw(sa * lim, 0.0, None, 0, None, carry)
+                if carrier:
+                    _, a_to = T.draw(sc * clim, 0.0, None, 0, None)
+                else:
+                    _, a_to = T.draw(0.0, 0.0, None, 0, None)
+                pc = np.zeros((H, W), bool)
+                x0, y0, x1, y1 = L.box
+                pc[y0:y1, x0:x1] = a_piece > 0.5
+                tc = np.zeros((H, W), bool)
+                x0, y0, x1, y1 = T.box
+                tc[y0:y1, x0:x1] = a_to > 0.5
+                if "to_mask" in att:              # only that part of it (e.g. the chain, not the sweater)
+                    tc &= cv2.imread(os.path.join(ROOT, att["to_mask"]), cv2.IMREAD_GRAYSCALE) > 127
+                # the piece's top (its attachment) must touch what it hangs from
+                r = int(att.get("within_px", 4))
+                yy0, yy1, xx0, xx1 = int(py) - 12, int(py) + 13, int(px) - 12, int(px) + 13
+                near_piece = pc[yy0:yy1, xx0:xx1]
+                if not near_piece.any():
+                    worst = max(worst, 99.0)
+                    continue
+                d_to = ndi.distance_transform_edt(~tc[yy0 - 20:yy1 + 20, xx0 - 20:xx1 + 20])[20:-20, 20:-20]
+                gap = float(d_to[near_piece].min())
+                if sa == 0 and (not carrier or sc == 0):
+                    rest_gap = gap
+                worst = max(worst, gap)
+        opened = worst - (rest_gap or 0.0)              # how far a swing pulls it away, beyond how it sits at rest
+        ok = opened <= att.get("within_px", 4)
+        worst = opened
+        print(f"  7. {att['piece']} stays on {att['to']} ({att.get('what', '')}): a maximum swing opens at most "
+              f"{opened:.1f} px beyond its rest position (max {att.get('within_px', 4)}; at rest {rest_gap or 0:.1f} px)")
+        if not ok:
+            fails.append(f"{att['piece']} comes off {att['to']} at maximum swing ({worst:.1f} px)")
 
     # 6. full-body previews, light and dark
     if sheets:

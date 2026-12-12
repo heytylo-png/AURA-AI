@@ -477,14 +477,15 @@ class Layer:
             mx[cy0 - y0:cy1 - y0, cx0 - x0:cx1 - x0] += off
         return mx, my
 
-    def draw(self, angle, tip_angle, motion, i, rig_body):
+    def draw(self, angle, tip_angle, motion, i, rig_body, carry=None):
         x0, y0, x1, y1 = self.box
         head_moves = motion is not None and self.on_head
         torso_moves = motion is not None and self.on_torso
         swings = self.moves and (abs(angle) > 1e-4 or abs(tip_angle) > 1e-4)
+        carried = carry is not None and abs(carry[1]) > 1e-4
         if self.spec["id"] == "body" and motion is not None:
             mx, my = self.body_maps(rig_body, motion, i)
-        elif head_moves or swings or torso_moves:
+        elif head_moves or swings or torso_moves or carried:
             if head_moves:
                 qx, qy = head_inverse(self.gx, self.gy, motion, i)
             elif torso_moves:              # carried rigidly by the torso at its anchor (e.g. the bow at the collar)
@@ -492,6 +493,11 @@ class Layer:
                 qx, qy = self.gx - tdx, self.gy - tdy
             else:
                 qx, qy = self.gx, self.gy
+            if carried:                    # undo the swing of what it hangs from, about that piece's pivot
+                (cpx, cpy), ca = carry
+                c0, s0 = math.cos(-math.radians(ca)), math.sin(-math.radians(ca))
+                ddx, ddy = qx - cpx, qy - cpy
+                qx, qy = cpx + c0 * ddx - s0 * ddy, cpy + s0 * ddx + c0 * ddy
             if swings:
                 px, py = self.pivot
                 dx, dy = qx - px, qy - py
@@ -617,9 +623,14 @@ def render_layers(layers, angles, motion, i, rig_body, states=None):
             seq = states.get(group) if states is not None else None
             if seq is None or seq[i] != name:       # no track for this group (e.g. not speaking): rest state
                 continue
-        main, tip = angles.get(L.spec["id"], (None, None))
+        main, tip = angles.get(L.spec.get("follows", L.spec["id"]), (None, None))
+        carry = None
+        if "hangs_from" in L.spec:                 # carried by what it hangs from (a tassel on the satchel)
+            pm_, _ = angles.get(L.spec["hangs_from"], (None, None))
+            if pm_ is not None:
+                carry = (L.spec["hangs_from_pivot"], pm_[i])
         out.append((L.box,) + L.draw(main[i] if main is not None else 0.0, tip[i] if tip is not None else 0.0,
-                                     motion, i, rig_body))
+                                     motion, i, rig_body, carry))
     return out
 
 
@@ -651,7 +662,7 @@ def simulate_all(index, pose, physics, presets, body, timeline, motion, seconds,
     gain = physics.get("body_coupling", {}).get("gain", 0.0)
     sec_gain = physics.get("secondary_coupling", {}).get("gain", gain)
     angles, detail = {}, {}
-    swingers = [L for L in pose["layers"] if "pivot" in L and not pieces.get(L["id"], {}).get("static")]
+    swingers = [L for L in pose["layers"] if "pivot" in L and "follows" not in L and not pieces.get(L["id"], {}).get("static")]
     cloth_specs = [dict(r, cloth=True) for r in pose.get("cloth", {}).get("regions", [])]
     for L in swingers + cloth_specs:
         ph = pieces[L["id"]]
