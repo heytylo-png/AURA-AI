@@ -127,10 +127,26 @@ object ChatVideos {
             val edge = longEdgeFor(times.size)
             val frames = times.mapNotNull { t -> frameAt(retriever, t, edge)?.let { Frame(t, toJpeg(it, edge)) } }
             if (frames.isEmpty()) throw IllegalArgumentException("Couldn't read any pictures from that video.")
-            val hasSound = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes"
+            // Some phones and formats don't report HAS_AUDIO, so also look for an audio track directly.
+            val hasSound = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes" || hasAudioTrack(file)
             return Prepared(file, extension, duration, frames, hasSound)
         } finally {
             runCatching { retriever.release() }
+        }
+    }
+
+    /** Whether the file has a track the listener could decode. Never throws. */
+    fun hasAudioTrack(file: File): Boolean {
+        val extractor = android.media.MediaExtractor()
+        return try {
+            extractor.setDataSource(file.path)
+            (0 until extractor.trackCount).any {
+                extractor.getTrackFormat(it).getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            }
+        } catch (e: Exception) {
+            false
+        } finally {
+            runCatching { extractor.release() }
         }
     }
 
