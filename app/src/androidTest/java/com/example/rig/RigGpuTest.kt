@@ -1,0 +1,196 @@
+package com.example.rig
+
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLExt
+import android.opengl.GLES30
+import android.os.SystemClock
+import android.util.Log
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONObject
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.abs
+import kotlin.random.Random
+
+/**
+ * The real GPU against the approved frames.
+ *
+ * rig_golden/ (made in CI by art/starai-rig/tools/app_render_check.py, from the committed art) holds frames
+ * render_rig.py drew (the renderer behind every approved preview) and the motion state of each: strongest gust,
+ * a fully closed blink, mouth open mid-sentence, for both outfits. This test draws the same states with the app's
+ * shaders at full size and compares every pixel. Then it times frames at a phone-screen size.
+ */
+@RunWith(AndroidJUnit4::class)
+class RigGpuTest {
+    private val app = InstrumentationRegistry.getInstrumentation().targetContext
+    private val testAssets = InstrumentationRegistry.getInstrumentation().context.assets
+
+    /** A fixed motion state from a golden .json. */
+    private class Fixed(j: JSONObject) : RigMotion {
+        private val angles = j.getJSONObject("angles").let { a ->
+            a.keys().asSequence().associateWith { k -> a.getJSONArray(k).let { doubleArrayOf(it.getDouble(0), it.getDouble(1)) } }
+        }
+        private val states = j.getJSONObject("states").let { s -> s.keys().asSequence().associateWith { s.getString(it) } }
+        private val head = j.getJSONArray("head")
+        override fun angle(piece: String, part: String) = angles[piece]?.get(if (part == "tip") 1 else 0) ?: 0.0
+        override val lift = j.getDouble("lift")
+        override val extra = j.getDouble("extra")
+        override val roll = j.getDouble("roll")
+        override val headX = head.getDouble(0)
+        override val headY = head.getDouble(1)
+        override val headRoll = head.getDouble(2)
+        override fun state(group: String) = states[group] ?: if (group == "eyes") "open" else "closed"
+    }
+
+    /** OpenGL ES 3.0 off screen (a 1x1 pbuffer; drawing goes to framebuffers). */
+    private fun <T> withGl(block: () -> T): T {
+        val d = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        val v = IntArray(2)
+        EGL14.eglInitialize(d, v, 0, v, 1)
+        val cfg = arrayOfNulls<EGLConfig>(1)
+        val n = IntArray(1)
+        EGL14.eglChooseConfig(d, intArrayOf(
+            EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+            EGL14.EGL_RENDERABLE_TYPE, EGLExt.EGL_OPENGL_ES3_BIT_KHR, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE,
+        ), 0, cfg, 0, 1, n, 0)
+        check(n[0] > 0) { "no OpenGL ES 3.0 on this device" }
+        val ctx = EGL14.eglCreateContext(d, cfg[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
+        val surf = EGL14.eglCreatePbufferSurface(d, cfg[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
+        EGL14.eglMakeCurrent(d, surf, surf, ctx)
+        try {
+            Log.i(TAG, "GL: ${GLES30.glGetString(GLES30.GL_RENDERER)} / ${GLES30.glGetString(GLES30.GL_VERSION)}")
+            return block()
+        } finally {
+            EGL14.eglMakeCurrent(d, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            EGL14.eglDestroySurface(d, surf)
+            EGL14.eglDestroyContext(d, ctx)
+            EGL14.eglTerminate(d)
+        }
+    }
+
+    private fun framebuffer(w: Int, h: Int): Int {
+        val ids = IntArray(1)
+        GLES30.glGenTextures(1, ids, 0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, ids[0])
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, w, h, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, null)
+        val tex = ids[0]
+        GLES30.glGenFramebuffers(1, ids, 0)
+        GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, ids[0])
+        GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, tex, 0)
+        check(GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER) == GLES30.GL_FRAMEBUFFER_COMPLETE)
+        GLES30.glViewport(0, 0, w, h)
+        return ids[0]
+    }
+
+    private fun clear() {
+        GLES30.glClearColor(0f, 0f, 0f, 0f)
+        GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+    }
+
+    @Test
+    fun theGpuDrawsTheApprovedFrames() {
+        val names = testAssets.list("rig_golden").orEmpty().filter { it.endsWith(".json") }.sorted()
+        assertTrue("reference frames missing (CI makes them with app_render_check.py)", names.isNotEmpty())
+        val shared = RigAssets.shared(app.assets)
+        val report = StringBuilder()
+        var failures = 0
+        withGl {
+            val r = RigGlRenderer()
+            val outfits = HashMap<String, RigGlOutfit>()
+            for (name in names) {
+                val j = JSONObject(testAssets.open("rig_golden/$name").use { it.readBytes().decodeToString() })
+                val outfit = j.getString("outfit")
+                val o = outfits.getOrPut(outfit) { RigGlOutfit(RigArt.load(app.assets, outfit)) }
+                val w = o.pose.canvasW
+                val h = o.pose.canvasH
+                framebuffer(w, h)
+                clear()
+                r.draw(o, Fixed(j), intArrayOf(0, 0, w, h), w, h)
+                val got = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+                GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, got)
+                val want = testAssets.open("rig_golden/${name.removeSuffix(".json")}.png").use {
+                    BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {
+                        inPremultiplied = false; inScaled = false; inPreferredConfig = Bitmap.Config.ARGB_8888
+                    })!!
+                }
+                val ref = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+                want.copyPixelsToBuffer(ref)
+                // GL rows run bottom-up
+                var sum = 0.0
+                var over8 = 0
+                var over32 = 0
+                var worst = 0
+                for (y in 0 until h) {
+                    val gy = h - 1 - y
+                    for (x in 0 until w) {
+                        val a = (y * w + x) * 4
+                        val b = (gy * w + x) * 4
+                        var d = 0
+                        for (c in 0..3) d = maxOf(d, abs((ref.get(a + c).toInt() and 255) - (got.get(b + c).toInt() and 255)))
+                        sum += d
+                        if (d > 8) over8++
+                        if (d > 32) over32++
+                        if (d > worst) worst = d
+                    }
+                }
+                val mean = sum / (w * h)
+                val ok = mean <= 0.35 && over8 <= w * h / 2000 && over32 <= 60
+                if (!ok) failures++
+                val line = "%s: mean %.3f, >8: %d px, >32: %d px, max %d %s".format(name, mean, over8, over32, worst, if (ok) "ok" else "FAIL")
+                Log.i(TAG, line)
+                report.appendLine(line)
+                want.recycle()
+            }
+            outfits.values.forEach { it.release() }
+            r.release()
+        }
+        println(report)
+        assertTrue("GPU frames differ from the approved ones:\n$report", failures == 0)
+    }
+
+    @Test
+    fun framesAreCheapAtPhoneSize() {
+        val shared = RigAssets.shared(app.assets)
+        val report = StringBuilder()
+        withGl {
+            val r = RigGlRenderer()
+            // a phone screen's worth of Star: talk mode on a 1080 x 2400 screen is about 790 x 1370 px
+            val w = 790
+            val h = 1370
+            framebuffer(w, h)
+            for (outfit in listOf("painter_coat", "cardigan")) {
+                val o = RigGlOutfit(RigArt.load(app.assets, outfit))
+                val e = RigEngine(shared, o.pose, rng = Random(3), preset = "outdoor_breeze")
+                val times = ArrayList<Double>()
+                repeat(150) { f ->
+                    val t0 = SystemClock.elapsedRealtimeNanos()
+                    e.advanceTo(f / 60.0)
+                    clear()
+                    r.draw(o, e, shared.view, w, h)
+                    GLES30.glFinish()
+                    times.add((SystemClock.elapsedRealtimeNanos() - t0) / 1e6)
+                }
+                val s = times.drop(10).sorted()
+                val line = "%s at %dx%d: median %.1f ms, p95 %.1f ms a frame (motion + draw + finish) on %s".format(
+                    outfit, w, h, s[s.size / 2], s[(s.size * 95) / 100], GLES30.glGetString(GLES30.GL_RENDERER))
+                Log.i(TAG, line)
+                report.appendLine(line)
+                assertTrue(GLES30.glGetError() == GLES30.GL_NO_ERROR)
+                o.release()
+            }
+            r.release()
+        }
+        println(report)
+    }
+
+    companion object {
+        private const val TAG = "RigGpuTest"
+    }
+}

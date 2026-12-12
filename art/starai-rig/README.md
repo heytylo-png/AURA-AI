@@ -122,3 +122,18 @@ Each preset's gusts or weight shifts have a `preview_schedule` (fixed times, use
 **Previews:** `tools/render_rig.py OUT.mp4 [--timeline indoor_idle@0,outdoor_breeze@7] [--motion full|reduced|off] [--live --seed N] [--no-body] [--view head|upper|full|face|lowerface] [--bg both]` renders light and dark side by side (`--no-body` = hair only, with exactly the approved hair motion); `--rest-check` confirms that with nothing moving she matches the master picture. `tools/check_rig.py` runs the checks above (reduced motion, preset switching, face rigidity and coat stretch, blinking, secondary physics against the stage 6 diagram) without rendering.
 
 The hair: `tools/cut_hair.py` cuts the pieces (cuts follow the dark outlines between strands; neighbours overlap softly; earrings become their own layer and the hair behind them is filled in; outer edges are un-mixed from the grey background), the cloud job `tools/hair_jobs.json` paints what's under the moving strands (kept as `under_hair_raw.png`), and `tools/clean_under.py` builds the final under layer: original art everywhere except under the strands, blended softly, the original hair kept under every seam and root, ghost edges removed, background transparent. Run them in that order, then `tools/secondary.py` (body fixes, earrings painted out, bow pieces, coat masks). `tools/rigutil.py` holds the shared background-removal code.
+
+## In the app (one engine, every outfit)
+
+The app draws Starai from `app/src/main/assets/rig/`, exported from this folder by `tools/export_app_rig.py`:
+`shared.json` (springs, presets, body, blinking, talking, the common frame) and one folder per outfit
+(`outfits/<outfit>/pose.json` plus its layers as lossless WebP, cloth data textures, and `rest.webp`). The
+engine (`com.example.rig.RigEngine`) is a line-for-line port of `render_rig.py`'s motion, and its unit tests
+replay this renderer's preview traces (`app/src/test/resources/rig/golden_*.json`). The GPU shader
+(`com.example.rig.RigShaders`) is the same inverse mapping; `tools/app_render_check.py` re-implements it in numpy
+and requires it to match `render_rig.py`, and the emulator test compares the real GPU with those frames.
+
+After any change to the art, a pose, physics, presets, body, blink or talk settings, run
+`python3 art/starai-rig/tools/export_app_rig.py` and commit the result. CI (`rig-validate`) fails if the app's
+copy no longer matches. A new outfit is a new pose here plus an entry in `OUTFITS` in the export tool; the app
+needs no code for it.

@@ -1,0 +1,385 @@
+package com.example.rig
+
+import android.content.Context
+import android.graphics.SurfaceTexture
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLDisplay
+import android.opengl.EGLExt
+import android.opengl.EGLSurface
+import android.opengl.GLES30
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.SystemClock
+import android.util.Log
+import android.view.Choreographer
+import android.view.TextureView
+import java.util.concurrent.Executors
+import kotlin.random.Random
+
+/** Frame timing over the last second, for the on-screen readout and the performance test. */
+data class RigStats(
+    val fps: Float,
+    /** CPU time to step the motion and issue the draw (ms), average and worst */
+    val drawMsAvg: Float,
+    val drawMsMax: Float,
+    /** time between frames (ms), 95th percentile */
+    val intervalMsP95: Float,
+    /** frames that came more than 1.5 vsyncs after the one before */
+    val late: Int,
+    val widthPx: Int,
+    val heightPx: Int,
+    val outfit: String,
+    val level: String,
+)
+
+/**
+ * Starai, animated. A TextureView (so the app can lay text and buttons over her, and she can sit on any
+ * background) drawn by its own GL thread at the display's frame rate.
+ *
+ * Everything that touches the motion or GL runs on that thread; the setters below only post to it.
+ * Switching outfit loads the new art off-thread, hands the motion over ([RigEngine.continueFrom]) and
+ * cross-fades. When the view isn't visible (or its surface goes), the thread stops drawing; the motion
+ * then skips ahead rather than replaying the time it missed.
+ */
+class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceTextureListener {
+    private val shared = RigAssets.shared(context.assets)
+    private val assets = context.assets
+    private val main = Handler(Looper.getMainLooper())
+    private val loader = Executors.newSingleThreadExecutor { r -> Thread(r, "StarRig-load") }
+    private val thread = HandlerThread("StarRig").apply { start() }
+    private val gl = Handler(thread.looper)
+
+    /** Called on the main thread once the first animated frame is on screen (hide the placeholder then). */
+    var onFirstFrame: (() -> Unit)? = null
+    /** Called on the main thread if this phone can't run the rig (no OpenGL ES 3.0, or a GL error). */
+    var onFailed: ((String) -> Unit)? = null
+    /** Called on the main thread once a second while drawing. */
+    var onStats: ((RigStats) -> Unit)? = null
+
+    // ---- GL-thread state ----
+    private var egl: Egl? = null
+    private var renderer: RigGlRenderer? = null
+    private var surfaceW = 0
+    private var surfaceH = 0
+    private var running = false
+    private var startNanos = 0L
+    private var pausedAtNanos = 0L
+
+    private class Slot(val outfit: String, val gl: RigGlOutfit, val engine: RigEngine)
+
+    private var current: Slot? = null
+    private var leaving: Slot? = null
+    private var fadeStart = 0.0
+    private val fadeSeconds = 0.6
+    private var wantOutfit: String? = null
+    private var loading: String? = null
+    private var preset = shared.defaultPreset
+    private var level = "full"
+    private var firstFrameSent = false
+    private var failed = false
+    private val rng = Random(SystemClock.elapsedRealtimeNanos())
+
+    init {
+        isOpaque = false
+        surfaceTextureListener = this
+    }
+
+    // ---- what the app sets (any thread) ----
+
+    fun setOutfit(outfit: String) = gl.post {
+        if (wantOutfit == outfit) return@post
+        wantOutfit = outfit
+        loadIfNeeded()
+    }
+
+    fun setPreset(name: String) = gl.post {
+        preset = name
+        current?.engine?.setPreset(name)
+    }
+
+    /** "full", "reduced" or "off" (still: she rests, no hair or accessory motion, no blinks or breathing). */
+    fun setMotionLevel(name: String) = gl.post {
+        level = name
+        current?.engine?.setLevel(name)
+    }
+
+    /** She speaks [line]; with a voice level it drives her mouth, with a playback clock it stays on the audio. */
+    fun speak(line: String, voiceLevel: FloatArray? = null, rateHz: Double = 0.0, clock: (() -> Double?)? = null) = gl.post {
+        current?.engine?.speak(line, voiceLevel, rateHz, clock)
+    }
+
+    fun stopSpeaking() = gl.post { current?.engine?.stopSpeaking() }
+
+    /** Frees the GL thread; the view can't be used afterwards. */
+    fun release() {
+        gl.post {
+            stopLoop()
+            tearDown()
+            thread.quitSafely()
+        }
+        loader.shutdown()
+    }
+
+    // ---- surface ----
+
+    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, w: Int, h: Int) {
+        gl.post {
+            surfaceW = w; surfaceH = h
+            if (failed) return@post
+            try {
+                egl = Egl(surface)
+                renderer = RigGlRenderer()
+                current?.let { s -> reupload(s) }
+                loadIfNeeded()
+                startLoop()
+            } catch (e: Throwable) {
+                fail(e)
+            }
+        }
+    }
+
+    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, w: Int, h: Int) {
+        gl.post { surfaceW = w; surfaceH = h; drewRest = false }
+    }
+
+    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+        // wait for the GL thread to let go of the surface before it is destroyed
+        val done = java.util.concurrent.CountDownLatch(1)
+        gl.post {
+            stopLoop()
+            tearDown()
+            done.countDown()
+        }
+        done.await(2, java.util.concurrent.TimeUnit.SECONDS)
+        return true
+    }
+
+    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {}
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        gl.post { if (isVisible) startLoop() else stopLoop() }
+    }
+
+    // ---- GL thread ----
+
+    private var art: Map<String, RigArt> = emptyMap()     // decoded art kept for re-uploading after a surface loss
+
+    private fun loadIfNeeded() {
+        val want = wantOutfit ?: return
+        if (current?.outfit == want || loading == want) return
+        loading = want
+        val cached = art[want]
+        if (cached != null) {
+            gl.post { install(want, cached) }
+            return
+        }
+        loader.execute {
+            val a = try {
+                RigArt.load(assets, want)
+            } catch (e: Throwable) {
+                gl.post { fail(e) }
+                return@execute
+            }
+            gl.post {
+                art = art + (want to a)
+                install(want, a)
+            }
+        }
+    }
+
+    private fun install(outfit: String, a: RigArt) {
+        loading = null
+        if (wantOutfit != outfit) {               // changed again while loading
+            loadIfNeeded(); return
+        }
+        if (renderer == null) return              // no surface yet: installed when it comes
+        val glOutfit = try { RigGlOutfit(a) } catch (e: Throwable) { fail(e); return }
+        val engine = RigEngine(shared, a.pose, live = true, rng = rng, preset = preset, level = level)
+        val old = current
+        if (old != null) {
+            engine.continueFrom(old.engine)
+            leaving?.gl?.release()
+            leaving = old
+            fadeStart = now()
+        }
+        current = Slot(outfit, glOutfit, engine)
+        // keep only the two outfits that can be on screen at once
+        art.keys.filter { it != outfit && it != old?.outfit }.forEach { k -> art[k]?.recycle() }
+        art = art.filterKeys { it == outfit || it == old?.outfit }
+    }
+
+    private fun reupload(s: Slot) {
+        val a = art[s.outfit] ?: return
+        current = Slot(s.outfit, RigGlOutfit(a), s.engine)
+    }
+
+    private fun now() = (SystemClock.elapsedRealtimeNanos() - startNanos) / 1e9
+
+    private val frame = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!running) return
+            Choreographer.getInstance().postFrameCallback(this)
+            drawFrame(frameTimeNanos)
+        }
+    }
+
+    private fun startLoop() {
+        if (running || egl == null || failed) return
+        running = true
+        if (startNanos == 0L) startNanos = SystemClock.elapsedRealtimeNanos()
+        if (pausedAtNanos != 0L) pausedAtNanos = 0L   // the engine skips the gap itself
+        Choreographer.getInstance().postFrameCallback(frame)
+    }
+
+    private fun stopLoop() {
+        if (!running) return
+        running = false
+        pausedAtNanos = SystemClock.elapsedRealtimeNanos()
+        Choreographer.getInstance().removeFrameCallback(frame)
+    }
+
+    private fun tearDown() {
+        current?.gl?.release()
+        leaving?.gl?.release()
+        leaving = null
+        renderer?.release()
+        renderer = null
+        egl?.release()
+        egl = null
+        firstFrameSent = false
+        drewRest = false
+        lastDrawNanos = 0L
+    }
+
+    // stats
+    private var statFrames = 0
+    private var statDrawSum = 0.0
+    private var statDrawMax = 0.0
+    private val intervals = ArrayList<Float>(240)
+    private var lastFrameNanos = 0L
+    private var lastDrawNanos = 0L
+    /** a frame of her fully at rest is on screen: no need to draw the same one again */
+    private var drewRest = false
+    private var statStart = 0L
+    private var late = 0
+
+    private fun drawFrame(frameTimeNanos: Long) {
+        val e = egl ?: return
+        val r = renderer ?: return
+        val slot = current ?: return
+        // about 60 frames a second whatever the screen's rate (90 Hz screens keep every frame, 120 Hz every other)
+        val vsyncNanos = (1e9 / (display?.refreshRate ?: 60f)).toLong()
+        if (lastDrawNanos != 0L && frameTimeNanos - lastDrawNanos < 16_666_667L - vsyncNanos / 2) return
+        val t0 = SystemClock.elapsedRealtimeNanos()
+        try {
+            val t = now()
+            slot.engine.advanceTo(t)
+            val out = leaving
+            if (out == null && slot.engine.atRest) {
+                if (drewRest) return
+                drewRest = true
+            } else {
+                drewRest = false
+            }
+            lastDrawNanos = frameTimeNanos
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            GLES30.glViewport(0, 0, surfaceW, surfaceH)
+            if (out != null) {
+                out.engine.advanceTo(t)
+                val k = ((t - fadeStart) / fadeSeconds).coerceIn(0.0, 1.0)
+                val kk = (k * k * (3 - 2 * k)).toFloat()
+                r.drawCrossFade(out.gl, out.engine, slot.gl, slot.engine, shared.view, surfaceW, surfaceH, kk)
+                if (k >= 1.0) {
+                    out.gl.release(); leaving = null
+                }
+            } else {
+                GLES30.glClearColor(0f, 0f, 0f, 0f)
+                GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+                r.draw(slot.gl, slot.engine, shared.view, surfaceW, surfaceH)
+            }
+            e.swap()
+        } catch (ex: Throwable) {
+            fail(ex); return
+        }
+        val drawMs = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
+        if (!firstFrameSent) {
+            firstFrameSent = true
+            main.post { onFirstFrame?.invoke() }
+        }
+        // stats
+        val vsyncMs = 1000f / (display?.refreshRate ?: 60f)
+        if (lastFrameNanos != 0L) {
+            val iv = (frameTimeNanos - lastFrameNanos) / 1e6f
+            intervals.add(iv)
+            if (iv > vsyncMs * 1.5f) late++
+        }
+        lastFrameNanos = frameTimeNanos
+        statFrames++
+        statDrawSum += drawMs
+        statDrawMax = maxOf(statDrawMax, drawMs)
+        if (statStart == 0L) statStart = frameTimeNanos
+        if (frameTimeNanos - statStart >= 1_000_000_000L) {
+            val secs = (frameTimeNanos - statStart) / 1e9f
+            val sorted = intervals.sorted()
+            val p95 = if (sorted.isEmpty()) 0f else sorted[((sorted.size - 1) * 0.95f).toInt()]
+            val s = RigStats(statFrames / secs, (statDrawSum / statFrames).toFloat(), statDrawMax.toFloat(), p95, late,
+                surfaceW, surfaceH, slot.outfit, level)
+            main.post { onStats?.invoke(s) }
+            statFrames = 0; statDrawSum = 0.0; statDrawMax = 0.0; intervals.clear(); statStart = frameTimeNanos; late = 0
+        }
+    }
+
+    private fun fail(e: Throwable) {
+        Log.w(TAG, "Star's animation can't run here; showing her picture instead", e)
+        failed = true
+        stopLoop()
+        runCatching { tearDown() }
+        main.post { onFailed?.invoke(e.message ?: e.javaClass.simpleName) }
+    }
+
+    /** EGL on the TextureView's surface: OpenGL ES 3.0, RGBA8 with alpha (she's drawn over the app). */
+    private class Egl(surface: SurfaceTexture) {
+        val display: EGLDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+        val context: EGLContext
+        val window: EGLSurface
+
+        init {
+            val v = IntArray(2)
+            check(EGL14.eglInitialize(display, v, 0, v, 1)) { "eglInitialize failed" }
+            val attribs = intArrayOf(
+                EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+                EGL14.EGL_RENDERABLE_TYPE, EGLExt.EGL_OPENGL_ES3_BIT_KHR,
+                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT,
+                EGL14.EGL_NONE,
+            )
+            val configs = arrayOfNulls<EGLConfig>(1)
+            val n = IntArray(1)
+            check(EGL14.eglChooseConfig(display, attribs, 0, configs, 0, 1, n, 0) && n[0] > 0) { "no OpenGL ES 3.0 config" }
+            context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT,
+                intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
+            check(context != EGL14.EGL_NO_CONTEXT) { "no OpenGL ES 3.0 context" }
+            window = EGL14.eglCreateWindowSurface(display, configs[0], surface, intArrayOf(EGL14.EGL_NONE), 0)
+            check(window != EGL14.EGL_NO_SURFACE) { "no window surface" }
+            check(EGL14.eglMakeCurrent(display, window, window, context)) { "eglMakeCurrent failed" }
+        }
+
+        fun swap() {
+            check(EGL14.eglSwapBuffers(display, window)) { "eglSwapBuffers failed: ${EGL14.eglGetError()}" }
+        }
+
+        fun release() {
+            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            EGL14.eglDestroySurface(display, window)
+            EGL14.eglDestroyContext(display, context)
+            EGL14.eglReleaseThread()
+        }
+    }
+
+    companion object {
+        private const val TAG = "StarRig"
+    }
+}

@@ -806,7 +806,7 @@ class AuraViewModel @JvmOverloads constructor(
         voiceManager.markPreparing()
         speechJob = viewModelScope.launch {
             val audio = relaySpeech.fetch(text)
-            val played = audio.getOrNull()?.let { voiceManager.playAudio(it) } == true
+            val played = audio.getOrNull()?.let { voiceManager.playAudio(it, text) } == true
             if (!played) {
                 val reason = audio.exceptionOrNull()?.message ?: "the audio couldn't be played"
                 voiceNotice("ElevenLabs voice unavailable ($reason). Using the phone's voice.")

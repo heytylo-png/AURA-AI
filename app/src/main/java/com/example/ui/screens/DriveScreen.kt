@@ -227,10 +227,11 @@ fun DriveScreen(viewModel: AuraViewModel) {
             if (talk) {
                 // Star herself, in the outfit she picked; a small ring under her shows listening/speaking.
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f, fill = false)) {
-                    androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.res.painterResource(wardrobe.outfit.drawable),
+                    val utterance by viewModel.voiceManager.utterance.collectAsState()
+                    com.example.rig.StarRig(
+                        outfit = wardrobe.outfit.key,
+                        utterance = utterance,
                         contentDescription = "${identity.name} in the ${wardrobe.outfit.title.lowercase()}",
-                        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                         modifier = Modifier
                             .weight(1f, fill = false)
                             .heightIn(max = 420.dp)
