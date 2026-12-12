@@ -14,11 +14,8 @@ moves them into the hair pieces where they belong, so they swing with the hair a
   build   - outfits/painter_coat/under_hair.png  the open eyes without strands
           - parts/hair_*.png                     the strands added to the hair piece they belong to,
                                                  edges un-mixed against what's beneath (V2 standard)
-          - parts/face_blink_half.png, parts/face_blink_closed.png
-                                                 the approved half-lidded and closed eyes, without strands,
-                                                 as patches on the canvas (brows excluded, so the brows never
-                                                 change during a blink)
           - previews/eyes_clean.png              before/after sheet
+          The blink lids are then painted on the clean open eyes by tools/blink_lids.py.
 
 Run from the repo root: python3 art/starai-rig/tools/eyes.py prep|build
 """
@@ -359,56 +356,27 @@ def build():
         report[k] = int((a_new > 0.5).sum())
     print("strand pixels moved from the face into hair pieces:", report)
 
-    # 2. blink states: the approved half and closed eyes with the strands painted out, brows excluded
-    clean = new_body[..., :3].astype(np.float32)
-    patches = {}
-    for name in STATES:
-        ssrc = cv2.imread(path("tools", "sources", f"eyes_{name}_src.png")).astype(np.float32)
-        sai = read(f"parts/raw/eyes_{name}_raw.png", cv2.IMREAD_COLOR).astype(np.float32)
-        painted = cv2.imread(path("tools", "masks", f"eye_strands_{name}.png"), 0) > 0
-        score = strand_core(ssrc, reg[name], anchors, name) & ndi.binary_erosion(painted, iterations=2)
-        state = merge_fill(ssrc, sai, score, face & ~under_side)
-        m = np.zeros(shape, np.float32)
-        for eye in EYES.values():
-            ex0, ex1 = eye["x"]
-            top = np.maximum(brow_line(clean, eye, face), brow_line(state, eye, face)) + 3
-            for j, x in enumerate(range(ex0, ex1)):
-                m[int(np.ceil(top[j])):eye["bottom"], x] = 1.0
-        m *= ~under_side
-        a = cv2.GaussianBlur(m, (0, 0), 1.6)
-        patch = np.zeros(body.shape, np.uint8)
-        patch[..., :3] = np.clip(state + 0.5, 0, 255).astype(np.uint8)
-        patch[..., 3] = np.clip(a * 255 + 0.5, 0, 255).astype(np.uint8)
-        patches[name] = patch
-        print(f"{name}: patch area {int((a > 0.5).sum())} px")
-
     cv2.imwrite(path("outfits", "painter_coat", "under_hair.png"), new_body)
     for k in owners:   # only the pieces that got strands
         cv2.imwrite(path("parts", f"{k}.png"), pieces[k])
-    for name, p in patches.items():
-        cv2.imwrite(path("parts", f"face_blink_{name}.png"), p)
-    sheet(body, new_body, pieces, patches)
+    sheet(body, new_body, pieces)
 
 
-def sheet(old_body, new_body, pieces, patches):
-    """Before/after: body only (old, new), then the full rest pose and each blink state, light and dark."""
+def sheet(old_body, new_body, pieces):
+    """Before/after: the body's eye area (old, new), then the rest pose with the hair on light and dark."""
     x0, y0, x1, y1 = 360, 200, 690, 380
 
-    def comp(body, extra=None, bg=GREY):
+    def comp(body, bg):
         out = flat(body, np.broadcast_to(bg, body.shape[:2] + (3,)))
-        if extra is not None:
-            out = flat(extra, out)
         for k in HAIR:
             out = flat(pieces[k], out)
         return out
 
-    rows = [flat(old_body)[y0:y1, x0:x1], flat(new_body)[y0:y1, x0:x1]]
-    for bg in (np.array([247, 245, 245], np.float32), np.array([22, 18, 18], np.float32)):
-        rows.append(np.hstack([comp(new_body, None, bg)[y0:y1, x0:x1], comp(new_body, patches["half"], bg)[y0:y1, x0:x1],
-                               comp(new_body, patches["closed"], bg)[y0:y1, x0:x1]]))
-    top = np.hstack(rows[:2] + [np.full((y1 - y0, x1 - x0, 3), 60, np.float32)])
-    img = np.vstack([top] + rows[2:])
-    img = cv2.resize(np.clip(img, 0, 255).astype(np.uint8), None, fx=1.6, fy=1.6, interpolation=cv2.INTER_CUBIC)
+    top = np.hstack([flat(old_body)[y0:y1, x0:x1], flat(new_body)[y0:y1, x0:x1]])
+    bot = np.hstack([comp(new_body, np.array([247, 245, 245], np.float32))[y0:y1, x0:x1],
+                     comp(new_body, np.array([22, 18, 18], np.float32))[y0:y1, x0:x1]])
+    img = cv2.resize(np.clip(np.vstack([top, bot]), 0, 255).astype(np.uint8), None, fx=1.6, fy=1.6,
+                     interpolation=cv2.INTER_CUBIC)
     cv2.imwrite(path("previews", "eyes_clean.png"), img)
 
 

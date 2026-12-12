@@ -1,28 +1,42 @@
 {
-  "about": "Blinking: when she blinks and how each blink goes. The pose file says which art is each eye state (the open eyes are in the body art; half-closed and closed are patches drawn over them, under the hair). Runs on its own clock, independent of breathing and of the hair presets.",
+  "about": "Blinking: when she blinks and how each blink goes. The pose file says which art is each eye state (the open eyes are in the body art; the lid states (closing, half, closed) are patches drawn over them, under the hair). Runs on its own clock, independent of breathing and of the hair presets.",
   "group": "eyes",
   "blink": {
-    "about": "One blink: the eye states in order and how long each shows (seconds, picked in each range for every blink), then the eyes are open again. About 0.15-0.2 s in all.",
+    "about": "One blink, as in the other Star app's approved blink (owner's reference video, 2026-12-11): the lid passes closing -> half -> closed -> half -> closing, 60 ms each (300 ms), then the eyes are open again. Each step is a fixed length (seconds, [min, max]).",
     "steps": [
+      [
+        "closing",
+        [
+          0.06,
+          0.06
+        ]
+      ],
       [
         "half",
         [
-          0.04,
-          0.05
+          0.06,
+          0.06
         ]
       ],
       [
         "closed",
         [
           0.06,
-          0.1
+          0.06
         ]
       ],
       [
         "half",
         [
-          0.05,
-          0.07
+          0.06,
+          0.06
+        ]
+      ],
+      [
+        "closing",
+        [
+          0.06,
+          0.06
         ]
       ]
     ]

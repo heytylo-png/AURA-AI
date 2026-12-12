@@ -92,7 +92,7 @@
       "added": "2026-12-11",
       "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
       "approved": "2026-12-11",
-      "note": "Source of the blink state face_blink_*.png. Still has bang strands baked in: clean it the same way (tools/eyes.py) before using it as an expression."
+      "note": "Still has bang strands baked in: clean it the same way (tools/eyes.py) before using it as an expression. (Blinking uses the painted lids face_blink_*.png.)"
     },
     {
       "file": "parts/face_eyes_half.png",
@@ -112,7 +112,7 @@
       "added": "2026-12-11",
       "made_by": "tools/face_pieces.py (OpenAI image edit, masked; patch only)",
       "approved": "2026-12-11",
-      "note": "Source of the blink state face_blink_*.png. Still has bang strands baked in: clean it the same way (tools/eyes.py) before using it as an expression."
+      "note": "Still has bang strands baked in: clean it the same way (tools/eyes.py) before using it as an expression. (Blinking uses the painted lids face_blink_*.png.)"
     },
     {
       "file": "parts/face_eyes_sleepy.png",
@@ -564,7 +564,7 @@
     },
     {
       "file": "parts/face_blink_half.png",
-      "label": "half-closed eyes for blinking: her approved half-lidded eyes with the strands painted out; patch over the open eyes, under the hair, brows not included",
+      "label": "blink 03, half: lid edge across the middle of the iris; painted on her open eyes, a patch under the hair, brows untouched",
       "kind": "part",
       "parent": "head",
       "above": "body",
@@ -574,11 +574,11 @@
       ],
       "status": "draft",
       "added": "2026-12-11",
-      "made_by": "tools/eyes.py build (from face_eyes_half.png and the eye cloud job)"
+      "made_by": "tools/blink_lids.py (adapted from star-app-2-live scripts/paint-blink-lids.py)"
     },
     {
       "file": "parts/face_blink_closed.png",
-      "label": "closed eyes for blinking: her approved closed eyes with the strands painted out; patch over the open eyes, under the hair, brows not included",
+      "label": "blink 04, closed: one crescent lash low in the opening; painted on her open eyes, a patch under the hair, brows untouched",
       "kind": "part",
       "parent": "head",
       "above": "body",
@@ -588,7 +588,7 @@
       ],
       "status": "draft",
       "added": "2026-12-11",
-      "made_by": "tools/eyes.py build (from face_eyes_closed.png and the eye cloud job)"
+      "made_by": "tools/blink_lids.py (adapted from star-app-2-live scripts/paint-blink-lids.py)"
     },
     {
       "file": "parts/raw/eyes_open_raw.png",
@@ -628,14 +628,42 @@
     },
     {
       "file": "previews/blinking_breathing_hair.mp4",
-      "label": "Hair (indoor idle), breathing and blinking together, with one double blink (16 s, light | dark)",
+      "label": "Hair (indoor idle), breathing and blinking with the painted lids (02-03-04-03-02, 60 ms a step), one double blink (16 s, light | dark)",
       "kind": "reference",
       "status": "draft",
       "added": "2026-12-11"
     },
     {
       "file": "previews/eyes_clean.png",
-      "label": "Eye strands: body layer before and after, then open, half-closed and closed with the hair on light and dark",
+      "label": "Eye strands: body layer before and after, then the rest pose with the hair on light and dark",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "parts/face_blink_closing.png",
+      "label": "blink 02, closing: upper lid just over the iris highlight; painted on her open eyes, a patch under the hair, brows untouched",
+      "kind": "part",
+      "parent": "head",
+      "above": "body",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11",
+      "made_by": "tools/blink_lids.py (adapted from star-app-2-live scripts/paint-blink-lids.py)"
+    },
+    {
+      "file": "previews/blink_lids.png",
+      "label": "Blink lids: open, closing, half, closed (eye area, 3x)",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "previews/blink_reference_compare.mp4",
+      "label": "Side by side with the other Star app's blink (owner's reference video): real time, then each blink 4x slower",
       "kind": "reference",
       "status": "draft",
       "added": "2026-12-11"

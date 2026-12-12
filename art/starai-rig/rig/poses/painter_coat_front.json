@@ -19,6 +19,16 @@
       "label": "Her whole figure with the moving hair taken off and what's behind it painted in; transparent background"
     },
     {
+      "id": "eyes_closing",
+      "file": "parts/face_blink_closing.png",
+      "parent": "head",
+      "state": [
+        "eyes",
+        "closing"
+      ],
+      "label": "Blink 02, closing: upper lid just over the iris highlight. Painted on her open eyes by tools/blink_lids.py (adapted from the other Star app's approved lid painter); a patch over the open eyes, under the hair; brows not touched."
+    },
+    {
       "id": "eyes_half",
       "file": "parts/face_blink_half.png",
       "parent": "head",
@@ -26,7 +36,7 @@
         "eyes",
         "half"
       ],
-      "label": "Half-closed eyes for blinking (her approved half-lidded eyes, strands removed); a patch over the open eyes, under the hair. Brows not included."
+      "label": "Blink 03, half: lid edge across the middle of the iris. Painted on her open eyes by tools/blink_lids.py (adapted from the other Star app's approved lid painter); a patch over the open eyes, under the hair; brows not touched."
     },
     {
       "id": "eyes_closed",
@@ -36,7 +46,7 @@
         "eyes",
         "closed"
       ],
-      "label": "Closed eyes for blinking (her approved closed eyes, strands removed); a patch over the open eyes, under the hair. Brows not included."
+      "label": "Blink 04, closed: one crescent lash low in the opening. Painted on her open eyes by tools/blink_lids.py (adapted from the other Star app's approved lid painter); a patch over the open eyes, under the hair; brows not touched."
     },
     {
       "id": "hair_side_tuft_r",
@@ -158,6 +168,12 @@
       0,
       960,
       1536
+    ],
+    "face": [
+      382,
+      196,
+      682,
+      422
     ]
   },
   "body": {

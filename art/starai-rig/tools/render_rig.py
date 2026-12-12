@@ -32,7 +32,8 @@ Usage (repo root):
       [--timeline indoor_idle@0,outdoor_breeze@8]   preset changes (name@seconds); default: the default preset
       [--motion full|reduced|off] [--live --seed N]  live = random gusts/shifts/breaths as the app would make them
       [--no-body]                                    hair only, body still, no blinking (the approved hair motion)
-      [--view head|upper|full] [--bg light|dark|grey|both] [--seconds 10] [--fps 30] [--rest-check]
+      [--view head|upper|full|face] [--bg light|dark|grey|both] [--seconds 10] [--fps 30] [--rest-check]
+      [--blink-at 0.35,6.89]                         blinks at these times instead of the random schedule
 """
 import argparse
 import hashlib
@@ -447,7 +448,7 @@ def composite(drawn, bg, view):
 # ---------- putting it together ----------
 
 def simulate_all(index, pose, physics, presets, body, timeline, motion, seconds, fps, live=False, seed=1,
-                 with_body=True, record=False):
+                 with_body=True, record=False, blink_at=None):
     """Hair angles per frame (and, with record, every substep's target/angle/speed), plus the body motion."""
     level = index["motion_levels"][motion]
     rng = random.Random(seed)
@@ -485,6 +486,8 @@ def simulate_all(index, pose, physics, presets, body, timeline, motion, seconds,
         if spec is not None:
             brng = random.Random(seed * 7919 + 13) if live else random.Random(spec["preview_seed"])
             frames.blinks = blink_schedule(spec, seconds, level, brng)
+            if blink_at is not None:      # blinks at given times (e.g. to line up with a reference video)
+                frames.blinks = [(t, [(st, brng.uniform(*r)) for st, r in spec["blink"]["steps"]]) for t in blink_at]
             frames.states = {spec["group"]: [state_at(frames.blinks, k / fps) for k in range(int(seconds * fps))]}
     else:
         frames = None
@@ -530,6 +533,7 @@ def main():
     ap.add_argument("--seconds", type=float, default=10)
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--rest-check", action="store_true")
+    ap.add_argument("--blink-at", default=None, help="blink start times in seconds, e.g. 0.35,6.89")
     args = ap.parse_args()
 
     index, pose, physics, presets, body = load_rig()
@@ -542,8 +546,9 @@ def main():
     view = (vx0, vy0, vx0 + (vx1 - vx0) // 2 * 2, vy0 + (vy1 - vy0) // 2 * 2)
     layers = [Layer(s, pose["canvas"], view) for s in pose["layers"]]
     attach_levers(pose, layers)
+    blink_at = [float(v) for v in args.blink_at.split(",")] if args.blink_at else None
     angles, frames, _, _ = simulate_all(index, pose, physics, presets, body, timeline, args.motion, args.seconds,
-                                        args.fps, args.live, args.seed, with_body=not args.no_body)
+                                        args.fps, args.live, args.seed, with_body=not args.no_body, blink_at=blink_at)
     bgs = index["backgrounds"]
 
     if args.rest_check:
