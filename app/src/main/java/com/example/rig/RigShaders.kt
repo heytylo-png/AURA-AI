@@ -73,7 +73,24 @@ float share(vec2 d, bool tip) {
     return pow(v, uTip.y);
 }
 
-int maskAt(ivec2 p) { return int(texelFetch(uClothMask, p, 0).r * 255.0 + 0.5); }
+// The cloth data is read with plain texture() at texel centres (nearest filtering) and decoded with float
+// arithmetic: the most portable form (the emulator's GL translation returned wrong texels for texelFetch).
+vec4 fetchCloth(sampler2D t, float x, float y, float h) {
+    return texture(t, vec2((x + 0.5) / float(uClothBox.z), (y + 0.5) / h)) * 255.0 + 0.5;
+}
+
+float maskAt(float x, float y) { return floor(fetchCloth(uClothMask, x, y, float(uClothBox.w)).r); }
+
+bool bit(float bits, int r) { return mod(floor(bits / exp2(float(r))), 2.0) >= 1.0; }
+
+// numpy's rint: halves go to the even neighbour
+float rintEven(float x) {
+    float f = floor(x);
+    float fr = x - f;
+    if (fr > 0.5) return f + 1.0;
+    if (fr < 0.5) return f;
+    return mod(f, 2.0) == 0.0 ? f : f + 1.0;
+}
 
 float ramp(int r, float row) {
     row = min(row, uClothRigid[r]);
@@ -84,32 +101,33 @@ float ramp(int r, float row) {
 
 // render_rig.Cloth.offsets for one pixel: how far left (px) to look in the body art.
 float clothOffset(vec2 g) {
-    ivec2 p = ivec2(floor(g + 0.5));
-    ivec2 l = p - uClothBox.xy;
-    if (l.x < 0 || l.y < 0 || l.x >= uClothBox.z || l.y >= uClothBox.w) return 0.0;
-    int bits = maskAt(l);
-    if ((bits & 128) != 0) return 0.0;              // her hands: never covered
+    vec2 p = floor(g + 0.5);
+    vec2 l = p - vec2(uClothBox.xy);
+    float W = float(uClothBox.z);
+    float H = float(uClothBox.w);
+    if (l.x < 0.0 || l.y < 0.0 || l.x >= W || l.y >= H) return 0.0;
+    float bits = maskAt(l.x, l.y);
+    if (bits >= 128.0) return 0.0;                  // her hands: never covered
     float d[7];
     for (int r = 0; r < 7; r++) {
         d[r] = 0.0;
         if (r >= uClothN) break;
         float v = uClothV[r];
-        bool mine = ((bits >> r) & 1) != 0;
+        bool mine = bit(bits, r);
         if (abs(v) < 1e-3) {
             if (mine) return 0.0;                   // still: it covers what it covered
             continue;
         }
-        d[r] = v * ramp(r, float(p.y));
-        int src = int(roundEven(float(l.x) - d[r]));
-        if (src >= 0 && src < uClothBox.z && ((maskAt(ivec2(src, l.y)) >> r) & 1) != 0) return -d[r];
+        d[r] = v * ramp(r, p.y);
+        float src = rintEven(l.x - d[r]);
+        if (src >= 0.0 && src < W && bit(maskAt(src, l.y), r)) return -d[r];
     }
     for (int r = 0; r < 7; r++) {                   // uncovered: show what lies beside it in the row
         if (r >= uClothN) break;
-        if (abs(uClothV[r]) < 1e-3 || ((bits >> r) & 1) == 0) continue;
-        vec4 run = texelFetch(uClothRuns, ivec2(l.x, l.y + r * uClothBox.w), 0) * 255.0;
-        int hi = int(run.b + 0.5);
-        float left = float(int(run.r + 0.5) + (hi & 15) * 256);
-        float right = float(int(run.g + 0.5) + (hi >> 4) * 256);
+        if (abs(uClothV[r]) < 1e-3 || !bit(bits, r)) continue;
+        vec4 run = floor(fetchCloth(uClothRuns, l.x, l.y + float(r) * H, H * float(uClothN)));
+        float left = run.r + mod(run.b, 16.0) * 256.0;
+        float right = run.g + floor(run.b / 16.0) * 256.0;
         return d[r] > 0.0 ? -left : right;
     }
     return 0.0;
