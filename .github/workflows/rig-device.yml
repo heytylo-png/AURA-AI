@@ -95,14 +95,34 @@ jobs:
           disable-animations: false
           disk-size: 4096M
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
+          # (each line runs on its own; the logcat is saved whether the tests pass or not)
           script: |
             adb logcat -c
-            gradle --no-daemon :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.package=com.example.rig || (adb logcat -d -s RigGpuTest StarRig TestRunner AndroidRuntime > rig-logcat.txt; exit 1)
-            adb logcat -d -s RigGpuTest StarRig TestRunner System.out > rig-logcat.txt
+            gradle --no-daemon :app:connectedDebugAndroidTest; echo $? > rig-exit.txt
+            adb logcat -d -v brief RigGpuTest:I StarRig:V TestRunner:I System.out:I AndroidRuntime:E '*:S' > rig-logcat.txt
 
-      - name: Show the GPU comparison and timings
+      - name: Results (every rig test must have run and passed)
         if: always()
-        run: grep -hE "RigGpuTest|fps|voice|mouth|playback|after switching|gentle|still|painter coat|back:" rig-logcat.txt || true
+        run: |
+          grep -hE "RigGpuTest|System.out|AndroidRuntime|TestRunner: (started|failed|finished)" rig-logcat.txt | sed 's/^.\{0,40\}): //' || true
+          python3 - <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+          runs = {}
+          for f in glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True):
+              for tc in ET.parse(f).getroot().iter("testcase"):
+                  bad = tc.find("failure") is not None or tc.find("error") is not None
+                  runs[tc.get("classname") + "." + tc.get("name")] = "FAILED" if bad else "passed"
+                  if bad:
+                      print((tc.find("failure") if tc.find("failure") is not None else tc.find("error")).text[:3000])
+          for k, v in sorted(runs.items()):
+              print(f"{v}: {k}")
+          rig = [k for k in runs if ".rig." in k]
+          if len(rig) < 4:
+              sys.exit(f"only {len(rig)} rig tests ran on the emulator (expected 4)")
+          if any(v != "passed" for v in runs.values()):
+              sys.exit("some tests failed")
+          PY
+          test "$(cat rig-exit.txt)" = 0
 
       - name: Keep the test reports
         if: always()
