@@ -26,6 +26,7 @@ Check that the committed app assets are current (CI):  python3 art/starai-rig/to
 import argparse
 import shutil
 import tempfile
+import zlib
 import hashlib
 import io
 import json
@@ -149,9 +150,10 @@ def export_outfit(outfit, pose_file, index, physics, keys):
 
 
 def export_cloth(pose, layers, out_dir):
-    """The coat's cloth regions as two data textures (lossless PNG, opaque so nothing is premultiplied away):
-    cloth_masks.png: red = bit i set where region i is, bit 7 where 'front' (her hands) is;
-    cloth_runs.png: region i's rows stacked (height = regions x box height): how many region pixels lie to the
+    """The coat's cloth regions as two data textures, raw RGBA rows compressed with zlib (no image decoder
+    between here and the GPU: Android's PNG decoding changed these bytes on the emulator):
+    cloth_masks.z: red = bit i set where region i is, bit 7 where 'front' (her hands) is;
+    cloth_runs.z: region i's rows stacked (height = regions x box height): how many region pixels lie to the
     left (red + low 4 bits of blue x 256) and to the right (green + high 4 bits of blue x 256) of each pixel,
     itself included: render_rig.Cloth's left/right. The box is the body layer's box clipped to the cloth box,
     as render_rig.attach_levers makes it."""
@@ -172,7 +174,8 @@ def export_cloth(pose, layers, out_dir):
     masks = np.zeros((H, W, 4), np.uint8)
     masks[..., 0] = bits
     masks[..., 3] = 255
-    Image.fromarray(masks, "RGBA").save(os.path.join(out_dir, "cloth_masks.png"))
+    with open(os.path.join(out_dir, "cloth_masks.z"), "wb") as f:
+        f.write(zlib.compress(np.ascontiguousarray(masks).tobytes(), 9))
     runs = np.zeros((H * len(c.regions), W, 4), np.uint8)
     for i, r in enumerate(c.regions):
         left, right = r["left"], r["right"]
@@ -181,7 +184,8 @@ def export_cloth(pose, layers, out_dir):
         sl[..., 1] = right & 255
         sl[..., 2] = ((left >> 8) & 15) | (((right >> 8) & 15) << 4)
         sl[..., 3] = 255
-    Image.fromarray(runs, "RGBA").save(os.path.join(out_dir, "cloth_runs.png"))
+    with open(os.path.join(out_dir, "cloth_runs.z"), "wb") as f:
+        f.write(zlib.compress(np.ascontiguousarray(runs).tobytes(), 9))
     regions = []
     for spec, r in zip(cl["regions"], c.regions):
         e = {k: spec[k] for k in ("id", "from_y", "to_y", "sign") if k in spec}
@@ -191,7 +195,7 @@ def export_cloth(pose, layers, out_dir):
             if 0 <= k < H:
                 e["rigid_row"] = y0 + k        # rows below take this row's ramp (render_rig.Cloth)
         regions.append(e)
-    return {"box": [int(x0), int(y0), int(x1), int(y1)], "masks": "cloth_masks.png", "runs": "cloth_runs.png",
+    return {"box": [int(x0), int(y0), int(x1), int(y1)], "masks": "cloth_masks.z", "runs": "cloth_runs.z",
             "front": c.front is not None, "regions": regions}
 
 
@@ -367,6 +371,9 @@ def compare(fresh, committed):
             r = same_json(json.load(open(a)), json.load(open(b)))
             if r:
                 sys.exit(f"export --check: {n} is out of date ({r}); run tools/export_app_rig.py")
+        elif n.endswith(".z"):
+            if zlib.decompress(open(a, "rb").read()) != zlib.decompress(open(b, "rb").read()):
+                sys.exit(f"export --check: {n} differs from the art; run tools/export_app_rig.py")
         else:
             x = np.array(Image.open(a).convert("RGBA")).astype(int)
             y = np.array(Image.open(b).convert("RGBA")).astype(int)

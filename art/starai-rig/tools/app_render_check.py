@@ -17,6 +17,7 @@ import json
 import math
 import os
 import sys
+import zlib
 
 import cv2
 import numpy as np
@@ -201,8 +202,11 @@ def load_textures(outfit, pose):
         tex[L["id"]] = im
     cloth = None
     if pose.get("cloth"):
-        masks = np.array(Image.open(os.path.join(d, pose["cloth"]["masks"])).convert("RGBA"))[..., 0]
-        runs = np.array(Image.open(os.path.join(d, pose["cloth"]["runs"])).convert("RGBA"))
+        x0, y0, x1, y1 = pose["cloth"]["box"]
+        w, h = x1 - x0, y1 - y0
+        raw = lambda f: np.frombuffer(zlib.decompress(open(os.path.join(d, f), "rb").read()), np.uint8)
+        masks = raw(pose["cloth"]["masks"]).reshape(h, w, 4)[..., 0]
+        runs = raw(pose["cloth"]["runs"]).reshape(-1, w, 4)
         cloth = (masks, runs)
     return tex, cloth
 

@@ -325,7 +325,10 @@ class ClothRegion(
 )
 
 /** Cloth regions inside the body art (the coat), with their data textures (see export_app_rig.export_cloth). */
-class ClothSpec(val box: IntArray, val masks: String, val runs: String, val regions: List<ClothRegion>)
+class ClothSpec(val box: IntArray, val masks: String, val runs: String, val regions: List<ClothRegion>) {
+    val width get() = box[2] - box[0]
+    val height get() = box[3] - box[1]
+}
 
 class RigPose(
     val outfit: String,

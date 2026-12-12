@@ -509,8 +509,8 @@
    931,
    1450
   ],
-  "masks": "cloth_masks.png",
-  "runs": "cloth_runs.png",
+  "masks": "cloth_masks.z",
+  "runs": "cloth_runs.z",
   "front": true,
   "regions": [
    {

@@ -107,7 +107,10 @@ class RigGpuTest {
             for (name in names) {
                 val j = JSONObject(testAssets.open("rig_golden/$name").use { it.readBytes().decodeToString() })
                 val outfit = j.getString("outfit")
-                val o = outfits.getOrPut(outfit) { RigGlOutfit(RigArt.load(app.assets, outfit)) }
+                val o = outfits.getOrPut(outfit) {
+                    val art = RigArt.load(app.assets, outfit)
+                    RigGlOutfit(art).also { checkClothData(it, art, report) }
+                }
                 val w = o.pose.canvasW
                 val h = o.pose.canvasH
                 framebuffer(w, h)
@@ -165,6 +168,35 @@ class RigGpuTest {
         println(report)
         assertTrue("GPU frames differ from the approved ones:\n$report", failures == 0)
     }
+
+    /** The cloth data textures hold exactly the exported bytes (read back from the GPU). */
+    private fun checkClothData(o: RigGlOutfit, art: RigArt, report: StringBuilder) {
+        val c = o.pose.cloth ?: return
+        for ((name, tex, bytes, h) in listOf(
+            Quad("masks", o.clothMask, art.clothMasks!!, c.height),
+            Quad("runs", o.clothRuns, art.clothRuns!!, c.height * c.regions.size),
+        )) {
+            val ids = IntArray(1)
+            GLES30.glGenFramebuffers(1, ids, 0)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, ids[0])
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, tex, 0)
+            val back = ByteBuffer.allocateDirect(c.width * h * 4).order(ByteOrder.nativeOrder())
+            GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 1)
+            GLES30.glReadPixels(0, 0, c.width, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, back)
+            var bad = 0
+            var first = -1
+            for (i in 0 until c.width * h * 4) if (back.get(i) != bytes.get(i)) { bad++; if (first < 0) first = i }
+            val line = "${o.pose.outfit} cloth $name on the GPU: $bad of ${c.width * h * 4} bytes differ" +
+                if (first >= 0) " (first at byte $first: row ${first / 4 / c.width}, x ${first / 4 % c.width})" else ""
+            Log.i(TAG, line)
+            report.appendLine(line)
+            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+            GLES30.glDeleteFramebuffers(1, ids, 0)
+            assertTrue(line, bad == 0)
+        }
+    }
+
+    private data class Quad(val name: String, val tex: Int, val bytes: ByteBuffer, val h: Int)
 
     @Test
     fun framesAreCheapAtPhoneSize() {

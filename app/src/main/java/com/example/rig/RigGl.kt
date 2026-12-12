@@ -12,12 +12,13 @@ import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.sin
 
-/** One outfit's art, decoded (off the GL thread) and ready to upload. */
-class RigArt(val pose: RigPose, val layers: Map<String, Bitmap>, val clothMasks: Bitmap?, val clothRuns: Bitmap?) {
+/**
+ * One outfit's art, decoded (off the GL thread) and ready to upload. The cloth data (if any) is raw RGBA bytes:
+ * [clothMasks] one row per cloth-box row, [clothRuns] the regions' rows stacked (see export_app_rig.export_cloth).
+ */
+class RigArt(val pose: RigPose, val layers: Map<String, Bitmap>, val clothMasks: ByteBuffer?, val clothRuns: ByteBuffer?) {
     fun recycle() {
         layers.values.forEach(Bitmap::recycle)
-        clothMasks?.recycle()
-        clothRuns?.recycle()
     }
 
     companion object {
@@ -33,10 +34,15 @@ class RigArt(val pose: RigPose, val layers: Map<String, Bitmap>, val clothMasks:
             val layers = pose.layers.associate { it.id to decode(RigAssets.layerPath(outfit, it), true) }
             val dir = "${RigAssets.ROOT}/outfits/$outfit"
             val cloth = pose.cloth
+            fun raw(path: String, bytes: Int): ByteBuffer {
+                val data = java.util.zip.InflaterInputStream(assets.open(path)).use { it.readBytes() }
+                check(data.size == bytes) { "$path: ${data.size} bytes, expected $bytes" }
+                return ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder()).put(data).also { it.position(0) }
+            }
             return RigArt(
                 pose, layers,
-                cloth?.let { decode("$dir/${it.masks}", false) },
-                cloth?.let { decode("$dir/${it.runs}", false) },
+                cloth?.let { raw("$dir/${it.masks}", it.width * it.height * 4) },
+                cloth?.let { raw("$dir/${it.runs}", it.width * it.height * it.regions.size * 4) },
             )
         }
     }
@@ -63,9 +69,10 @@ class RigGlOutfit(art: RigArt) {
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
             GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
         }
-        if (art.clothMasks != null && art.clothRuns != null) {
-            clothMask = dataTexture(art.clothMasks)
-            clothRuns = dataTexture(art.clothRuns)
+        val cloth = pose.cloth
+        if (cloth != null && art.clothMasks != null && art.clothRuns != null) {
+            clothMask = dataTexture(art.clothMasks, cloth.width, cloth.height)
+            clothRuns = dataTexture(art.clothRuns, cloth.width, cloth.height * cloth.regions.size)
         }
         val W = pose.canvasW
         val H = pose.canvasH
@@ -97,16 +104,14 @@ class RigGlOutfit(art: RigArt) {
         }
     }
 
-    private fun dataTexture(b: Bitmap): Int {
+    private fun dataTexture(bytes: ByteBuffer, w: Int, h: Int): Int {
         val ids = IntArray(1)
         GLES30.glGenTextures(1, ids, 0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, ids[0])
-        // opaque data: copy the bytes as they are (never premultiplied, never filtered)
-        val bytes = ByteBuffer.allocateDirect(b.byteCount).order(ByteOrder.nativeOrder())
-        b.copyPixelsToBuffer(bytes)
+        // data, not a picture: the bytes go up exactly as exported (never premultiplied, never filtered)
         bytes.position(0)
         GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 1)
-        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, b.width, b.height, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, bytes)
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, w, h, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, bytes)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_NEAREST)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_NEAREST)
         GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
