@@ -207,6 +207,8 @@ fun ChatScreen(viewModel: AuraViewModel) {
     // Images and a video picked to send with the next message (prepared on the phone), in the order picked.
     var pendingImages by remember { mutableStateOf<List<com.example.data.model.ChatImages.Prepared>>(emptyList()) }
     var pendingVideo by remember { mutableStateOf<com.example.data.model.ChatVideos.Prepared?>(null) }
+    // "Include sound": the video's sound goes to the OpenAI listener when it's sent. On for each new video.
+    var includeVideoSound by remember(pendingVideo) { mutableStateOf(true) }
     var preparingImage by remember { mutableStateOf(false) }
     val roomForImages = com.example.data.model.Attachments.MAX_PICTURES - pendingImages.size
     val roomForVideo = pendingVideo == null
@@ -725,11 +727,34 @@ fun ChatScreen(viewModel: AuraViewModel) {
                             }
                         }
                         Text(
-                            text = pendingCaption(pendingImages.size, pendingVideo),
+                            text = pendingCaption(pendingImages.size, pendingVideo, includeVideoSound && cloudChatOn),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 4.dp, top = 4.dp)
                         )
+                        if (pendingVideo?.hasSound == true && cloudChatOn) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                            ) {
+                                androidx.compose.material3.Switch(
+                                    checked = includeVideoSound,
+                                    onCheckedChange = { includeVideoSound = it },
+                                    colors = com.example.ui.theme.auraSwitchColors(),
+                                    modifier = Modifier.testTag("video_sound_switch")
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text("Include sound", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                        if (listening && pendingVideo != null) {
+                            Text(
+                                text = "Listening to the video's sound\u2026",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 4.dp, top = 2.dp)
+                            )
+                        }
                     }
                 } else if (preparingImage) {
                     Text(
@@ -818,15 +843,32 @@ fun ChatScreen(viewModel: AuraViewModel) {
                     // While voice is active the button stays a stop control, even once words appear.
                     if ((inputText.isNotBlank() || pendingImages.isNotEmpty() || pendingVideo != null || pendingAudio != null) && voiceState == VoiceState.IDLE) {
                         IconButton(
+                            enabled = !listening,
                             onClick = {
                                 // Keep the text if it can't be sent yet (a reply is still being written).
-                                if (viewModel.sendMessage(inputText, pendingImages, pendingVideo, pendingAudio)) {
-                                    inputText = ""
-                                    pendingImages = emptyList()
-                                    pendingVideo = null
-                                    pendingAudio = null
+                                fun send(videoSound: com.example.data.model.ChatAudio.Heard?) {
+                                    if (viewModel.sendMessage(inputText, pendingImages, pendingVideo, pendingAudio, videoSound = videoSound)) {
+                                        inputText = ""
+                                        pendingImages = emptyList()
+                                        pendingVideo = null
+                                        pendingAudio = null
+                                    } else {
+                                        viewModel.voiceNotice("${identity.name} is still replying. Your message is kept; send it when the reply is done.")
+                                    }
+                                }
+                                val video = pendingVideo
+                                if (video != null && video.hasSound && includeVideoSound && cloudChatOn) {
+                                    // The listener describes the sound first; if it fails, the frames still go.
+                                    listening = true
+                                    coroutineScope.launch {
+                                        val heard = viewModel.listenToVideo(video)
+                                            .onFailure { viewModel.voiceNotice((it.message ?: "The listener couldn't hear the video.") + " Sending the frames without sound.") }
+                                            .getOrNull()
+                                        listening = false
+                                        send(heard)
+                                    }
                                 } else {
-                                    viewModel.voiceNotice("${identity.name} is still replying. Your message is kept; send it when the reply is done.")
+                                    send(null)
                                 }
                                 coroutineScope.launch {
                                     if (totalItemCount > 0) {
@@ -1467,14 +1509,19 @@ private class PickMediaUpTo : androidx.activity.result.contract.ActivityResultCo
 }
 
 /** The line under what's waiting to be sent: what goes to Claude, and what stays on the phone. */
-private fun pendingCaption(images: Int, video: com.example.data.model.ChatVideos.Prepared?): String {
+private fun pendingCaption(images: Int, video: com.example.data.model.ChatVideos.Prepared?, withSound: Boolean = false): String {
     val pictures = when (images) {
         0 -> null
         1 -> "Your image goes to Claude with your message, without its location or other photo data."
         else -> "Your $images images go to Claude with your message, without their location or other photo data."
     }
     val clip = video?.let {
-        "Claude sees ${if (it.frames.size == 1) "1 still frame" else "${it.frames.size} still frames"} from the video, not its sound; the video stays on this phone."
+        val frames = if (it.frames.size == 1) "1 still frame" else "${it.frames.size} still frames"
+        when {
+            it.hasSound && withSound ->
+                "Claude sees $frames from the video. Its sound (up to the first minute) goes to an OpenAI listener, which describes it for Claude. The video stays on this phone."
+            else -> "Claude sees $frames from the video, not its sound; the video stays on this phone."
+        }
     }
     return listOfNotNull(pictures, clip).joinToString(" ")
 }
