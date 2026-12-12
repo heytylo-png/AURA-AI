@@ -1,5 +1,5 @@
 {
-  "about": "One pose of one outfit: which art is drawn, in what order (back to front), what each piece is attached to, where it swings from (pivot, canvas pixels), and the shape of its bend (no movement for 'start' pixels from the pivot, growing to full over 'length' pixels; 'curve' > 1 keeps more of the movement near the tips; 'tip_bend' marks the outer part a second, quicker spring may flex). A new pose or outfit gets its own file like this one: its own art and pivots, the same piece ids, and it inherits the shared physics and presets.",
+  "about": "One pose of one outfit: which art is drawn, in what order (back to front), what each piece is attached to, where it swings from (pivot, canvas pixels), and the shape of its bend (no movement for 'start' pixels from the pivot, growing to full over 'length' pixels; 'curve' > 1 keeps more of the movement near the tips; 'tip_bend' marks the outer part a second, quicker spring may flex). A new pose or outfit gets its own file like this one: its own art and pivots, the same piece ids, and it inherits the shared physics and presets. Layers with a 'state' ([group, state]) are drawn only while that group is in that state (e.g. the eyes while blinking).",
   "pose": "front",
   "outfit": "painter_coat",
   "canvas": [
@@ -17,6 +17,36 @@
       "id": "body",
       "file": "outfits/painter_coat/under_hair.png",
       "label": "Her whole figure with the moving hair taken off and what's behind it painted in; transparent background"
+    },
+    {
+      "id": "eyes_closing",
+      "file": "parts/face_blink_closing.png",
+      "parent": "head",
+      "state": [
+        "eyes",
+        "closing"
+      ],
+      "label": "Blink 02, closing: upper lid just over the iris highlight. Painted on her open eyes by tools/blink_lids.py (adapted from the other Star app's approved lid painter); a patch over the open eyes, under the hair; brows not touched."
+    },
+    {
+      "id": "eyes_half",
+      "file": "parts/face_blink_half.png",
+      "parent": "head",
+      "state": [
+        "eyes",
+        "half"
+      ],
+      "label": "Blink 03, half: lid edge across the middle of the iris. Painted on her open eyes by tools/blink_lids.py (adapted from the other Star app's approved lid painter); a patch over the open eyes, under the hair; brows not touched."
+    },
+    {
+      "id": "eyes_closed",
+      "file": "parts/face_blink_closed.png",
+      "parent": "head",
+      "state": [
+        "eyes",
+        "closed"
+      ],
+      "label": "Blink 04, closed: one crescent lash low in the opening. Painted on her open eyes by tools/blink_lids.py (adapted from the other Star app's approved lid painter); a patch over the open eyes, under the hair; brows not touched."
     },
     {
       "id": "hair_side_tuft_r",
@@ -138,6 +168,12 @@
       0,
       960,
       1536
+    ],
+    "face": [
+      382,
+      196,
+      682,
+      422
     ]
   },
   "body": {

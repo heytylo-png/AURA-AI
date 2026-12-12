@@ -1,4 +1,4 @@
-"""Checks on Starai's rig (no video): reduced motion, preset-switch continuity, and the body warp.
+"""Checks on Starai's rig (no video): reduced motion, preset-switch continuity, the body warp, blinking.
 
 Usage (repo root): python3 art/starai-rig/tools/check_rig.py
 """
@@ -148,12 +148,40 @@ def check_body(index, pose, physics, presets, body, layers):
           f"y {hy.min():+.2f}..{hy.max():+.2f} px; head turn {np.degrees(hr).min():+.3f}..{np.degrees(hr).max():+.3f} deg")
 
 
+def check_blink(index, pose, physics, presets, body):
+    print("== 4. Blinking ==")
+    for motion in ("full", "reduced"):
+        _, frames, _, _ = R.simulate_all(index, pose, physics, presets, body, [("indoor_idle", 0.0)], motion, 600, FPS,
+                                         live=True, seed=21)
+        bl = frames.blinks
+        starts = np.array([b[0] for b in bl if b[0] < 600])
+        lengths = np.array([sum(d for _, d in b[1]) for b in bl if b[0] < 600])
+        gaps = np.diff(starts)
+        doubles = int((gaps < 0.5).sum())
+        singles_gaps = gaps[gaps >= 0.5]
+        # where in the breath each blink starts (0 = start of an inhale): spread evenly = not in step
+        bs = np.array(frames.breath_starts + [1e9])
+        k = np.searchsorted(bs, starts, side="right") - 1
+        phase = (starts - bs[k]) / (bs[k + 1] - bs[k])
+        R_len = abs(np.exp(2j * np.pi * phase).mean())
+        quart = [int(v) for v in np.histogram(phase, bins=4, range=(0, 1))[0]]
+        states = frames.states["eyes"]
+        closed_share = sum(1 for s in states if s != "open") / len(states)
+        print(f"  {motion}, 10 min live: {len(starts)} blinks ({len(starts) / 10:.1f}/min), {doubles} doubles; "
+              f"each {lengths.min() * 1000:.0f}-{lengths.max() * 1000:.0f} ms; gaps {singles_gaps.min():.1f}-{singles_gaps.max():.1f} s "
+              f"(median {np.median(singles_gaps):.1f}); eyes not fully open {closed_share * 100:.1f}% of the time")
+        print(f"      blink start by quarter of the breath: {list(quart)}; lock to breathing R = {R_len:.2f} "
+              f"(0 = independent, 1 = always at the same point; ~{1 / np.sqrt(len(starts)):.2f} expected by chance)")
+
+
 if __name__ == "__main__":
     index, pose, physics, presets, body, layers = setup()
-    which = sys.argv[1:] or ["reduced", "switch", "body"]
+    which = sys.argv[1:] or ["reduced", "switch", "body", "blink"]
     if "reduced" in which:
         check_reduced(index, pose, physics, presets, body)
     if "switch" in which:
         check_switch(index, pose, physics, presets, body)
     if "body" in which:
         check_body(index, pose, physics, presets, body, layers)
+    if "blink" in which:
+        check_blink(index, pose, physics, presets, body)

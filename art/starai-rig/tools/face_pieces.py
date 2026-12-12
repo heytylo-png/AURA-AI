@@ -1,7 +1,8 @@
 """Makes Starai's face pieces from the painter coat master.
 
 For each job in face_jobs.json: the face crop is sent to OpenAI's image edit with a mask over the
-job's regions, so only those areas are repainted. Only the masked area of the result is kept
+job's regions, so only those areas are repainted. A job may name its own 'source' picture (default:
+the jobs file's source). Only the masked area of the result is kept
 (with a soft edge) and placed back on the master, so every piece lines up exactly.
 
 Writes, under art/starai-rig/:
@@ -99,9 +100,15 @@ def main():
 
     master = Image.open(os.path.join(ROOT, spec["source"])).convert("RGBA")
     cx0, cy0, cx1, cy1 = spec["crop"]
-    crop = master.crop((cx0, cy0, cx1, cy1)).convert("RGB")
-    scale = EDIT_SIZE / (cx1 - cx0)
-    crop_big = crop.resize((EDIT_SIZE, EDIT_SIZE), Image.LANCZOS)
+    sources = {}
+
+    def source_for(job):
+        """The picture a job edits: the jobs file's source, or the job's own 'source'."""
+        path = job.get("source", spec["source"])
+        if path not in sources:
+            img = Image.open(os.path.join(ROOT, path)).convert("RGBA")
+            sources[path] = (img, img.crop((cx0, cy0, cx1, cy1)).convert("RGB").resize((EDIT_SIZE, EDIT_SIZE), Image.LANCZOS))
+        return sources[path]
 
     os.makedirs(os.path.join(ROOT, "parts"), exist_ok=True)
     os.makedirs(os.path.join(ROOT, "previews"), exist_ok=True)
@@ -114,11 +121,12 @@ def main():
             keep = Image.open(os.path.join(ROOT, job["mask_file"])).convert("L")
         else:
             keep = region_mask(master.size, job["regions"], spec)
-        grow = keep.filter(ImageFilter.MaxFilter(9))
+        grow = keep.filter(ImageFilter.MaxFilter(spec.get("grow", 9)))
         m_big = grow.crop((cx0, cy0, cx1, cy1)).resize((EDIT_SIZE, EDIT_SIZE))
         openai_mask = Image.new("RGBA", (EDIT_SIZE, EDIT_SIZE), (0, 0, 0, 255))
         openai_mask.putalpha(Image.eval(m_big, lambda v: 255 - v))
         prompt = spec["style"] + " " + job["prompt"]
+        src_img, crop_big = source_for(job)
         try:
             out = edit(crop_big, openai_mask, prompt, key)
         except Exception as e:  # keep going; report at the end
@@ -128,13 +136,13 @@ def main():
         out_small = out.resize((cx1 - cx0, cy1 - cy0), Image.LANCZOS)
         patch_rgb = Image.new("RGB", master.size)
         patch_rgb.paste(out_small, (cx0, cy0))
-        alpha = keep.filter(ImageFilter.GaussianBlur(FEATHER))
+        alpha = keep.filter(ImageFilter.GaussianBlur(spec.get("feather", FEATHER)))
         piece_img = patch_rgb.convert("RGBA")
         piece_img.putalpha(alpha)
         rel = job.get("out", f"parts/{stem}_{piece}.png")
         if job.get("full_canvas"):
             # The master with only the masked area replaced: an opaque layer to draw other pieces on.
-            full = master.copy()
+            full = src_img.copy()
             full.alpha_composite(piece_img)
             piece_img = full
         os.makedirs(os.path.dirname(os.path.join(ROOT, rel)), exist_ok=True)

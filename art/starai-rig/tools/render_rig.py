@@ -1,4 +1,4 @@
-"""Renders preview videos of Starai's rig. Version 4.
+"""Renders preview videos of Starai's rig. Version 5.
 
 The rig lives in separate files under art/starai-rig/rig/ (see index.json):
   poses/*.json     the art, draw order, attachments, pivots and bend shapes of one pose, and which
@@ -7,6 +7,7 @@ The rig lives in separate files under art/starai-rig/rig/ (see index.json):
                    hair feels the head moving
   presets/*.json   what pushes the hair (indoor idle, outdoor breeze), per piece gain and delay
   body/*.json      breathing and torso sway, and the soft spring the head rides on
+  face/blink.json  when she blinks and how each blink goes (eye states drawn under the hair)
 
 How the body moves: breathing lifts the torso a little (fading out to nothing at the waist) and the
 shoulders a touch more; a very slow lean sways it from the hips. The head (face, crown, hair pieces,
@@ -19,6 +20,10 @@ distance from the pivot, and a piece may also have a quicker "tip" spring for th
 rotation keeps the distance from the pivot, so each output pixel maps back to exactly one source
 pixel: the warp leaves no holes.
 
+Blinking: the open eyes are in the body art; half-closed and closed are patches drawn over them, under
+the hair, while a blink is under way. Blinks come at irregular times on their own clock (independent of
+breathing), each about 0.15-0.2 s, now and then doubled.
+
 Switching presets blends what pushes the hair over index.json's transition_seconds; the springs keep
 running, so nothing snaps or resets. Motion levels (full, reduced, off) scale it all.
 
@@ -26,8 +31,9 @@ Usage (repo root):
   python3 art/starai-rig/tools/render_rig.py OUT.mp4
       [--timeline indoor_idle@0,outdoor_breeze@8]   preset changes (name@seconds); default: the default preset
       [--motion full|reduced|off] [--live --seed N]  live = random gusts/shifts/breaths as the app would make them
-      [--no-body]                                    hair only, body still (reproduces the hair previews)
-      [--view head|upper|full] [--bg light|dark|grey|both] [--seconds 10] [--fps 30] [--rest-check]
+      [--no-body]                                    hair only, body still, no blinking (the approved hair motion)
+      [--view head|upper|full|face] [--bg light|dark|grey|both] [--seconds 10] [--fps 30] [--rest-check]
+      [--blink-at 0.35,6.89]                         blinks at these times instead of the random schedule
 """
 import argparse
 import hashlib
@@ -55,6 +61,8 @@ def load_rig():
     physics = load_json(RIG, index["physics"])
     presets = {name: load_json(RIG, path) for name, path in index["presets"].items()}
     body = load_json(RIG, index["body"]) if "body" in index else None
+    if body is not None and "face" in index:
+        body = dict(body, blink=load_json(RIG, index["face"]))
     return index, pose, physics, presets, body
 
 
@@ -199,7 +207,9 @@ def breath_curve(spec, times, rng):
     """0 = breathed out, about 1 = breathed in. Inhale, slower exhale, short rest; each breath varies."""
     b = np.zeros(len(times))
     t0 = 0.0
+    starts = []
     while t0 < times[-1] + 1e-9:
+        starts.append(t0)
         P = spec["period_seconds"] * (1 + rng.uniform(-1, 1) * spec["period_variation"])
         D = 1 + rng.uniform(-1, 1) * spec["depth_variation"]
         ti = P * spec["inhale_share"]
@@ -210,6 +220,7 @@ def breath_curve(spec, times, rng):
         b[inh] = D * (0.5 - 0.5 * np.cos(np.pi * tau[inh] / ti))
         b[exh] = D * (0.5 + 0.5 * np.cos(np.pi * (tau[exh] - ti) / te))
         t0 += P
+    breath_curve.starts = starts
     return b
 
 
@@ -221,6 +232,7 @@ class BodyMotion:
     def __init__(self, body, pose_body, level, times, dt, live, rng):
         br, sw = body["breathing"], body["sway"]
         b = breath_curve(br, times, rng if live else random.Random(br["preview_seed"]))
+        self.breath_starts = list(breath_curve.starts)
         b *= level.get("breathing", 1.0)
         drift = Drift("body:sway", sw)
         roll = np.radians(sw["roll_degrees"]) * level.get("sway", 1.0) * np.array([drift(t) for t in times])
@@ -268,6 +280,39 @@ class BodyMotion:
         return gain * np.degrees(ang)
 
 
+# ---------- blinking ----------
+
+def blink_schedule(spec, seconds, level, rng):
+    """[(start, [(state, duration), ...]), ...]: irregular blinks, sometimes doubled."""
+    if level.get("blink", 1.0) <= 0:
+        return []
+    iv, dbl = spec["interval"], spec["double"]
+    out = []
+    t = rng.uniform(*iv["first_seconds"])
+    while t < seconds + 1:
+        steps = [(st, rng.uniform(*rng_range)) for st, rng_range in spec["blink"]["steps"]]
+        out.append((t, steps))
+        length = sum(d for _, d in steps)
+        if level.get("double_blinks", 1.0) > 0 and rng.random() < dbl["chance"]:
+            t2 = t + length + rng.uniform(*dbl["gap_seconds"])
+            out.append((t2, [(st, rng.uniform(*r)) for st, r in spec["blink"]["steps"]]))
+        gap = math.exp(math.log(iv["median_seconds"]) + iv["spread"] * rng.gauss(0, 1))
+        t += min(max(gap, iv["min_seconds"]), iv["max_seconds"])
+    return out
+
+
+def state_at(schedule, t, rest="open"):
+    for start, steps in schedule:
+        if t < start:
+            break
+        u = t - start
+        for st, d in steps:
+            if u < d:
+                return st
+            u -= d
+    return rest
+
+
 # ---------- drawing ----------
 
 class Layer:
@@ -291,6 +336,7 @@ class Layer:
         self.moves = "pivot" in spec
         self.on_head = spec.get("parent") == "head"
         self.tip_bend = spec.get("tip_bend")
+        self.state = tuple(spec["state"]) if "state" in spec else None
         if self.moves:
             self.pivot = spec["pivot"]
             self.lever = self._lever(a, spec["bend"], None)
@@ -376,9 +422,13 @@ def head_inverse(gx, gy, motion, i):
     return nx + c * dx + s * dy, ny - s * dx + c * dy
 
 
-def render_layers(layers, angles, motion, i, rig_body):
+def render_layers(layers, angles, motion, i, rig_body, states=None):
     out = []
     for L in layers:
+        if L.state is not None:
+            group, name = L.state
+            if states is None or states.get(group, [None])[i] != name:
+                continue
         main, tip = angles.get(L.spec["id"], (None, None))
         out.append((L.box,) + L.draw(main[i] if main is not None else 0.0, tip[i] if tip is not None else 0.0,
                                      motion, i, rig_body))
@@ -398,7 +448,7 @@ def composite(drawn, bg, view):
 # ---------- putting it together ----------
 
 def simulate_all(index, pose, physics, presets, body, timeline, motion, seconds, fps, live=False, seed=1,
-                 with_body=True, record=False):
+                 with_body=True, record=False, blink_at=None):
     """Hair angles per frame (and, with record, every substep's target/angle/speed), plus the body motion."""
     level = index["motion_levels"][motion]
     rng = random.Random(seed)
@@ -432,15 +482,24 @@ def simulate_all(index, pose, physics, presets, body, timeline, motion, seconds,
         angles[L["id"]] = (res[0], res[1] if len(res) > 1 else None)
     if bm is not None:
         frames = BodyFrames(bm, SUBSTEPS)
+        spec = body.get("blink")
+        if spec is not None:
+            brng = random.Random(seed * 7919 + 13) if live else random.Random(spec["preview_seed"])
+            frames.blinks = blink_schedule(spec, seconds, level, brng)
+            if blink_at is not None:      # blinks at given times (e.g. to line up with a reference video)
+                frames.blinks = [(t, [(st, brng.uniform(*r)) for st, r in spec["blink"]["steps"]]) for t in blink_at]
+            frames.states = {spec["group"]: [state_at(frames.blinks, k / fps) for k in range(int(seconds * fps))]}
     else:
         frames = None
     return angles, frames, detail, times
 
 
 class BodyFrames:
-    """The body motion sampled per frame (what the drawing needs)."""
+    """The body motion sampled per frame (what the drawing needs), and the eye states."""
 
     def __init__(self, bm, step):
+        self.blinks, self.states = [], None
+        self.breath_starts = bm.breath_starts
         self.neck = bm.neck
         self.roll = bm.roll[::step]
         self.lift = bm.lift[::step]
@@ -455,8 +514,8 @@ class BodyFrames:
 def attach_levers(pose, layers):
     by_id = {L.spec["id"]: L for L in layers}
     for spec in pose["layers"]:
-        L = by_id[spec["id"]]
-        if L.moves:
+        L = by_id.get(spec["id"])
+        if L is not None and L.moves:
             spec["_lever"] = L.lever
             spec["_tip_lever"] = L.tip_lever
 
@@ -474,6 +533,7 @@ def main():
     ap.add_argument("--seconds", type=float, default=10)
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--rest-check", action="store_true")
+    ap.add_argument("--blink-at", default=None, help="blink start times in seconds, e.g. 0.35,6.89")
     args = ap.parse_args()
 
     index, pose, physics, presets, body = load_rig()
@@ -486,8 +546,9 @@ def main():
     view = (vx0, vy0, vx0 + (vx1 - vx0) // 2 * 2, vy0 + (vy1 - vy0) // 2 * 2)
     layers = [Layer(s, pose["canvas"], view) for s in pose["layers"]]
     attach_levers(pose, layers)
+    blink_at = [float(v) for v in args.blink_at.split(",")] if args.blink_at else None
     angles, frames, _, _ = simulate_all(index, pose, physics, presets, body, timeline, args.motion, args.seconds,
-                                        args.fps, args.live, args.seed, with_body=not args.no_body)
+                                        args.fps, args.live, args.seed, with_body=not args.no_body, blink_at=blink_at)
     bgs = index["backgrounds"]
 
     if args.rest_check:
@@ -514,8 +575,12 @@ def main():
          "-r", str(args.fps), "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
          "-pix_fmt", "yuv420p", "-movflags", "+faststart", args.out], stdin=subprocess.PIPE)
     rig_body = pose.get("body")
+    states = frames.states if frames is not None else None
+    if frames is not None and frames.blinks:
+        starts = [b[0] for b in frames.blinks if b[0] < args.seconds]
+        print(f"  blinks: {len(starts)} at " + ", ".join(f"{t:.2f}" for t in starts) + " s")
     for i in range(int(args.seconds * args.fps)):
-        drawn = render_layers(layers, angles, frames, i, rig_body)
+        drawn = render_layers(layers, angles, frames, i, rig_body, states)
         tiles = [np.clip(composite(drawn, np.array(bgs[name][::-1], np.float32), view), 0, 255).astype(np.uint8)
                  for name in which]
         ff.stdin.write(np.hstack(tiles).tobytes())
