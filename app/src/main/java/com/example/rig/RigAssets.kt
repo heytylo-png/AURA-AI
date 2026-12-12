@@ -10,8 +10,8 @@ object RigAssets {
 
     fun pose(assets: AssetManager, outfit: String): RigPose = RigPose.parse(read(assets, "$ROOT/outfits/$outfit/pose.json"))
 
-    /** The outfits that have a rig (one folder each under assets/rig/outfits/). */
-    fun outfits(assets: AssetManager): List<String> = assets.list("$ROOT/outfits").orEmpty().sorted()
+    /** The outfits that have a rig (one folder each under assets/rig/outfits/, listed in shared.json). */
+    fun outfits(assets: AssetManager): List<String> = shared(assets).outfits
 
     fun layerPath(outfit: String, layer: RigLayer) = "$ROOT/outfits/$outfit/${layer.file}"
 

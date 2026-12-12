@@ -390,6 +390,7 @@ def export():
         drifts[k] = drift_components(k, spec)
     shared = {
         "about": "Shared by every outfit: exported from art/starai-rig/rig by tools/export_app_rig.py. The app's engine (com.example.rig) reads this and one outfit's pose.json.",
+        "outfits": list(OUTFITS),
         "view": view,
         "substeps_per_30fps_frame": R.SUBSTEPS, "substep_seconds": 1.0 / (30 * R.SUBSTEPS),
         "motion_levels": {k: v for k, v in index["motion_levels"].items() if k != "about"},

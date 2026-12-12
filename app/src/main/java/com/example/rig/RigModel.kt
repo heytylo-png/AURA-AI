@@ -116,6 +116,8 @@ class TalkSpec(
 )
 
 class RigShared(
+    /** The outfits that have a rig (each a folder under assets/rig/outfits/). */
+    val outfits: List<String>,
     /** The part of the canvas every outfit is drawn in (x0, y0, x1, y1): one frame for all, so switching never resizes her. */
     val view: IntArray,
     val substepSeconds: Double,
@@ -169,6 +171,7 @@ class RigShared(
                 d.keys().asSequence().associateWith { k -> rows(d.getJSONArray(k)) }
             }
             return RigShared(
+                outfits = o.getJSONArray("outfits").let { a -> (0 until a.length()).map(a::getString) },
                 view = o.getJSONArray("view").let { v -> IntArray(4) { v.getInt(it) } },
                 substepSeconds = o.getDouble("substep_seconds"),
                 substepsPerFrame = o.getInt("substeps_per_30fps_frame"),

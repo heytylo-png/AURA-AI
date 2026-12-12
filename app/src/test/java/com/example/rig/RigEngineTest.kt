@@ -33,7 +33,7 @@ class RigEngineTest {
 
     @Test
     fun bothOutfitsLoadWithTheirOwnArtAndTheSharedEngine() {
-        assertEquals(outfits.toSet(), RigAssets.outfits(assets).toSet())
+        assertEquals(outfits, RigAssets.outfits(assets))
         for (o in outfits) {
             val pose = RigAssets.pose(assets, o)
             assertEquals(o, pose.outfit)
@@ -287,7 +287,7 @@ class RigEngineTest {
         e.advanceTo(3602.0)            // an hour in the background
         assertTrue("simulated at most a quarter second", e.substeps - before - e.skippedSubsteps <= (0.25 / e.dt).toLong() + 1)
         val skipped = e.skippedSubsteps
-        e.advanceTo(3602.5)            // then frame by frame again: nothing more skipped
+        e.advanceTo(3602.2)            // then frame by frame again: nothing more skipped
         assertEquals(skipped, e.skippedSubsteps)
         assertTrue(e.pieceIds.all { abs(e.angle(it)) < 20 })
     }

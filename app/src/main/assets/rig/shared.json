@@ -1,5 +1,9 @@
 {
  "about": "Shared by every outfit: exported from art/starai-rig/rig by tools/export_app_rig.py. The app's engine (com.example.rig) reads this and one outfit's pose.json.",
+ "outfits": [
+  "painter_coat",
+  "cardigan"
+ ],
  "view": [
   64,
   0,
