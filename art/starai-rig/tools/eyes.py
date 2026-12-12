@@ -61,7 +61,8 @@ def flat(rgba, under=None):
 # The top of each eye's upper lash line (canvas x, y), traced from the master: strands are only looked
 # for above it (below it are the eyes themselves, whose pupils and lashes also look like dark lines).
 LASH_TOP = {"r": [(396, 284), (420, 286), (450, 288), (475, 292), (490, 298), (497, 306)],
-            "l": [(538, 302), (548, 294), (570, 290), (600, 285), (630, 280), (655, 277)]}
+            "l": [(538, 302), (548, 294), (570, 290), (590, 281), (600, 276), (610, 273), (622, 273), (632, 278),
+                  (645, 284), (655, 286)]}
 # the same for the half-closed and closed eyes (their lash lines sit lower)
 STATE_LASH_TOP = {
     "half": {"r": [(396, 290), (410, 288), (440, 287), (470, 288), (490, 293), (497, 300)],
@@ -100,14 +101,37 @@ def line_open(mask, angles, length):
     return acc
 
 
+def flat_band(img, region):
+    """Brows and eyelid creases: long, nearly flat dark lines, closed along their direction so the gaps
+    where strands cross them are included."""
+    L = lum(img)
+    dark = (L < 45) & region
+    thick = ndi.distance_transform_edt(dark) > 6
+    mass = ndi.binary_dilation(thick, iterations=3) & dark
+    flat = line_open(dark & ~mass, range(-25, 26, 5), 21)
+    band = np.zeros_like(flat)
+    for side, ang in BROW_ANGLE.items():
+        k = np.zeros((17, 17), np.uint8)
+        dx, dy = np.cos(np.radians(ang)), np.sin(np.radians(ang))
+        cv2.line(k, (int(round(8 - 8 * dx)), int(round(8 - 8 * dy))), (int(round(8 + 8 * dx)), int(round(8 + 8 * dy))), 1, 1)
+        closed = cv2.morphologyEx(flat.astype(np.uint8), cv2.MORPH_CLOSE, k) > 0
+        half = np.zeros_like(flat)
+        if side == "r":
+            half[:, :512] = True
+        else:
+            half[:, 512:] = True
+        band |= closed & half
+    return band & region
+
+
 def find_strands(img, region, min_px=12):
     """Hair strands in the region: thin dark lines that are not part of a long, nearly flat line.
     Brows and eyelid creases are long and nearly flat, so they (and a strand's crossing of them) stay
     out; thick dark areas (hair masses) stay out too."""
     L = lum(img)
     dark = (L < 45) & region
-    thick = ndi.distance_transform_edt(dark) > 5
-    mass = ndi.binary_dilation(thick, iterations=5) & dark
+    thick = ndi.distance_transform_edt(dark) > 6
+    mass = ndi.binary_dilation(thick, iterations=3) & dark
     flat_long = line_open(dark & ~mass, range(-25, 26, 5), 21)
     s = dark & ~mass & ~ndi.binary_dilation(flat_long, iterations=1)
     lab, n = ndi.label(s, structure=np.ones((3, 3)))
@@ -156,23 +180,17 @@ def clean_strands(img, strands, region, anchors=None):
     Returns the painted image and the strand mask used."""
     L = lum(img)
     dark = L < 45
-    # where a strand crosses a brow or crease: continue it straight through with its own width (a closing
-    # along the strand's own direction), so only the strand, not a chunk of brow, joins the hair
-    ends = strands | (anchors if anchors is not None else False)
+    # where a strand crosses a brow or crease: continue it straight through with its own width (closings
+    # along steep directions only), so only the strand, not a chunk of brow, joins the hair
+    ends = (strands | (anchors if anchors is not None else False)).astype(np.uint8)
     bridged = np.zeros_like(strands)
-    lab, n = ndi.label(strands, structure=np.ones((3, 3)))
-    for i in range(1, n + 1):
-        comp = lab == i
-        ys, xs = np.where(comp)
-        if len(ys) < 6:
-            continue
-        _, v = np.linalg.eigh(np.cov(np.vstack([xs, ys])))
-        dx, dy = v[:, 1]
+    for ang in (55, 70, 90, 110, 125):
         k = np.zeros((19, 19), np.uint8)
+        dx, dy = np.cos(np.radians(ang)), np.sin(np.radians(ang))
         cv2.line(k, (int(round(9 - 9 * dx)), int(round(9 - 9 * dy))), (int(round(9 + 9 * dx)), int(round(9 + 9 * dy))), 1, 1)
-        swept = cv2.dilate(comp.astype(np.uint8), k) > 0
-        bridged |= (cv2.morphologyEx(ends.astype(np.uint8), cv2.MORPH_CLOSE, k) > 0) & swept
-    bridged &= dark & region & ~(anchors if anchors is not None else False)
+        bridged |= cv2.morphologyEx(ends, cv2.MORPH_CLOSE, k) > 0
+    bridged &= dark & region & ~strands & ~(anchors if anchors is not None else False)
+    bridged &= ndi.binary_dilation(strands, iterations=12)
     m = strands | bridged
     fill = along_fill(img, m)
     for _ in range(3):
@@ -207,24 +225,47 @@ def unmix(src, clean, mask, ring=2):
     return alpha, colour
 
 
-def brow_line(img, eye):
-    """Lowest brow pixel per column above the eye (first dark run from the top), smoothed."""
+def brow_line(img, eye, region):
+    """Bottom of the brow per column: the first long flat dark line from the top (the brow, not the
+    eyelid crease below it), never lower than a few px above the open eye's lash line. Smoothed."""
     x0, x1 = eye["x"]
-    L = lum(img)
+    band = flat_band(img, region)
+    gy = np.arange(img.shape[0])
+    lash = below_lash(img.shape[:2])
     top = np.zeros(x1 - x0, np.float32)
     for j, x in enumerate(range(x0, x1)):
-        ys = np.where(L[244:300, x] < 38)[0]
+        lash_y = np.argmax(lash[:, x]) if lash[:, x].any() else 340
+        ys = np.where(band[244:lash_y - 3, x])[0]
         if len(ys):
             run_end = ys[0]
             for y in ys[1:]:
-                if y - run_end > 2:
+                if y - run_end > 1:
                     break
                 run_end = y
             top[j] = 244 + run_end
     good = top > 0
     if good.any() and not good.all():
         top[~good] = np.interp(np.where(~good)[0], np.where(good)[0], top[good])
-    return ndi.maximum_filter1d(top, 9)
+    del gy
+    return ndi.maximum_filter1d(top, 7)
+
+
+def merge_fill(src, ai, core, region):
+    """What goes where the strands were: the cloud painting over skin; along brows and eyelid creases the
+    original line continued straight through the gap (the painting draws brows thinner); everywhere
+    else the original. Also takes the painting on the strands' soft edges over skin."""
+    band = flat_band(src, region)
+    out = src.copy()
+    skin_core = core & ~band
+    out[skin_core] = ai[skin_core]
+    ring = ndi.binary_dilation(core, iterations=3) & ~core & ~band
+    edge = ring & (lum(src) < lum(ai) - 3)
+    out[edge] = ai[edge]
+    line_core = core & band
+    if line_core.any():
+        along = along_fill(src, line_core)
+        out[line_core] = along[line_core]
+    return out
 
 
 def setup():
@@ -242,6 +283,18 @@ def setup():
     return body, pieces, under_side, face, anchors
 
 
+def strand_core(img, region, anchors, name):
+    q = find_strands(img, region, min_px=12 if name == "open" else 8)
+    return clean_strands(img, q, region, anchors)[1]
+
+
+def regions(shape, face, under_side):
+    out = {"open": face & ~below_lash(shape) & ~under_side}
+    for name in STATES:
+        out[name] = face & ~below_lash(shape, STATE_LASH_TOP[name]) & ~under_side
+    return out
+
+
 def prep():
     """Strand masks and source pictures for the cloud job."""
     body, pieces, under_side, face, anchors = setup()
@@ -249,12 +302,12 @@ def prep():
     shape = body.shape[:2]
     os.makedirs(path("tools", "sources"), exist_ok=True)
     os.makedirs(path("tools", "masks"), exist_ok=True)
-    jobs = {"open": (rgb, face & ~below_lash(shape) & ~under_side)}
+    reg = regions(shape, face, under_side)
+    jobs = {"open": (rgb, reg["open"])}
     for name, rel in STATES.items():
-        jobs[name] = (flat(read(rel), rgb), face & ~below_lash(shape, STATE_LASH_TOP[name]) & ~under_side)
+        jobs[name] = (flat(read(rel), rgb), reg[name])
     for name, (img, region) in jobs.items():
-        q = find_strands(img, region, min_px=12 if name == "open" else 8)
-        _, core = clean_strands(img, q, region, anchors)
+        core = strand_core(img, region, anchors, name)
         mask = ndi.binary_dilation(core, iterations=3) & ~under_side
         cv2.imwrite(path("tools", "sources", f"eyes_{name}_src.png"), np.clip(img + 0.5, 0, 255).astype(np.uint8))
         cv2.imwrite(path("tools", "masks", f"eye_strands_{name}_core.png"), core.astype(np.uint8) * 255)
@@ -269,10 +322,19 @@ def build():
     # 1. open eyes: the painting under the strands goes into the body; the strands go into the hair
     src = cv2.imread(path("tools", "sources", "eyes_open_src.png")).astype(np.float32)
     ai = read("parts/raw/eyes_open_raw.png", cv2.IMREAD_COLOR).astype(np.float32)
-    core = cv2.imread(path("tools", "masks", "eye_strands_open_core.png"), 0) > 0
-    alpha, colour = unmix(src, ai, core, ring=3)
+    reg = regions(shape, face, under_side)
+    painted = cv2.imread(path("tools", "masks", "eye_strands_open.png"), 0) > 0
+    core = strand_core(src, reg["open"], anchors, "open") & ndi.binary_erosion(painted, iterations=2)
+    filled = merge_fill(src, ai, core, face & ~under_side)
+    alpha, colour = unmix(src, filled, core, ring=3)
+    # where a strand crosses a brow, its pixels there are brow-dark; give them the strand's own colour
+    crossing = core & flat_band(src, face & ~under_side)
+    plain = core & ~crossing
+    if crossing.any() and plain.any():
+        _, (iy, ix) = ndi.distance_transform_edt(~plain, return_indices=True)
+        colour[crossing] = src[iy[crossing], ix[crossing]]
     new_body = body.copy()
-    new_body[..., :3] = np.clip(ai + 0.5, 0, 255).astype(np.uint8)
+    new_body[..., :3] = np.clip(filled + 0.5, 0, 255).astype(np.uint8)
     lab, n = ndi.label(alpha > 0.02, structure=np.ones((3, 3)))
     owners = {}
     for i in range(1, n + 1):
@@ -301,11 +363,15 @@ def build():
     clean = new_body[..., :3].astype(np.float32)
     patches = {}
     for name in STATES:
-        state = read(f"parts/raw/eyes_{name}_raw.png", cv2.IMREAD_COLOR).astype(np.float32)
+        ssrc = cv2.imread(path("tools", "sources", f"eyes_{name}_src.png")).astype(np.float32)
+        sai = read(f"parts/raw/eyes_{name}_raw.png", cv2.IMREAD_COLOR).astype(np.float32)
+        painted = cv2.imread(path("tools", "masks", f"eye_strands_{name}.png"), 0) > 0
+        score = strand_core(ssrc, reg[name], anchors, name) & ndi.binary_erosion(painted, iterations=2)
+        state = merge_fill(ssrc, sai, score, face & ~under_side)
         m = np.zeros(shape, np.float32)
         for eye in EYES.values():
             ex0, ex1 = eye["x"]
-            top = np.maximum(brow_line(clean, eye), brow_line(state, eye)) + 3
+            top = np.maximum(brow_line(clean, eye, face), brow_line(state, eye, face)) + 3
             for j, x in enumerate(range(ex0, ex1)):
                 m[int(np.ceil(top[j])):eye["bottom"], x] = 1.0
         m *= ~under_side

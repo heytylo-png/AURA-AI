@@ -31,7 +31,7 @@ Usage (repo root):
   python3 art/starai-rig/tools/render_rig.py OUT.mp4
       [--timeline indoor_idle@0,outdoor_breeze@8]   preset changes (name@seconds); default: the default preset
       [--motion full|reduced|off] [--live --seed N]  live = random gusts/shifts/breaths as the app would make them
-      [--no-body]                                    hair only, body still (reproduces the hair previews)
+      [--no-body]                                    hair only, body still, no blinking (the approved hair motion)
       [--view head|upper|full] [--bg light|dark|grey|both] [--seconds 10] [--fps 30] [--rest-check]
 """
 import argparse
@@ -206,7 +206,9 @@ def breath_curve(spec, times, rng):
     """0 = breathed out, about 1 = breathed in. Inhale, slower exhale, short rest; each breath varies."""
     b = np.zeros(len(times))
     t0 = 0.0
+    starts = []
     while t0 < times[-1] + 1e-9:
+        starts.append(t0)
         P = spec["period_seconds"] * (1 + rng.uniform(-1, 1) * spec["period_variation"])
         D = 1 + rng.uniform(-1, 1) * spec["depth_variation"]
         ti = P * spec["inhale_share"]
@@ -217,6 +219,7 @@ def breath_curve(spec, times, rng):
         b[inh] = D * (0.5 - 0.5 * np.cos(np.pi * tau[inh] / ti))
         b[exh] = D * (0.5 + 0.5 * np.cos(np.pi * (tau[exh] - ti) / te))
         t0 += P
+    breath_curve.starts = starts
     return b
 
 
@@ -228,6 +231,7 @@ class BodyMotion:
     def __init__(self, body, pose_body, level, times, dt, live, rng):
         br, sw = body["breathing"], body["sway"]
         b = breath_curve(br, times, rng if live else random.Random(br["preview_seed"]))
+        self.breath_starts = list(breath_curve.starts)
         b *= level.get("breathing", 1.0)
         drift = Drift("body:sway", sw)
         roll = np.radians(sw["roll_degrees"]) * level.get("sway", 1.0) * np.array([drift(t) for t in times])
@@ -492,6 +496,7 @@ class BodyFrames:
 
     def __init__(self, bm, step):
         self.blinks, self.states = [], None
+        self.breath_starts = bm.breath_starts
         self.neck = bm.neck
         self.roll = bm.roll[::step]
         self.lift = bm.lift[::step]
@@ -506,8 +511,8 @@ class BodyFrames:
 def attach_levers(pose, layers):
     by_id = {L.spec["id"]: L for L in layers}
     for spec in pose["layers"]:
-        L = by_id[spec["id"]]
-        if L.moves:
+        L = by_id.get(spec["id"])
+        if L is not None and L.moves:
             spec["_lever"] = L.lever
             spec["_tip_lever"] = L.tip_lever
 

@@ -1,5 +1,5 @@
 {
-  "about": "One pose of one outfit: which art is drawn, in what order (back to front), what each piece is attached to, where it swings from (pivot, canvas pixels), and the shape of its bend (no movement for 'start' pixels from the pivot, growing to full over 'length' pixels; 'curve' > 1 keeps more of the movement near the tips; 'tip_bend' marks the outer part a second, quicker spring may flex). A new pose or outfit gets its own file like this one: its own art and pivots, the same piece ids, and it inherits the shared physics and presets.",
+  "about": "One pose of one outfit: which art is drawn, in what order (back to front), what each piece is attached to, where it swings from (pivot, canvas pixels), and the shape of its bend (no movement for 'start' pixels from the pivot, growing to full over 'length' pixels; 'curve' > 1 keeps more of the movement near the tips; 'tip_bend' marks the outer part a second, quicker spring may flex). A new pose or outfit gets its own file like this one: its own art and pivots, the same piece ids, and it inherits the shared physics and presets. Layers with a 'state' ([group, state]) are drawn only while that group is in that state (e.g. the eyes while blinking).",
   "pose": "front",
   "outfit": "painter_coat",
   "canvas": [
@@ -17,6 +17,26 @@
       "id": "body",
       "file": "outfits/painter_coat/under_hair.png",
       "label": "Her whole figure with the moving hair taken off and what's behind it painted in; transparent background"
+    },
+    {
+      "id": "eyes_half",
+      "file": "parts/face_blink_half.png",
+      "parent": "head",
+      "state": [
+        "eyes",
+        "half"
+      ],
+      "label": "Half-closed eyes for blinking (her approved half-lidded eyes, strands removed); a patch over the open eyes, under the hair. Brows not included."
+    },
+    {
+      "id": "eyes_closed",
+      "file": "parts/face_blink_closed.png",
+      "parent": "head",
+      "state": [
+        "eyes",
+        "closed"
+      ],
+      "label": "Closed eyes for blinking (her approved closed eyes, strands removed); a patch over the open eyes, under the hair. Brows not included."
     },
     {
       "id": "hair_side_tuft_r",
