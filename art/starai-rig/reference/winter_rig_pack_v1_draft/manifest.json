@@ -1,0 +1,291 @@
+{
+  "status": "DRAFT registration; not exact reconstruction of original",
+  "canvas_px": [
+    1024,
+    1536
+  ],
+  "coordinate_system": "top-left, x right, y down; all layers full canvas",
+  "base": "base.png",
+  "layers": [
+    {
+      "name": "satchel",
+      "file": "layers/satchel.png",
+      "pivot_px": [
+        381,
+        647
+      ],
+      "pivot_normalized": [
+        0.37207,
+        0.421224
+      ],
+      "z": 10,
+      "parent": "strap",
+      "bounds_px": [
+        258,
+        631,
+        404,
+        775
+      ],
+      "notes": "Provisional bag shape from generated sheet. Render behind right forearm via occluder. Keep rigid."
+    },
+    {
+      "name": "strap",
+      "file": "layers/strap.png",
+      "pivot_px": [
+        586,
+        307
+      ],
+      "pivot_normalized": [
+        0.572266,
+        0.19987
+      ],
+      "z": 20,
+      "parent": "torso",
+      "bounds_px": [
+        373,
+        299,
+        623,
+        642
+      ],
+      "notes": "Approximate diagonal; shoulder anchored; fit to bag attachment."
+    },
+    {
+      "name": "tassel_red",
+      "file": "layers/tassel_red.png",
+      "pivot_px": [
+        284,
+        741
+      ],
+      "pivot_normalized": [
+        0.277344,
+        0.482422
+      ],
+      "z": 30,
+      "parent": "satchel",
+      "bounds_px": [
+        267,
+        737,
+        302,
+        823
+      ],
+      "notes": "Rigid cap, soft tail, behind arm when occluded."
+    },
+    {
+      "name": "tassel_cream",
+      "file": "layers/tassel_cream.png",
+      "pivot_px": [
+        381,
+        717
+      ],
+      "pivot_normalized": [
+        0.37207,
+        0.466797
+      ],
+      "z": 31,
+      "parent": "satchel",
+      "bounds_px": [
+        365,
+        712,
+        398,
+        790
+      ],
+      "notes": "Rigid cap, soft tail."
+    },
+    {
+      "name": "necklace_chain",
+      "file": "layers/necklace_chain.png",
+      "pivot_px": [
+        511,
+        303
+      ],
+      "pivot_normalized": [
+        0.499023,
+        0.197266
+      ],
+      "z": 40,
+      "parent": "torso",
+      "bounds_px": [
+        461,
+        303,
+        562,
+        382
+      ],
+      "notes": "Two curves meet at pendant. Collar occlusion should be tuned."
+    },
+    {
+      "name": "pendant",
+      "file": "layers/pendant.png",
+      "pivot_px": [
+        524,
+        380
+      ],
+      "pivot_normalized": [
+        0.511719,
+        0.247396
+      ],
+      "z": 41,
+      "parent": "necklace_chain",
+      "bounds_px": [
+        506,
+        378,
+        542,
+        427
+      ],
+      "notes": "Rigid eight-point star; pivot at bail."
+    },
+    {
+      "name": "bow_tail_right",
+      "file": "layers/bow_tail_right.png",
+      "pivot_px": [
+        511,
+        329
+      ],
+      "pivot_normalized": [
+        0.499023,
+        0.214193
+      ],
+      "z": 50,
+      "parent": "bow_knot",
+      "bounds_px": [
+        490,
+        329,
+        514,
+        380
+      ],
+      "notes": "Viewer-left / character-right; soft spring."
+    },
+    {
+      "name": "bow_tail_left",
+      "file": "layers/bow_tail_left.png",
+      "pivot_px": [
+        522,
+        329
+      ],
+      "pivot_normalized": [
+        0.509766,
+        0.214193
+      ],
+      "z": 51,
+      "parent": "bow_knot",
+      "bounds_px": [
+        519,
+        329,
+        543,
+        380
+      ],
+      "notes": "Viewer-right / character-left; soft spring."
+    },
+    {
+      "name": "bow_loop_right",
+      "file": "layers/bow_loop_right.png",
+      "pivot_px": [
+        516,
+        322
+      ],
+      "pivot_normalized": [
+        0.503906,
+        0.209635
+      ],
+      "z": 52,
+      "parent": "bow_knot",
+      "bounds_px": [
+        481,
+        310,
+        519,
+        335
+      ],
+      "notes": "Stiffer than tail."
+    },
+    {
+      "name": "bow_loop_left",
+      "file": "layers/bow_loop_left.png",
+      "pivot_px": [
+        522,
+        322
+      ],
+      "pivot_normalized": [
+        0.509766,
+        0.209635
+      ],
+      "z": 53,
+      "parent": "bow_knot",
+      "bounds_px": [
+        519,
+        310,
+        557,
+        335
+      ],
+      "notes": "Stiffer than tail."
+    },
+    {
+      "name": "bow_knot",
+      "file": "layers/bow_knot.png",
+      "pivot_px": [
+        518,
+        322
+      ],
+      "pivot_normalized": [
+        0.505859,
+        0.209635
+      ],
+      "z": 54,
+      "parent": "collar",
+      "bounds_px": [
+        511,
+        315,
+        525,
+        330
+      ],
+      "notes": "Fixed to collar, no independent swing."
+    },
+    {
+      "name": "earring_right",
+      "file": "layers/earring_right.png",
+      "pivot_px": [
+        448,
+        216
+      ],
+      "pivot_normalized": [
+        0.4375,
+        0.140625
+      ],
+      "z": 60,
+      "parent": "head",
+      "bounds_px": [
+        441,
+        214,
+        456,
+        241
+      ],
+      "notes": "Character right / viewer-left. Behind front hair where applicable."
+    },
+    {
+      "name": "earring_left",
+      "file": "layers/earring_left.png",
+      "pivot_px": [
+        571,
+        216
+      ],
+      "pivot_normalized": [
+        0.557617,
+        0.140625
+      ],
+      "z": 61,
+      "parent": "head",
+      "bounds_px": [
+        564,
+        214,
+        579,
+        241
+      ],
+      "notes": "Character left / viewer-right. Behind front hair where applicable."
+    }
+  ],
+  "occlusion": "arm_occluder_draft.png composited after bag/tassels; production hair and arm occlusion must be integrated with rig",
+  "source_parts": "native crop resolution; placed layer transforms resample copies",
+  "notes": [
+    "No new pose or face reconstruction in this package.",
+    "Generated accessory sheets are approximate replacements, not pixel-identical original accessory artwork.",
+    "Pivots and draw order are starting estimates. Validate on actual rig."
+  ]
+}
