@@ -667,6 +667,83 @@
       "kind": "reference",
       "status": "draft",
       "added": "2026-12-11"
+    },
+    {
+      "file": "parts/face_mouth_small.png",
+      "label": "talking mouth 02 small: a flat lens; her approved mouth art scaled to the other Star app's proportions, a patch over her closed mouth",
+      "kind": "part",
+      "parent": "head",
+      "above": "body",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11",
+      "made_by": "tools/mouth_shapes.py"
+    },
+    {
+      "file": "parts/face_mouth_open.png",
+      "label": "talking mouth 03 open: oval, upper teeth and tongue; her approved mouth art scaled to the other Star app's proportions, a patch over her closed mouth",
+      "kind": "part",
+      "parent": "head",
+      "above": "body",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11",
+      "made_by": "tools/mouth_shapes.py"
+    },
+    {
+      "file": "parts/face_mouth_oo.png",
+      "label": "talking mouth 04 oo: small round; her approved mouth art scaled to the other Star app's proportions, a patch over her closed mouth",
+      "kind": "part",
+      "parent": "head",
+      "above": "body",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11",
+      "made_by": "tools/mouth_shapes.py"
+    },
+    {
+      "file": "parts/face_mouth_wide.png",
+      "label": "talking mouth 05 wide: big open (excited lines); her approved mouth art scaled to the other Star app's proportions, a patch over her closed mouth",
+      "kind": "part",
+      "parent": "head",
+      "above": "body",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11",
+      "made_by": "tools/mouth_shapes.py"
+    },
+    {
+      "file": "previews/mouth_shapes.png",
+      "label": "Mouth shapes: closed, small, open, oo, wide (5x)",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "previews/talk_reference_compare.mp4",
+      "label": "Side by side with the other Star app talking, same mouth timing: real time, then 3x slower",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "previews/talking_blinking_breathing_hair.mp4",
+      "label": "She speaks a line with hair, breathing and blinking (blink waits until she finishes) (10 s, light | dark)",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-11"
     }
   ],
   "piece_fields": {

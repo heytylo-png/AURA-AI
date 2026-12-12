@@ -34,6 +34,8 @@ Usage (repo root):
       [--no-body]                                    hair only, body still, no blinking (the approved hair motion)
       [--view head|upper|full|face] [--bg light|dark|grey|both] [--seconds 10] [--fps 30] [--rest-check]
       [--blink-at 0.35,6.89]                         blinks at these times instead of the random schedule
+      [--say "I'm fine. Your move." --say-at 1.0]    she speaks a line (mouth by syllable; blinks wait)
+      [--mouth-track track.json]                     drive the mouth from [[seconds, state], ...]
 """
 import argparse
 import hashlib
@@ -63,6 +65,8 @@ def load_rig():
     body = load_json(RIG, index["body"]) if "body" in index else None
     if body is not None and "face" in index:
         body = dict(body, blink=load_json(RIG, index["face"]))
+    if body is not None and "talk" in index:
+        body = dict(body, talk=load_json(RIG, index["talk"]))
     return index, pose, physics, presets, body
 
 
@@ -313,6 +317,63 @@ def state_at(schedule, t, rest="open"):
     return rest
 
 
+# ---------- talking ----------
+
+def is_hype(text):
+    import re
+    bangs = text.count("!")
+    return bangs >= 2 or (bangs == 1 and re.search(r"\b[A-Z]{3,}\b", text) is not None)
+
+
+def syllables(word):
+    import re
+    groups = re.findall(r"[aeiouy]+", word.lower())
+    n = len(groups)
+    if word.lower().endswith("e") and n > 1 and not word.lower().endswith(("le", "ee")):
+        n -= 1
+    return max(1, n)
+
+
+def talk_schedule(spec, line, start, rng, level):
+    """[(t0, t1, state)] for one spoken line without a voice level: a syllable flap per syllable,
+    punctuation pauses with the mouth closed (as the other Star app does without TTS amplitude)."""
+    import re
+    if level.get("talk", 1.0) <= 0:
+        return [], (start, start)
+    out, t = [], start
+    hype = is_hype(line)
+    step = lambda: rng.uniform(*spec["step_seconds"])
+    for tok in re.findall(r"[A-Za-z']+|[,;:]|[.!?]+", line):
+        if tok in (",", ";", ":"):
+            t += rng.uniform(*spec["pauses"]["comma"])
+            continue
+        if re.fullmatch(r"[.!?]+", tok):
+            t += rng.uniform(*spec["pauses"]["stop"])
+            continue
+        for _ in range(syllables(tok)):
+            peak = spec["peak"]
+            roll = rng.random()
+            if hype and rng.random() < spec["wide_hype_chance"]:
+                peak = "wide"
+            elif roll < spec["oo_chance"]:
+                peak = "oo"
+            for st in spec["syllable"]:
+                d = step()
+                st = peak if st == "PEAK" else st
+                if st != "closed":
+                    out.append((t, t + d, st))
+                t += d
+    return out, (start, t)
+
+
+def mouth_states(segments, n_frames, fps):
+    st = ["closed"] * n_frames
+    for t0, t1, name in segments:
+        for k in range(max(0, int(np.ceil(t0 * fps))), min(n_frames, int(np.ceil(t1 * fps)))):
+            st[k] = name
+    return st
+
+
 # ---------- drawing ----------
 
 class Layer:
@@ -330,6 +391,9 @@ class Layer:
         m = 40 if "pivot" in spec else 8
         x0, y0 = max(vx0, xs.min() - m), max(vy0, ys.min() - m)
         x1, y1 = min(vx1, xs.max() + m + 1), min(vy1, ys.max() + m + 1)
+        self.empty = x1 <= x0 or y1 <= y0          # nothing of this layer inside the view
+        if self.empty:
+            x0, y0, x1, y1 = vx0, vy0, vx0 + 1, vy0 + 1
         self.box = (x0, y0, x1, y1)
         gy, gx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
         self.gx, self.gy = gx, gy
@@ -425,6 +489,8 @@ def head_inverse(gx, gy, motion, i):
 def render_layers(layers, angles, motion, i, rig_body, states=None):
     out = []
     for L in layers:
+        if L.empty:
+            continue
         if L.state is not None:
             group, name = L.state
             if states is None or states.get(group, [None])[i] != name:
@@ -448,7 +514,7 @@ def composite(drawn, bg, view):
 # ---------- putting it together ----------
 
 def simulate_all(index, pose, physics, presets, body, timeline, motion, seconds, fps, live=False, seed=1,
-                 with_body=True, record=False, blink_at=None):
+                 with_body=True, record=False, blink_at=None, say=None, mouth_track=None):
     """Hair angles per frame (and, with record, every substep's target/angle/speed), plus the body motion."""
     level = index["motion_levels"][motion]
     rng = random.Random(seed)
@@ -488,7 +554,27 @@ def simulate_all(index, pose, physics, presets, body, timeline, motion, seconds,
             frames.blinks = blink_schedule(spec, seconds, level, brng)
             if blink_at is not None:      # blinks at given times (e.g. to line up with a reference video)
                 frames.blinks = [(t, [(st, brng.uniform(*r)) for st, r in spec["blink"]["steps"]]) for t in blink_at]
+            talk = body.get("talk")
+            if talk is not None and (say or mouth_track):
+                nf = int(seconds * fps)
+                if mouth_track:
+                    segs = [(t0, t1, s) for (t0, s), (t1, _) in zip(mouth_track, mouth_track[1:] + [(seconds, "closed")])
+                            if s != "closed"]
+                    speaking = (mouth_track[0][0], mouth_track[-1][0])
+                else:
+                    segs, speaking = talk_schedule(talk, say[0], say[1], random.Random(talk["preview_seed"]), level)
+                if not talk.get("blink_while_speaking", False):     # blinks wait until she has finished
+                    a, b = speaking
+                    held = [bl for bl in frames.blinks if a - 0.3 <= bl[0] <= b]
+                    kept = [bl for bl in frames.blinks if not (a - 0.3 <= bl[0] <= b + 1.6)]
+                    if held:                           # one blink soon after she finishes, then the usual rhythm
+                        kept.append((b + 0.4, held[0][1]))
+                    frames.blinks = sorted(kept)
+                frames.speaking = speaking
+                frames.mouth = mouth_states(segs, nf, fps)
             frames.states = {spec["group"]: [state_at(frames.blinks, k / fps) for k in range(int(seconds * fps))]}
+            if getattr(frames, "mouth", None) is not None:
+                frames.states[talk["group"]] = frames.mouth
     else:
         frames = None
     return angles, frames, detail, times
@@ -498,7 +584,7 @@ class BodyFrames:
     """The body motion sampled per frame (what the drawing needs), and the eye states."""
 
     def __init__(self, bm, step):
-        self.blinks, self.states = [], None
+        self.blinks, self.states, self.mouth, self.speaking = [], None, None, None
         self.breath_starts = bm.breath_starts
         self.neck = bm.neck
         self.roll = bm.roll[::step]
@@ -534,6 +620,9 @@ def main():
     ap.add_argument("--fps", type=int, default=30)
     ap.add_argument("--rest-check", action="store_true")
     ap.add_argument("--blink-at", default=None, help="blink start times in seconds, e.g. 0.35,6.89")
+    ap.add_argument("--say", default=None, help="a line she speaks (mouth flaps by syllable), e.g. \"I'm fine. Your move.\"")
+    ap.add_argument("--say-at", type=float, default=1.0, help="when she starts speaking (seconds)")
+    ap.add_argument("--mouth-track", default=None, help="JSON [[seconds, state], ...] to drive the mouth directly")
     args = ap.parse_args()
 
     index, pose, physics, presets, body = load_rig()
@@ -548,7 +637,9 @@ def main():
     attach_levers(pose, layers)
     blink_at = [float(v) for v in args.blink_at.split(",")] if args.blink_at else None
     angles, frames, _, _ = simulate_all(index, pose, physics, presets, body, timeline, args.motion, args.seconds,
-                                        args.fps, args.live, args.seed, with_body=not args.no_body, blink_at=blink_at)
+                                        args.fps, args.live, args.seed, with_body=not args.no_body, blink_at=blink_at,
+                                        say=(args.say, args.say_at) if args.say else None,
+                                        mouth_track=json.load(open(args.mouth_track)) if args.mouth_track else None)
     bgs = index["backgrounds"]
 
     if args.rest_check:
@@ -576,6 +667,8 @@ def main():
          "-pix_fmt", "yuv420p", "-movflags", "+faststart", args.out], stdin=subprocess.PIPE)
     rig_body = pose.get("body")
     states = frames.states if frames is not None else None
+    if frames is not None and frames.speaking:
+        print(f"  speaking {frames.speaking[0]:.2f}-{frames.speaking[1]:.2f} s")
     if frames is not None and frames.blinks:
         starts = [b[0] for b in frames.blinks if b[0] < args.seconds]
         print(f"  blinks: {len(starts)} at " + ", ".join(f"{t:.2f}" for t in starts) + " s")

@@ -49,6 +49,46 @@
       "label": "Blink 04, closed: one crescent lash low in the opening. Painted on her open eyes by tools/blink_lids.py (adapted from the other Star app's approved lid painter); a patch over the open eyes, under the hair; brows not touched."
     },
     {
+      "id": "mouth_small",
+      "file": "parts/face_mouth_small.png",
+      "parent": "head",
+      "state": [
+        "mouth",
+        "small"
+      ],
+      "label": "Talking mouth 'small' (tools/mouth_shapes.py): her approved mouth art, scaled to the other Star app's proportions; a patch over her closed mouth."
+    },
+    {
+      "id": "mouth_open",
+      "file": "parts/face_mouth_open.png",
+      "parent": "head",
+      "state": [
+        "mouth",
+        "open"
+      ],
+      "label": "Talking mouth 'open' (tools/mouth_shapes.py): her approved mouth art, scaled to the other Star app's proportions; a patch over her closed mouth."
+    },
+    {
+      "id": "mouth_oo",
+      "file": "parts/face_mouth_oo.png",
+      "parent": "head",
+      "state": [
+        "mouth",
+        "oo"
+      ],
+      "label": "Talking mouth 'oo' (tools/mouth_shapes.py): her approved mouth art, scaled to the other Star app's proportions; a patch over her closed mouth."
+    },
+    {
+      "id": "mouth_wide",
+      "file": "parts/face_mouth_wide.png",
+      "parent": "head",
+      "state": [
+        "mouth",
+        "wide"
+      ],
+      "label": "Talking mouth 'wide' (tools/mouth_shapes.py): her approved mouth art, scaled to the other Star app's proportions; a patch over her closed mouth."
+    },
+    {
       "id": "hair_side_tuft_r",
       "file": "parts/hair_side_tuft_r.png",
       "parent": "head",
@@ -174,6 +214,12 @@
       196,
       682,
       422
+    ],
+    "lowerface": [
+      440,
+      300,
+      620,
+      436
     ]
   },
   "body": {
