@@ -5,17 +5,17 @@
     {
       "piece": "eyes_open",
       "file": "parts/raw/eyes_open_raw.png",
-      "regions": "tools/masks/eye_band.png"
+      "regions": "tools/masks/eye_strands_open.png"
     },
     {
       "piece": "eyes_half",
       "file": "parts/raw/eyes_half_raw.png",
-      "regions": "tools/masks/eye_band.png"
+      "regions": "tools/masks/eye_strands_half.png"
     },
     {
       "piece": "eyes_closed",
       "file": "parts/raw/eyes_closed_raw.png",
-      "regions": "tools/masks/eye_band.png"
+      "regions": "tools/masks/eye_strands_closed.png"
     }
   ],
   "errors": []
