@@ -9,7 +9,7 @@ def background_colour(rgb):
     return np.median(c, axis=0)
 
 
-def figure_alpha(rgb, bg, near=18, band=3, keep_solid=None):
+def figure_alpha(rgb, bg, near=18, band=3, keep_solid=None, keep_outline=False):
     """Separates the figure from the flat background.
 
     Background = pixels close to the background colour: those connected to the picture's edge, and
@@ -33,6 +33,33 @@ def figure_alpha(rgb, bg, near=18, band=3, keep_solid=None):
     c = rgb[ring]
     fb = F - bg
     alpha[ring] = np.clip(((c - bg) * fb).sum(-1) / np.maximum((fb * fb).sum(-1), 1.0), 0.0, 1.0)
+    if keep_outline:
+        # a light figure (cream knit) has a thin dark outline between it and the background: those edge pixels
+        # are a mix of the background and the OUTLINE, not of the light colour inside, so they are un-mixed
+        # against the darkest outline pixel near them (the outline stays solid, its soft edge stays soft)
+        lum = rgb.mean(-1)
+        k = 2 * band + 1
+        dark_lum = ndi.minimum_filter(np.where(ring | inside, lum, 255.0), size=k)
+        ry, rx = np.nonzero(ring)
+        is_line = lum[ring] < np.minimum(F.mean(-1), bg.mean()) - 25
+        is_line |= dark_lum[ring] < np.minimum(F.mean(-1), bg.mean()) - 60
+        if is_line.any():
+            # the outline colour: the darkest pixel within the band around each ring pixel
+            pad = band
+            O = np.empty((len(ry), 3), np.float32)
+            for i, (y, x) in enumerate(zip(ry, rx)):
+                if not is_line[i]:
+                    continue
+                y0, y1, x0, x1 = max(0, y - pad), y + pad + 1, max(0, x - pad), x + pad + 1
+                win = lum[y0:y1, x0:x1]
+                j = np.unravel_index(np.argmin(win), win.shape)
+                O[i] = rgb[y0 + j[0], x0 + j[1]]
+            ob = O[is_line] - bg
+            cl = c[is_line]
+            al = np.clip(((cl - bg) * ob).sum(-1) / np.maximum((ob * ob).sum(-1), 1.0), 0.0, 1.0)
+            sel = alpha[ring]
+            sel[is_line] = np.maximum(sel[is_line], al)
+            alpha[ring] = sel
     unmixed = rgb.copy()
     a = np.maximum(alpha[ring], 0.08)[:, None]
     unmixed[ring] = np.clip(bg + (c - bg) / a, 0, 255)

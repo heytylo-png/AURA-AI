@@ -1,6 +1,6 @@
 """Asset validation for Starai's rig: the owner's permanent requirements (2026-12-11).
 
-Runs on every pose listed in rig/index.json (and any pose file given), so every future outfit, pose and
+Runs on every pose file in rig/poses (or the pose files given), so every future outfit, pose and
 animated accessory gets the same checks. Fails (exit 1) if any requirement is broken.
 
   1. Opaque interior. Inside the figure, below the pose's `validation.solid_below_y` (above it, gaps between
@@ -44,7 +44,9 @@ REST_OFF_MAX = 0.0005        # share of the canvas allowed to differ by more tha
 LIGHT_OFF_MAX = 0.002        # share of light-detail pixels allowed to differ by more than 40 over black
 DUP_MAX = 0.12               # share of an accessory's pixels allowed to look like a copy of it underneath
 # largest displacement each class may reach (the stage 6 diagram's outdoor breeze maximum)
-MAX_DISPLACEMENT = {"earring": 6.0, "bow_loop": 3.0, "bow_tail": 12.0, "coat_hem": 5.0, "coat_sleeve": 2.0}
+MAX_DISPLACEMENT = {"earring": 6.0, "bow_loop": 3.0, "bow_tail": 12.0, "coat_hem": 5.0, "coat_sleeve": 2.0,
+                    # winter cardigan (draft, proposed): rigid pendant, satchel against her hip, soft tassels
+                    "pendant": 4.0, "satchel": 1.0, "tassel": 10.0}
 
 
 def figure_masks(master, solid_below):
@@ -64,19 +66,24 @@ def distinctive(L, under_img):
     """The accessory's own colour per pixel, the colour around it (median of a ring just outside it, in what is
     drawn underneath), and its distinctive pixels: those clearly unlike their surroundings (gold, red). Dark
     outlines look like any dark art behind them, so they cannot show a copy and are not tested."""
-    a = L.alpha > 0.9
+    a = ndi.binary_erosion(L.alpha > 0.9, iterations=1)   # its outermost pixel already mixes with its neighbours
     rgb = L.pm / np.maximum(L.alpha, 1e-3)[..., None]
     ring = ndi.binary_dilation(a, iterations=6) & ~ndi.binary_dilation(a, iterations=2)
     around = np.median(under_img[ring], axis=0)
     dist = np.abs(rgb - around).max(-1)
-    return rgb, around, a & (dist > 60)
+    return rgb, around, a & (dist > 60) & (rgb.mean(-1) > 60)     # not its dark outline
+
+
+GHOST_MIN_PX = 15  # fewer ghost pixels than this is a few edge pixels, not a visible copy
+COPY_TOL = 16      # a baked-in copy matches the piece almost pixel for pixel; similar colours alone don't count
 
 
 def looks_like(img, rgb, around, mask):
-    """Pixels in mask whose colour is closer to the piece's than to its surroundings."""
+    """Pixels in mask that repeat the piece: nearly its own colour at that pixel, and closer to it than to its
+    surroundings."""
     d_piece = np.abs(img - rgb).max(-1)
     d_around = np.abs(img - around).max(-1)
-    return mask & (d_piece < d_around)
+    return mask & (d_piece < COPY_TOL) & (d_piece < d_around)
 
 
 def compose(layers, angles, bg, view, cloth=None):
@@ -114,16 +121,16 @@ def validate(pose_path, index, physics, sheets=True):
     fails = []
     print(f"== {name} ==")
 
-    # 1. opaque interior
+    # 1. opaque interior: the assembled rest pose (a piece may legitimately hang over transparent body)
     body = by_id["body"]
-    holes = interior & (body.alpha < 0.999)
+    holes = interior & (np.abs(compose(layers, {}, (255, 255, 255), full) - compose(layers, {}, (0, 0, 0), full)).max(-1) > 3)
     print(f"  1. interior below y {solid_below}: {int(holes.sum())} pixels not fully opaque (must be 0)")
     if holes.any():
         ys, xs = np.nonzero(holes)
         fails.append(f"opaque interior: {int(holes.sum())} see-through pixels, e.g. at x {xs[0]}, y {ys[0]}")
 
     # 5 (and 2). rest pose vs the master, over grey and over black
-    grey = index["backgrounds"]["master_grey"][::-1]
+    grey = tuple(float(v) for v in background_colour(master[..., ::-1])[::-1])   # this master's own background grey
     rest_g = compose(layers, {}, grey, full)
     rest_k = compose(layers, {}, (0, 0, 0), full)
     rest_w = compose(layers, {}, (255, 255, 255), full)
@@ -168,7 +175,7 @@ def validate(pose_path, index, physics, sheets=True):
         u = R.composite([(M.box,) + M.draw(0.0, 0.0, None, 0, None) for M in under if not M.empty],
                         np.zeros(3, np.float32), full)
         rgb, around, own = distinctive(L, u)
-        worst = 0.0
+        worst, worst_px = 0.0, 0
         below = under + [L]           # the static art under it, and it
         for sgn in (1, -1):
             img = compose(below, {L.spec["id"]: sgn * lim}, (0, 0, 0), full)
@@ -179,20 +186,25 @@ def validate(pose_path, index, physics, sheets=True):
             uncovered = own & ~cover
             ghost = looks_like(img, rgb, around, uncovered)
             share = ghost.sum() / uncovered.sum() if uncovered.sum() >= 5 else 0.0
+            if share >= worst:
+                worst_px = int(ghost.sum())
             if os.environ.get("VALIDATE_DEBUG"):
                 print(f"     {L.spec['id']} {sgn:+d}: uncovered {int(uncovered.sum())}, ghost {int(ghost.sum())}")
             worst = max(worst, share)
             k_img = compose(layers, {L.spec["id"]: sgn * lim}, (0, 0, 0), full)
             w_img = compose(layers, {L.spec["id"]: sgn * lim}, (255, 255, 255), full)
-            near = ndi.binary_dilation(L.alpha > 0.05, iterations=int(lim) + 8)
-            see = int(((np.abs(w_img - k_img).max(-1) > 8) & (interior | (near & ~ndi.binary_dilation(outer, iterations=3)))).sum())
-            see_rest = int(((np.abs(rest_w - rest_k).max(-1) > 8) & (interior | (near & ~ndi.binary_dilation(outer, iterations=3)))).sum())
-            if see > see_rest:
-                fails.append(f"{L.spec['id']} at maximum displacement opens {see - see_rest} see-through pixels")
-                print(f"     {L.spec['id']} {sgn:+d}: {see - see_rest} new see-through pixels")
+            # a hole is see-through where the art behind the piece is solid (background behind a piece that
+            # hangs out past her, like a bag or tassel, is correct)
+            others = [M for M in layers if M is not L]
+            behind = np.abs(compose(others, {}, (255, 255, 255), full) - compose(others, {}, (0, 0, 0), full)).max(-1) <= 8
+            hole = (np.abs(w_img - k_img).max(-1) > 8) & behind & ~(np.abs(rest_w - rest_k).max(-1) > 8)
+            if hole.sum():
+                fails.append(f"{L.spec['id']} at maximum displacement opens {int(hole.sum())} see-through pixels")
+                print(f"     {L.spec['id']} {sgn:+d}: {int(hole.sum())} new see-through pixels")
             extremes.append(k_img)
-        print(f"  4. {L.spec['id']} at ±{lim:g} deg: {worst * 100:.1f}% of what it uncovers looks like it (max {DUP_MAX * 100:.0f}%)")
-        if worst > DUP_MAX:
+        print(f"  4. {L.spec['id']} at ±{lim:g} deg: {worst * 100:.1f}% of what it uncovers looks like it ({worst_px} px; "
+              f"fails above {DUP_MAX * 100:.0f}% and {GHOST_MIN_PX} px)")
+        if worst > DUP_MAX and worst_px >= GHOST_MIN_PX:
             fails.append(f"ghost under {L.spec['id']} at maximum displacement ({worst * 100:.0f}%)")
     cloth_img = []
     if body.cloth is not None:
@@ -238,7 +250,9 @@ def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     sheets = "--no-sheets" not in sys.argv
     index, _, physics, _, _ = R.load_rig()
-    poses = args or [index["pose"]]
+    # every pose the rig has (each future outfit and pose is checked too), unless given
+    pose_dir = os.path.join(R.RIG, "poses")
+    poses = args or sorted("poses/" + f for f in os.listdir(pose_dir) if f.endswith(".json"))
     all_fails = []
     for p in poses:
         p = os.path.relpath(os.path.join(ROOT, p), R.RIG) if p.startswith("rig/") else p

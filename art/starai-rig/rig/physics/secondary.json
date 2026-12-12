@@ -77,6 +77,37 @@
         "freq": 0.72,
         "damping": 0.85
       }
+    },
+    "acc_pendant": {
+      "class": "pendant",
+      "spring": {
+        "freq": 1.8,
+        "damping": 0.45
+      },
+      "about": "Winter cardigan (draft, static until approved): rigid star on a chain."
+    },
+    "acc_satchel": {
+      "class": "satchel",
+      "spring": {
+        "freq": 0.9,
+        "damping": 0.8
+      },
+      "about": "Winter cardigan (draft): rigid leather bag resting against her hip; barely swings."
+    },
+    "acc_tassel_red": {
+      "class": "tassel",
+      "spring": {
+        "freq": 1.5,
+        "damping": 0.35
+      },
+      "about": "Winter cardigan (draft): rigid cap, soft strands."
+    },
+    "acc_tassel_cream": {
+      "class": "tassel",
+      "spring": {
+        "freq": 1.6,
+        "damping": 0.35
+      }
     }
   },
   "body_coupling": {

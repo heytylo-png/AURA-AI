@@ -898,6 +898,265 @@
       "kind": "reference",
       "status": "draft",
       "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/under.png",
+      "label": "Winter cardigan body: master without its moving accessories, background removed (V2, outline kept), hidden areas rebuilt; head and hair included for now",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/acc_bow_tail_r.png",
+      "label": "Winter bow, her right tail",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "torso",
+      "pivot": [
+        530,
+        503
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/acc_bow_tail_l.png",
+      "label": "Winter bow, her left tail",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "torso",
+      "pivot": [
+        547,
+        503
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/acc_bow_loop_r.png",
+      "label": "Winter bow, her right loop",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "torso",
+      "pivot": [
+        525,
+        492
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/acc_bow_loop_l.png",
+      "label": "Winter bow, her left loop",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "torso",
+      "pivot": [
+        552,
+        492
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/acc_bow_knot.png",
+      "label": "Winter bow knot, anchored to the collar",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "torso",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/acc_pendant.png",
+      "label": "Eight-point star pendant: rigid, hangs from its bail",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "torso",
+      "pivot": [
+        535.7,
+        581.0
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/acc_satchel.png",
+      "label": "Satchel: rigid, hangs from the strap ring; continues under her arm and behind the tassels",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "torso",
+      "pivot": [
+        316.5,
+        1031.0
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/acc_tassel_red.png",
+      "label": "Red tassel: rigid cap, soft strands",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "torso",
+      "pivot": [
+        179.0,
+        1141.0
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/acc_tassel_cream.png",
+      "label": "Cream tassel: rigid clasp and cap, soft strands",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "torso",
+      "pivot": [
+        316.0,
+        1089.0
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/occ_strap_end.png",
+      "label": "Occluder: the strap's end, in front of the satchel",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/occ_arm_r.png",
+      "label": "Occluder: her right forearm and hand, in front of the satchel and tassels",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/acc_earring_r.png",
+      "label": "Her right earring (winter): rigid, from the earlobe",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "pivot": [
+        430.5,
+        340.0
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/acc_earring_l.png",
+      "label": "Her left earring (winter): rigid, from the earlobe",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "pivot": [
+        615.0,
+        322.0
+      ],
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/occ_hair_over_earring_r.png",
+      "label": "Occluder: hair over her right earring's hook",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "outfits/cardigan/occ_hair_over_earring_l.png",
+      "label": "Occluder: hair over her left earring's hook",
+      "kind": "outfit",
+      "outfit": "cardigan",
+      "parent": "head",
+      "size": [
+        1024,
+        1536
+      ],
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "previews/cardigan_static_assembly.png",
+      "label": "Winter cardigan static rig: approval sheet (no animation)",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-11"
+    },
+    {
+      "file": "previews/validate_cardigan_front_full.png",
+      "label": "Winter cardigan: validation sheet (rest | maximum displacement, light and dark)",
+      "kind": "reference",
+      "status": "draft",
+      "added": "2026-12-11"
     }
   ],
   "piece_fields": {

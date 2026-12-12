@@ -1,0 +1,245 @@
+{
+  "about": "DRAFT (rig stage 7, winter): the cozy cardigan, front pose, from its approved master. Static: no preset pushes these pieces yet, and hair, eyes and mouth are still part of the body (the cardigan's face is drawn differently from the painter coat's, so the shared face pieces don't fit; owner to decide). Pivots measured from the cut pieces (tools/cardigan.py), refined from the draft rig pack's starter values.",
+  "outfit": "cardigan",
+  "canvas": [
+    1024,
+    1536
+  ],
+  "layers": [
+    {
+      "id": "body",
+      "file": "outfits/cardigan/under.png",
+      "label": "The cardigan master without her moving accessories, background removed (V2), what they hid rebuilt. Head, hair, strap, chain, belt and buckles are part of it for now."
+    },
+    {
+      "id": "acc_bow_tail_r",
+      "file": "outfits/cardigan/acc_bow_tail_r.png",
+      "label": "Bow, her right tail: soft, swings about the knot.",
+      "parent": "torso",
+      "pivot": [
+        530,
+        503
+      ],
+      "bend": {
+        "start": 3,
+        "length": 64,
+        "curve": 1.25
+      }
+    },
+    {
+      "id": "acc_bow_tail_l",
+      "file": "outfits/cardigan/acc_bow_tail_l.png",
+      "label": "Bow, her left tail: soft, swings about the knot.",
+      "parent": "torso",
+      "pivot": [
+        547,
+        503
+      ],
+      "bend": {
+        "start": 3,
+        "length": 64,
+        "curve": 1.25
+      }
+    },
+    {
+      "id": "acc_bow_loop_r",
+      "file": "outfits/cardigan/acc_bow_loop_r.png",
+      "label": "Bow, her right loop: stiffer than the tails.",
+      "parent": "torso",
+      "pivot": [
+        525,
+        492
+      ],
+      "bend": {
+        "start": 3,
+        "length": 54,
+        "curve": 1.2
+      }
+    },
+    {
+      "id": "acc_bow_loop_l",
+      "file": "outfits/cardigan/acc_bow_loop_l.png",
+      "label": "Bow, her left loop: stiffer than the tails.",
+      "parent": "torso",
+      "pivot": [
+        552,
+        492
+      ],
+      "bend": {
+        "start": 3,
+        "length": 54,
+        "curve": 1.2
+      }
+    },
+    {
+      "id": "acc_bow_knot",
+      "file": "outfits/cardigan/acc_bow_knot.png",
+      "label": "Bow knot: anchored to the collar.",
+      "parent": "torso",
+      "anchor": [
+        538.5,
+        492
+      ]
+    },
+    {
+      "id": "acc_pendant",
+      "file": "outfits/cardigan/acc_pendant.png",
+      "label": "Eight-point star pendant: rigid, hangs from its bail on the chain.",
+      "parent": "torso",
+      "pivot": [
+        535.7,
+        581.0
+      ],
+      "rigid": true
+    },
+    {
+      "id": "acc_satchel",
+      "file": "outfits/cardigan/acc_satchel.png",
+      "label": "Satchel: rigid, hangs from the ring where the strap hooks on; behind her right arm.",
+      "parent": "torso",
+      "pivot": [
+        316.5,
+        1031.0
+      ],
+      "rigid": true
+    },
+    {
+      "id": "acc_tassel_red",
+      "file": "outfits/cardigan/acc_tassel_red.png",
+      "label": "Red tassel: rigid cap, soft strands; hangs from the satchel's buckle.",
+      "parent": "torso",
+      "pivot": [
+        179.0,
+        1141.0
+      ],
+      "bend": {
+        "start": 40,
+        "length": 150,
+        "curve": 1.3
+      }
+    },
+    {
+      "id": "acc_tassel_cream",
+      "file": "outfits/cardigan/acc_tassel_cream.png",
+      "label": "Cream tassel: rigid clasp and cap, soft strands; hangs from the satchel.",
+      "parent": "torso",
+      "pivot": [
+        316.0,
+        1089.0
+      ],
+      "bend": {
+        "start": 80,
+        "length": 110,
+        "curve": 1.3
+      }
+    },
+    {
+      "id": "occ_strap_end",
+      "file": "outfits/cardigan/occ_strap_end.png",
+      "label": "Occluder: the strap's end, in front of the satchel where it hooks on (static, from the master)."
+    },
+    {
+      "id": "occ_arm_r",
+      "file": "outfits/cardigan/occ_arm_r.png",
+      "label": "Occluder: her right forearm and hand, in front of the satchel and tassels (static, from the master)."
+    },
+    {
+      "id": "acc_earring_r",
+      "file": "outfits/cardigan/acc_earring_r.png",
+      "label": "Her right earring: rigid, hangs from the earlobe.",
+      "parent": "head",
+      "pivot": [
+        430.5,
+        340.0
+      ],
+      "rigid": true
+    },
+    {
+      "id": "acc_earring_l",
+      "file": "outfits/cardigan/acc_earring_l.png",
+      "label": "Her left earring: rigid, hangs from the earlobe.",
+      "parent": "head",
+      "pivot": [
+        615.0,
+        322.0
+      ],
+      "rigid": true
+    },
+    {
+      "id": "occ_hair_over_earring_r",
+      "file": "outfits/cardigan/occ_hair_over_earring_r.png",
+      "label": "Occluder: hair over her right earring's hook (static for now; moves with the hair once it is cut).",
+      "parent": "head"
+    },
+    {
+      "id": "occ_hair_over_earring_l",
+      "file": "outfits/cardigan/occ_hair_over_earring_l.png",
+      "label": "Occluder: hair over her left earring's hook.",
+      "parent": "head"
+    }
+  ],
+  "body": {
+    "about": "Provisional regions, from the painter coat pose shifted to this master; to be measured before breathing is enabled.",
+    "head": {
+      "neck_point": [
+        532,
+        470
+      ],
+      "chin_y": 462,
+      "hair_end_y": 470,
+      "neck_x": [
+        462,
+        605
+      ],
+      "blend_px": 70,
+      "side_blend_px": 60
+    },
+    "torso": {
+      "full_above_y": 520,
+      "still_below_y": 1060,
+      "hip_pivot": [
+        512,
+        1100
+      ]
+    },
+    "shoulders": {
+      "points": [
+        [
+          340,
+          600
+        ],
+        [
+          720,
+          600
+        ]
+      ],
+      "radius_px": 85
+    }
+  },
+  "views": {
+    "head": [
+      180,
+      0,
+      844,
+      760
+    ],
+    "upper": [
+      112,
+      0,
+      912,
+      1120
+    ],
+    "full": [
+      64,
+      0,
+      960,
+      1536
+    ]
+  },
+  "validation": {
+    "about": "tools/validate_assets.py",
+    "master": "base/base_cardigan.png",
+    "solid_below_y": 520
+  },
+  "status": "draft"
+}
