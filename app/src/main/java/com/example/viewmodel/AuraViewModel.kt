@@ -1353,9 +1353,31 @@ class AuraViewModel @JvmOverloads constructor(
         }
     }
 
+    private val moodPrefs by lazy { getApplication<Application>().getSharedPreferences("aura_mood", android.content.Context.MODE_PRIVATE) }
+    private val _keptMood = MutableStateFlow(loadKeptMood())
+    /** The mood Star keeps between replies (see com.example.ai.MoodState); fades after a few hours. */
+    val keptMood: StateFlow<com.example.ai.MoodState?> = _keptMood.asStateFlow()
+
+    private fun loadKeptMood(): com.example.ai.MoodState? {
+        val prefs = getApplication<Application>().getSharedPreferences("aura_mood", android.content.Context.MODE_PRIVATE)
+        val feeling = com.example.ai.Feeling.of(prefs.getString("feeling", null)) ?: return null
+        return com.example.ai.MoodState(feeling, prefs.getString("reason", null), prefs.getLong("since", 0L))
+    }
+
+    private fun keepMood(choice: com.example.ai.FeelTag.Choice) {
+        val now = System.currentTimeMillis()
+        moodPrefs.edit()
+            .putString("feeling", choice.feeling.key)
+            .putString("reason", choice.reason)
+            .putLong("since", now)
+            .apply()
+        _keptMood.value = com.example.ai.MoodState(choice.feeling, choice.reason, now)
+    }
+
     val staraiMood: StateFlow<com.example.ui.components.StaraiMood> =
-        kotlinx.coroutines.flow.combine(_isGenerating, _mascotMoment, mascotHour) { generating, moment, hour ->
-            com.example.ui.components.Mascot.moodFor(generating, moment, hour)
+        kotlinx.coroutines.flow.combine(_isGenerating, _mascotMoment, mascotHour, _keptMood) { generating, moment, hour, kept ->
+            val fresh = com.example.ai.MoodPrompt.current(kept, System.currentTimeMillis())
+            com.example.ui.components.Mascot.moodFor(generating, moment, hour, fresh?.feeling?.mascot)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.ui.components.StaraiMood.CONTENT)
 
     /** Shows a reaction for a few seconds; a newer one replaces it. */
@@ -2037,6 +2059,7 @@ class AuraViewModel @JvmOverloads constructor(
                     } else null,
                     allowExpressions = _expressionStickers.value && !summarize,
                     wardrobe = if (summarize) null else _wardrobe.value,
+                    moodGuide = if (summarize) null else com.example.ai.MoodPrompt.guide(_keptMood.value, System.currentTimeMillis()),
                     notebook = com.example.ai.CloudNotebook.from(sharedNotebook),
                     notebookEntries = com.example.ai.CloudNotebook.readEntries(sharedNotebook),
                     libraryView = if (_shareLibraryPictures.value && !summarize) com.example.ai.PhoneLibraryImageView(
@@ -2051,7 +2074,9 @@ class AuraViewModel @JvmOverloads constructor(
                     when (state) {
                         is HybridAiState.Starting -> {}
                         is HybridAiState.Streaming -> {
-                            _currentStreamingText.value = com.example.ai.ExpressionTag.stripStreaming(com.example.ai.OutfitTag.stripStreaming(state.text))
+                            _currentStreamingText.value = com.example.ai.ExpressionTag.stripStreaming(
+                                com.example.ai.FeelTag.stripStreaming(com.example.ai.OutfitTag.stripStreaming(state.text))
+                            )
                             _streamingModelUsed.value = state.modelUsed
                             // New text means the search is done and Claude is writing again.
                             _streamingActivity.value = null
@@ -2084,8 +2109,11 @@ class AuraViewModel @JvmOverloads constructor(
                             // Star's <<outfit:...>> choice is applied here and never reaches the chat.
                             val outfitTagged = com.example.ai.OutfitTag.parse(state.fullText)
                             if (!summarize && state.modelUsed == AiModelUsed.CLOUD) outfitTagged.choice?.let(::wearOutfit)
+                            // Her <<feel:...>> mood change is kept between replies and never reaches the chat.
+                            val feelTagged = com.example.ai.FeelTag.parse(outfitTagged.text)
+                            if (!summarize && state.modelUsed == AiModelUsed.CLOUD) feelTagged.choice?.let(::keepMood)
                             // The <<mood:...>> tag never reaches the chat; its expression is kept only when allowed.
-                            val tagged = com.example.ai.ExpressionTag.parse(outfitTagged.text).let { parsed ->
+                            val tagged = com.example.ai.ExpressionTag.parse(feelTagged.text).let { parsed ->
                                 if (!summarize) parsed
                                 else parsed.copy(
                                     text = if (summaryDraft != null) {

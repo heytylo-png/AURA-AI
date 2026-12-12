@@ -11,6 +11,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Row
@@ -87,6 +88,7 @@ fun DriveScreen(viewModel: AuraViewModel) {
     // Talk mode: the same loop at home, with Star on screen in the outfit she chose.
     val talk by viewModel.talkMode.collectAsState()
     val wardrobe by viewModel.wardrobe.collectAsState()
+    val keptMood by viewModel.keptMood.collectAsState()
     var misses by remember { mutableIntStateOf(0) }
     var holding by remember { mutableStateOf(false) }
     // What's been heard so far, waiting for the pause to end (hands-free only).
@@ -229,13 +231,29 @@ fun DriveScreen(viewModel: AuraViewModel) {
                         painter = androidx.compose.ui.res.painterResource(wardrobe.outfit.drawable),
                         contentDescription = "${identity.name} in the ${wardrobe.outfit.title.lowercase()}",
                         contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                        modifier = Modifier.weight(1f, fill = false).heightIn(max = 420.dp).testTag("talk_star")
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .heightIn(max = 420.dp)
+                            // Interrupting: tap her while she speaks, she stops and listens to you.
+                            .clickable(
+                                enabled = voiceState == VoiceState.SPEAKING,
+                                onClickLabel = "Interrupt ${identity.name}"
+                            ) { viewModel.stopVoice() }
+                            .testTag("talk_star")
                     )
                     Spacer(Modifier.height(12.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(14.dp).scale(scale).clip(CircleShape).background(ring))
                         Spacer(Modifier.width(10.dp))
                         Text(status, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("drive_status"))
+                    }
+                    val hint = when {
+                        voiceState == VoiceState.SPEAKING -> "Tap her to interrupt"
+                        else -> com.example.ai.MoodPrompt.current(keptMood, System.currentTimeMillis())
+                            ?.let { "She's feeling ${it.feeling.key}" }
+                    }
+                    if (hint != null) {
+                        Text(hint, color = Color(0xFF9A9A9A), fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp).testTag("talk_hint"))
                     }
                 }
             } else {
