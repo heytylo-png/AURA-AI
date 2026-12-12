@@ -5,10 +5,13 @@ image edit's result (under_hair_raw.png). Version 2.
    so the join between original and painted-in art has no hard or jagged edge.
 2. Under every seam (where two pieces meet, or a piece meets the crown) and under each piece's
    root, the original hair is kept in a wider band: if pieces part slightly, hair shows, not a gap.
-3. Under the earrings the original is kept (the earrings are their own layer on top).
+3. Under the earrings the original is kept (the earrings are their own layer on top). Since the
+   earrings swing (rig stage 6), tools/secondary.py earrings paints that copy out afterwards: run it
+   after this tool.
 4. Faint grey ghost strands the edit left next to the background are removed.
 5. The grey background is made transparent with clean, un-mixed edges, so the figure works on
-   light and dark backgrounds.
+   light and dark backgrounds. Below the neck, light parts enclosed by the figure (the skirt's pale
+   stripes, button highlights) stay solid (fixed 2026-12-11: they had turned partly transparent).
 
 Run after cut_hair.py and the hair_jobs edit:  python3 art/starai-rig/tools/clean_under.py
 """
@@ -20,12 +23,13 @@ from PIL import Image
 from scipy import ndimage as ndi
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from rigutil import background_colour, eyes_keep, figure_alpha  # noqa: E402
+from rigutil import background_colour, eyes_keep, figure_alpha, interior_keep  # noqa: E402
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 RAW = "outfits/painter_coat/under_hair_raw.png"
 OUT = "outfits/painter_coat/under_hair.png"
 MASTER = "base/base_painter_coat.png"
+NECK_Y = 700          # below this, light parts enclosed by the figure stay solid (skirt stripes, button highlights)
 
 
 def load_mask(name):
@@ -59,7 +63,7 @@ def main():
     under[ghost] = bg
 
     # 5: transparent background.
-    alpha, unmixed = figure_alpha(under, bg, keep_solid=eyes_keep(under.shape[:2]))
+    alpha, unmixed = figure_alpha(under, bg, keep_solid=eyes_keep(under.shape[:2]) | interior_keep(under, bg, NECK_Y))
     a8 = (alpha * 255).astype(np.uint8)
     Image.fromarray(np.dstack([np.clip(unmixed, 0, 255).astype(np.uint8), a8]), "RGBA").save(os.path.join(ROOT, OUT))
     print(f"painted-in pixels used: {int((w > 0.5).sum())}; ghost pixels removed: {int(ghost.sum())}")

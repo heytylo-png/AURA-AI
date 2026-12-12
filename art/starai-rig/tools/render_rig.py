@@ -1,4 +1,4 @@
-"""Renders preview videos of Starai's rig. Version 5.
+"""Renders preview videos of Starai's rig. Version 6.
 
 The rig lives in separate files under art/starai-rig/rig/ (see index.json):
   poses/*.json     the art, draw order, attachments, pivots and bend shapes of one pose, and which
@@ -8,6 +8,9 @@ The rig lives in separate files under art/starai-rig/rig/ (see index.json):
   presets/*.json   what pushes the hair (indoor idle, outdoor breeze), per piece gain and delay
   body/*.json      breathing and torso sway, and the soft spring the head rides on
   face/blink.json  when she blinks and how each blink goes (eye states drawn under the hair)
+  physics/secondary.json  the accessories' and clothing's own springs (earrings, bow, coat); presets push
+                   them by class (earring, bow_loop, bow_tail, coat_hem, coat_sleeve), so a new pose or outfit
+                   only names its pieces' classes
 
 How the body moves: breathing lifts the torso a little (fading out to nothing at the waist) and the
 shoulders a touch more; a very slow lean sways it from the hips. The head (face, crown, hair pieces,
@@ -19,6 +22,14 @@ its root moves). It bends rather than turning stiffly: a point's share of the sw
 distance from the pivot, and a piece may also have a quicker "tip" spring for the outer part. A
 rotation keeps the distance from the pivot, so each output pixel maps back to exactly one source
 pixel: the warp leaves no holes.
+
+Secondary pieces: earrings swing rigidly (the gold stars never bend) about the point where they hang
+from the ear, riding on the head. The bow's knot is anchored to the collar (it moves only with the
+torso); its loops and tails swing about the knot, bending like ribbon, loops stiffer than tails, over a
+rebuilt patch of knit. The coat is heavy wool: its lower front panels and sleeves sway sideways by a
+few pixels at most as a slow, well damped shear (horizontal lines stay level, straight seams stay
+straight; each cuff moves as one block with its buttons), passing behind her hands; what a moving edge
+uncovers is continued from what lies beside it.
 
 Blinking: the open eyes are in the body art; half-closed and closed are patches drawn over them, under
 the hair, while a blink is under way. Blinks come at irregular times on their own clock (independent of
@@ -61,6 +72,10 @@ def load_rig():
     index = load_json(RIG, "index.json")
     pose = load_json(RIG, index["pose"])
     physics = load_json(RIG, index["physics"])
+    if "secondary" in index:          # accessories and clothing: same spring model, own file
+        sec = load_json(RIG, index["secondary"])
+        physics = dict(physics, pieces=dict(physics["pieces"], **sec["pieces"]),
+                       secondary_coupling=sec.get("body_coupling", {}))
     presets = {name: load_json(RIG, path) for name, path in index["presets"].items()}
     body = load_json(RIG, index["body"]) if "body" in index else None
     if body is not None and "face" in index:
@@ -107,13 +122,13 @@ class Drift:
 class Push:
     """One preset's push on one part (main or tip) of one piece, as a function of time."""
 
-    def __init__(self, preset, piece, part, level, schedules):
+    def __init__(self, preset, piece, part, level, schedules, cls=None):
         d = preset["driver"]
-        r = preset["response"].get(piece, {})
+        r = preset["response"].get(piece) or preset.get("response_by_class", {}).get(cls, {})
         self.kind = d["type"]
         pre = "tip_" if part == "tip" else ""
         self.lag = r.get(pre + "lag", r.get("lag", 0.0))
-        self.amp = level["amplitude"]
+        self.amp = level["amplitude"] * (level.get("secondary_amplitude", 1.0) if cls else 1.0)
         if self.kind == "wind":
             self.waves = d["waves"]
             self.gusts = schedules["gusts"]
@@ -165,8 +180,8 @@ def schedules_for(presets, seconds, live, rng):
     return out
 
 
-def preset_target(presets, piece, part, level, schedules, timeline, transition, times):
-    pushes = {n: Push(p, piece, part, level, schedules[n]) for n, p in presets.items()}
+def preset_target(presets, piece, part, level, schedules, timeline, transition, times, cls=None):
+    pushes = {n: Push(p, piece, part, level, schedules[n], cls) for n, p in presets.items()}
     names = list(pushes)
     out = np.empty(len(times))
     for i, t in enumerate(times):
@@ -399,14 +414,19 @@ class Layer:
         self.gx, self.gy = gx, gy
         self.moves = "pivot" in spec
         self.on_head = spec.get("parent") == "head"
+        self.on_torso = spec.get("parent") == "torso"
+        self.anchor = spec.get("anchor", spec.get("pivot"))
+        self.cloth = None
         self.tip_bend = spec.get("tip_bend")
         self.state = tuple(spec["state"]) if "state" in spec else None
         if self.moves:
             self.pivot = spec["pivot"]
-            self.lever = self._lever(a, spec["bend"], None)
-            self.tip_lever = self._lever(a, spec["bend"], self.tip_bend) if self.tip_bend else None
+            self.lever = self._lever(a, spec.get("bend"), None)
+            self.tip_lever = self._lever(a, spec.get("bend"), self.tip_bend) if self.tip_bend else None
 
     def _share(self, dx, dy, tip=None):
+        if self.spec.get("rigid"):                 # swings as one piece (e.g. a metal earring)
+            return np.ones_like(dx)
         b = self.spec["bend"]
         u = np.clip((np.sqrt(dx * dx + dy * dy) - b["start"]) / b["length"], 0.0, 1.0)
         if tip is None:
@@ -449,16 +469,29 @@ class Layer:
         sx = self.gx - T * (c1 * dx - s1 * dy)
         sy = self.gy - T * (s1 * dx + c1 * dy) + T * lift + S * extra
         hxs, hys = head_inverse(self.gx, self.gy, motion, i)
-        return (Hw * hxs + (1 - Hw) * sx).astype(np.float32), (Hw * hys + (1 - Hw) * sy).astype(np.float32)
+        mx = (Hw * hxs + (1 - Hw) * sx).astype(np.float32)
+        my = (Hw * hys + (1 - Hw) * sy).astype(np.float32)
+        if self.cloth is not None and getattr(motion, "cloth", None) is not None:
+            cx0, cy0, cx1, cy1 = self.cloth.box
+            off = self.cloth.offsets({k: v[i] for k, v in motion.cloth.items()})
+            mx[cy0 - y0:cy1 - y0, cx0 - x0:cx1 - x0] += off
+        return mx, my
 
     def draw(self, angle, tip_angle, motion, i, rig_body):
         x0, y0, x1, y1 = self.box
         head_moves = motion is not None and self.on_head
+        torso_moves = motion is not None and self.on_torso
         swings = self.moves and (abs(angle) > 1e-4 or abs(tip_angle) > 1e-4)
         if self.spec["id"] == "body" and motion is not None:
             mx, my = self.body_maps(rig_body, motion, i)
-        elif head_moves or swings:
-            qx, qy = head_inverse(self.gx, self.gy, motion, i) if head_moves else (self.gx, self.gy)
+        elif head_moves or swings or torso_moves:
+            if head_moves:
+                qx, qy = head_inverse(self.gx, self.gy, motion, i)
+            elif torso_moves:              # carried rigidly by the torso at its anchor (e.g. the bow at the collar)
+                tdx, tdy = torso_shift(rig_body, motion, i, *self.anchor)
+                qx, qy = self.gx - tdx, self.gy - tdy
+            else:
+                qx, qy = self.gx, self.gy
             if swings:
                 px, py = self.pivot
                 dx, dy = qx - px, qy - py
@@ -486,6 +519,94 @@ def head_inverse(gx, gy, motion, i):
     return nx + c * dx + s * dy, ny - s * dx + c * dy
 
 
+def torso_shift(rig_body, motion, i, x, y):
+    """How far the torso carries the point (x, y) at frame i (forward displacement, px): the same lift,
+    shoulder lift and lean the body art gets."""
+    tb, sb = rig_body["torso"], rig_body["shoulders"]
+    T = float(1 - smoothstep(tb["full_above_y"], tb["still_below_y"], np.array(y)))
+    S = 0.0
+    r = sb["radius_px"]
+    for sx, sy in sb["points"]:
+        S += math.exp(-((x - sx) ** 2 + (y - sy) ** 2) / (2 * r * r))
+    S = min(S, 1.0) * T
+    hx, hy = tb["hip_pivot"]
+    psi = motion.roll[i]
+    c1, s1 = math.cos(psi) - 1.0, math.sin(psi)
+    dx, dy = x - hx, y - hy
+    return T * (c1 * dx - s1 * dy), T * (s1 * dx + c1 * dy) - T * motion.lift[i] - S * motion.extra[i]
+
+
+class Cloth:
+    """Sideways sway of heavy cloth regions inside the body art (the coat's lower panels and sleeves).
+
+    Each region moves by a horizontal shear: offset(y) = swing * ramp(y), ramp rising from 0 at 'from_y'
+    to 1 at 'to_y' (soft start, then straight, so seams stay straight) and constant below 'rigid_below_y'
+    (a cuff moves as one block, buttons included). Earlier regions in the list lie on top of later ones;
+    'front' pixels (her hands) are never covered. A pixel a region has moved away from shows what lies
+    beside it in the same row (opposite the movement): skirt next to the front edges, background outside."""
+
+    def __init__(self, spec, box):
+        self.box = box
+        x0, y0, x1, y1 = box
+        self.regions = []
+        load = lambda f: cv2.imread(os.path.join(ROOT, f), cv2.IMREAD_GRAYSCALE)[y0:y1, x0:x1] > 127
+        self.front = load(spec["front"]) if "front" in spec else None
+        H, W = y1 - y0, x1 - x0
+        cols = np.arange(W)
+        for r in spec["regions"]:
+            m = load(r["mask"])
+            ys = np.arange(y0, y1, dtype=np.float32)
+            u = np.clip((ys - r["from_y"]) / (r["to_y"] - r["from_y"]), 0, 1)
+            soft = r.get("soft_start", 0.15)
+            ramp = np.where(u < soft, u * u / (2 * soft), u - soft / 2) / (1 - soft / 2)
+            if "rigid_below_y" in r:
+                k = int(r["rigid_below_y"] - y0)
+                if 0 <= k < H:
+                    ramp[k:] = ramp[k]
+            # runs: how many region pixels to the left / right of each pixel (itself included)
+            left = np.zeros((H, W), np.int32)
+            right = np.zeros((H, W), np.int32)
+            for x in range(W):
+                left[:, x] = (left[:, x - 1] + 1) * m[:, x] if x else m[:, x]
+            for x in range(W - 1, -1, -1):
+                right[:, x] = (right[:, x + 1] + 1) * m[:, x] if x < W - 1 else m[:, x]
+            rows = np.flatnonzero(m.any(1))
+            self.regions.append(dict(id=r["id"], mask=m, ramp=ramp.astype(np.float32), left=left, right=right,
+                                     sign=r.get("sign", -1.0), rows=(rows.min(), rows.max() + 1) if len(rows) else (0, 0)))
+        self.cols = cols
+
+    def offsets(self, swings):
+        """x offsets (source minus output, px) over the box for this frame; swings[id] in px."""
+        H, W = self.regions[0]["mask"].shape if self.regions else (0, 0)
+        off = np.zeros((H, W), np.float32)
+        claimed = np.zeros((H, W), bool) if self.front is None else self.front.copy()
+        moved = []
+        for r in self.regions:
+            v = swings.get(r["id"], 0.0) * r["sign"]
+            if abs(v) < 1e-3:
+                claimed |= r["mask"]          # still: it covers what it covered
+                continue
+            a, b = r["rows"]
+            d = v * r["ramp"][a:b]
+            src = np.rint(self.cols[None, :] - d[:, None]).astype(np.int32)
+            ok = (src >= 0) & (src < W)
+            srcc = np.clip(src, 0, W - 1)
+            mem = r["mask"][a:b][np.arange(b - a)[:, None], srcc] & ok & ~claimed[a:b]
+            off[a:b][mem] = np.broadcast_to(-d[:, None], mem.shape)[mem]
+            claimed[a:b] |= mem
+            moved.append((r, a, b, d))
+        for r, a, b, d in moved:
+            rev = r["mask"][a:b] & ~claimed[a:b]
+            if not rev.any():
+                continue
+            ry, rx = np.nonzero(rev)
+            right_move = d[ry] > 0
+            jump = np.where(right_move, -r["left"][a:b][ry, rx], r["right"][a:b][ry, rx])
+            off[a + ry, rx] = jump
+            claimed[a:b][rev] = True
+        return off
+
+
 def render_layers(layers, angles, motion, i, rig_body, states=None):
     out = []
     for L in layers:
@@ -493,7 +614,8 @@ def render_layers(layers, angles, motion, i, rig_body, states=None):
             continue
         if L.state is not None:
             group, name = L.state
-            if states is None or states.get(group, [None])[i] != name:
+            seq = states.get(group) if states is not None else None
+            if seq is None or seq[i] != name:       # no track for this group (e.g. not speaking): rest state
                 continue
         main, tip = angles.get(L.spec["id"], (None, None))
         out.append((L.box,) + L.draw(main[i] if main is not None else 0.0, tip[i] if tip is not None else 0.0,
@@ -527,19 +649,22 @@ def simulate_all(index, pose, physics, presets, body, timeline, motion, seconds,
         bm = BodyMotion(body, pose["body"], level, times, dt, live, rng)
     pieces = physics["pieces"]
     gain = physics.get("body_coupling", {}).get("gain", 0.0)
+    sec_gain = physics.get("secondary_coupling", {}).get("gain", gain)
     angles, detail = {}, {}
-    for L in pose["layers"]:
-        if "pivot" not in L or pieces.get(L["id"], {}).get("static"):
-            continue
+    swingers = [L for L in pose["layers"] if "pivot" in L and not pieces.get(L["id"], {}).get("static")]
+    cloth_specs = [dict(r, cloth=True) for r in pose.get("cloth", {}).get("regions", [])]
+    for L in swingers + cloth_specs:
         ph = pieces[L["id"]]
         parts = [("main", ph["spring"])] + ([("tip", ph["tip_spring"])] if "tip_spring" in ph and "tip_bend" in L else [])
         res = []
         for part, spring in parts:
-            target = preset_target(presets, L["id"], part, level, schedules, timeline, index["transition_seconds"], times)
+            target = preset_target(presets, L["id"], part, level, schedules, timeline, index["transition_seconds"], times,
+                                   ph.get("class"))
             forcing = None
-            if bm is not None and gain:
+            g = sec_gain if "class" in ph else gain
+            if bm is not None and g and L.get("parent") == "head":
                 lever = L["_lever"] if part == "main" else L["_tip_lever"]
-                forcing = bm.forcing(L["pivot"], lever, gain * ph.get("inertia", 1.0))
+                forcing = bm.forcing(L["pivot"], lever, g * ph.get("inertia", 1.0))
             th, ve = run_spring(spring, target, dt, damping(spring, level), forcing)
             res.append(th[::SUBSTEPS])
             if record:
@@ -548,6 +673,7 @@ def simulate_all(index, pose, physics, presets, body, timeline, motion, seconds,
         angles[L["id"]] = (res[0], res[1] if len(res) > 1 else None)
     if bm is not None:
         frames = BodyFrames(bm, SUBSTEPS)
+        frames.cloth = {r["id"]: angles.pop(r["id"])[0] for r in cloth_specs}
         spec = body.get("blink")
         if spec is not None:
             brng = random.Random(seed * 7919 + 13) if live else random.Random(spec["preview_seed"])
@@ -585,6 +711,7 @@ class BodyFrames:
 
     def __init__(self, bm, step):
         self.blinks, self.states, self.mouth, self.speaking = [], None, None, None
+        self.cloth = None
         self.breath_starts = bm.breath_starts
         self.neck = bm.neck
         self.roll = bm.roll[::step]
@@ -599,6 +726,13 @@ class BodyFrames:
 
 def attach_levers(pose, layers):
     by_id = {L.spec["id"]: L for L in layers}
+    cl = pose.get("cloth")
+    if cl and "body" in by_id and not by_id["body"].empty:
+        bx0, by0, bx1, by1 = by_id["body"].box
+        cx0, cy0, cx1, cy1 = cl["box"]
+        box = (max(bx0, cx0), max(by0, cy0), min(bx1, cx1), min(by1, cy1))
+        if box[2] > box[0] and box[3] > box[1]:
+            by_id["body"].cloth = Cloth(cl, box)
     for spec in pose["layers"]:
         L = by_id.get(spec["id"])
         if L is not None and L.moves:
@@ -653,6 +787,9 @@ def main():
     for k, (m, t) in angles.items():
         extra = f", tip {t.min():+.2f}..{t.max():+.2f}" if t is not None else ""
         print(f"  {k}: {m.min():+.2f}..{m.max():+.2f} degrees{extra}")
+    if frames is not None and frames.cloth:
+        for k, v in frames.cloth.items():
+            print(f"  {k}: {v.min():+.2f}..{v.max():+.2f} px")
     if frames is not None:
         hx, hy, hr = frames._head[0][0], frames._head[1][0], frames._head[2][0]
         print(f"  body: torso lift {frames.lift.min():.2f}..{frames.lift.max():.2f} px, lean "

@@ -1,4 +1,5 @@
-"""Checks on Starai's rig (no video): reduced motion, preset-switch continuity, the body warp, blinking.
+"""Checks on Starai's rig (no video): reduced motion, preset-switch continuity, the body warp, blinking,
+secondary physics (earrings, bow, coat).
 
 Usage (repo root): python3 art/starai-rig/tools/check_rig.py
 """
@@ -120,6 +121,7 @@ def check_switch(index, pose, physics, presets, body):
 def check_body(index, pose, physics, presets, body, layers):
     print("== 3. Body warp ==")
     _, frames, _, _ = R.simulate_all(index, pose, physics, presets, body, [("indoor_idle", 0.0)], "full", 30, FPS)
+    frames.cloth = None        # breathing only here; the coat's own sway (it slides over the skirt) is check 5
     L = [l for l in layers if l.spec["id"] == "body"][0]
     rb = pose["body"]
     alpha = L.alpha[L.box[1]:L.box[3], L.box[0]:L.box[2]]
@@ -174,9 +176,107 @@ def check_blink(index, pose, physics, presets, body):
               f"(0 = independent, 1 = always at the same point; ~{1 / np.sqrt(len(starts)):.2f} expected by chance)")
 
 
+# the owner's stage 6 diagram (2026-12-11): largest swing per preset (degrees; coat in px)
+LIMITS = {
+    ("indoor_idle", "full"): {"earring": (2, 4), "bow_loop": (1, 2), "bow_tail": (4, 8), "coat_hem": (0.5, 2), "coat_sleeve": (0.3, 2)},
+    ("outdoor_breeze", "full"): {"earring": (4, 6), "bow_loop": (2, 3), "bow_tail": (8, 12), "coat_hem": (3, 5), "coat_sleeve": (1, 2)},
+    ("indoor_idle", "reduced"): {"earring": (0, 1), "bow_loop": (0, 1), "bow_tail": (0, 2), "coat_hem": (0, 2), "coat_sleeve": (0, 2)},
+    ("outdoor_breeze", "reduced"): {"earring": (0, 1), "bow_loop": (0, 1), "bow_tail": (0, 2), "coat_hem": (0, 2), "coat_sleeve": (0, 2)},
+    ("indoor_idle", "off"): {c: (0, 0) for c in ("earring", "bow_loop", "bow_tail", "coat_hem", "coat_sleeve")},
+    ("outdoor_breeze", "off"): {c: (0, 0) for c in ("earring", "bow_loop", "bow_tail", "coat_hem", "coat_sleeve")},
+}
+
+
+def check_secondary(index, pose, physics, presets, body, layers):
+    print("== 5. Secondary physics ==")
+    pieces = physics["pieces"]
+    sec = {k: v for k, v in pieces.items() if "class" in v}
+    print("  Largest swing (preview + five live minutes), against the stage 6 diagram:")
+    bad = 0
+    for (pre, lvl), lim in LIMITS.items():
+        worst = {}
+        for live, seed, secs in ((False, 1, 10),) + tuple((True, sd, 60) for sd in (3, 8, 19, 20, 33)):
+            a, f, _, _ = R.simulate_all(index, pose, physics, presets, body, [(pre, 0.0)], lvl, secs, FPS, live=live, seed=seed)
+            vals = {k: a[k][0] for k in a if k in sec}
+            vals.update(f.cloth)
+            for k, v in vals.items():
+                c = sec[k]["class"]
+                worst[c] = max(worst.get(c, 0.0), float(np.abs(v).max()))
+        row = []
+        for c, (lo, hi) in lim.items():
+            ok = worst[c] <= hi + 1e-9 and (worst[c] >= lo or lo == 0)
+            bad += not ok
+            unit = "px" if c.startswith("coat") else "deg"
+            row.append(f"{c} {worst[c]:.2f} {unit} ({lo}-{hi}){'' if ok else ' OUT'}")
+        print(f"    {pre} {lvl}: " + "; ".join(row))
+    print(f"    -> {'all inside the diagram' if not bad else str(bad) + ' outside'}")
+    print("  Springs with reduced motion (sudden push: overshoot, swings after):")
+    for k, ph in sec.items():
+        z = R.damping(ph["spring"], index["motion_levels"]["reduced"])
+        zf = R.damping(ph["spring"], index["motion_levels"]["full"])
+        o, sw = step_response(ph["spring"]["freq"], z)
+        of, swf = step_response(ph["spring"]["freq"], zf)
+        settle = 4 / (zf * 2 * math.pi * ph["spring"]["freq"])
+        print(f"    {k}: full z {zf:.2f} over {of * 100:.0f}% swings {swf} settles ~{settle:.1f} s; reduced z {z:.2f} over {o * 100:.1f}% swings {sw}")
+    # off: everything at rest
+    a, f, _, _ = R.simulate_all(index, pose, physics, presets, body, [("outdoor_breeze", 0.0)], "off", 10, FPS, live=True, seed=4)
+    mx = max([float(np.abs(a[k][0]).max()) for k in a if k in sec] + [float(np.abs(v).max()) for v in f.cloth.values()])
+    print(f"  off (in the breeze, live): largest secondary movement {mx:.6f} (0 = all at rest)")
+    # knot: carried by the torso exactly as the collar under it
+    _, frames, _, _ = R.simulate_all(index, pose, physics, presets, body, [("indoor_idle", 0.0)], "full", 20, FPS)
+    B = [l for l in layers if l.spec["id"] == "body"][0]
+    knot = [l for l in layers if l.spec["id"] == "acc_bow_knot"][0]
+    kx0, ky0, kx1, ky1 = knot.box
+    bx0, by0 = B.box[0], B.box[1]
+    err = 0.0
+    lift = frames.lift
+    for i in list(np.argsort(-lift)[:10]) + [0]:
+        mx_, my_ = B.body_maps(pose["body"], frames, i)
+        tdx, tdy = R.torso_shift(pose["body"], frames, i, *knot.anchor)
+        sub_x = mx_[ky0 - by0:ky1 - by0, kx0 - bx0:kx1 - bx0] - knot.gx
+        sub_y = my_[ky0 - by0:ky1 - by0, kx0 - bx0:kx1 - bx0] - knot.gy
+        m = knot.alpha[ky0:ky1, kx0:kx1] > 0.5
+        err = max(err, float(np.abs(sub_x + tdx)[m].max()), float(np.abs(sub_y + tdy)[m].max()))
+    print(f"  bow knot vs the collar under it: largest difference {err:.3f} px over the biggest breaths (anchored)")
+    # coat: horizontal lines keep their length; cuff and its buttons move as one block
+    cl = B.cloth
+    if cl is not None:
+        worst_tilt, cuff_spread, stretch = 0.0, 0.0, 0.0
+        for v in (1.0, -1.0):
+            for r in cl.regions:           # one region swinging; measured well inside it (away from what it slides over)
+                off = cl.offsets({r["id"]: 5.0 * v})
+                m = ndi_erode(r["mask"], 7)
+                if cl.front is not None:
+                    m &= ~ndi_dilate(cl.front, 7)
+                a, b = r["rows"]
+                d = r["ramp"] * 5.0
+                worst_tilt = max(worst_tilt, float(np.abs(np.diff(d[a:b])).max()))
+                inner = m[:, 1:] & m[:, :-1]
+                if inner.any():
+                    stretch = max(stretch, float(np.abs(np.diff(off, axis=1))[inner].max()))
+                if "sleeve" in r["id"]:
+                    k = int([q for q in pose["cloth"]["regions"] if q["id"] == r["id"]][0]["rigid_below_y"] - cl.box[1])
+                    cm = m.copy()
+                    cm[:k] = False
+                    cuff_spread = max(cuff_spread, float(np.ptp(off[cm])))
+        print(f"  coat at 5 px swing: sideways stretch along any row {stretch:.4f} px/px (0 = none), steepest tilt "
+              f"{np.degrees(np.arctan(worst_tilt)):.2f} deg, cuff (with its buttons, the verdigris one included) spread {cuff_spread:.4f} px (0 = one block)")
+    print("  earrings: rigid (every pixel turns by the same angle about the ear point): the stars keep their exact shape")
+
+
+def ndi_erode(m, n=2):
+    from scipy import ndimage
+    return ndimage.binary_erosion(m, iterations=n)
+
+
+def ndi_dilate(m, n=2):
+    from scipy import ndimage
+    return ndimage.binary_dilation(m, iterations=n)
+
+
 if __name__ == "__main__":
     index, pose, physics, presets, body, layers = setup()
-    which = sys.argv[1:] or ["reduced", "switch", "body", "blink"]
+    which = sys.argv[1:] or ["reduced", "switch", "body", "blink", "secondary"]
     if "reduced" in which:
         check_reduced(index, pose, physics, presets, body)
     if "switch" in which:
@@ -185,3 +285,5 @@ if __name__ == "__main__":
         check_body(index, pose, physics, presets, body, layers)
     if "blink" in which:
         check_blink(index, pose, physics, presets, body)
+    if "secondary" in which:
+        check_secondary(index, pose, physics, presets, body, layers)
