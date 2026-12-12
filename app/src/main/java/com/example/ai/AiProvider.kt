@@ -37,6 +37,8 @@ data class AiProviderRequest(
     val images: List<ByteArray> = emptyList(),
     /** How many of [images], at the end, are still frames from a video (see ChatVideos). */
     val videoFrames: Int = 0,
+    /** The video's sound was described by the OpenAI listener (shown in what was sent). */
+    val videoSound: Boolean = false,
     /** Names of the library references at the start of [images], in order. */
     val referenceLabels: List<String> = emptyList(),
     /** Said to Claude before [prompt], about what is attached (when the video's frames were taken). */

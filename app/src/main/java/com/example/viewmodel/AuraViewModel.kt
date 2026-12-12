@@ -1854,6 +1854,15 @@ class AuraViewModel @JvmOverloads constructor(
 
     private fun listenFailed(e: Throwable) = "The listener couldn't hear that: ${e.message ?: "unknown error"}."
 
+    /** A video's sound (first minute), decoded on the phone and described by the relay's OpenAI listener. */
+    suspend fun listenToVideo(video: com.example.data.model.ChatVideos.Prepared): Result<com.example.data.model.ChatAudio.Heard> {
+        val sound = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.example.data.model.ChatAudio.soundOfVideo(video.file) }
+        }.getOrElse { return Result.failure(IllegalStateException(listenFailed(it))) }
+            ?: return Result.failure(IllegalStateException("That video has no sound Aura can read."))
+        return relayMedia.listen(sound.first, sound.second).recoverCatching { throw IllegalStateException(listenFailed(it)) }
+    }
+
     /** Whether a picked file is a video (otherwise it's treated as an image). */
     fun isVideo(uri: android.net.Uri): Boolean =
         com.example.data.model.ChatVideos.isVideoType(getApplication<Application>().contentResolver.getType(uri))
@@ -1934,6 +1943,8 @@ class AuraViewModel @JvmOverloads constructor(
         images: List<com.example.data.model.ChatImages.Prepared> = emptyList(),
         video: com.example.data.model.ChatVideos.Prepared? = null,
         audio: com.example.data.model.ChatAudio.Heard? = null,
+        /** What the listener heard in [video]'s sound, when the user left "Include sound" on. */
+        videoSound: com.example.data.model.ChatAudio.Heard? = null,
         /** "Summarize this chat": Claude answers in the summary template and the reply becomes a draft Notebook card. */
         summarize: Boolean = false
     ): Boolean {
@@ -1994,7 +2005,8 @@ class AuraViewModel @JvmOverloads constructor(
                 val userMsg = ChatMessageEntity(
                     sender = Sender.USER,
                     text = (text.trim() + (program?.let { "\n\n[Program attached: ${it.title}]" } ?: "") +
-                        (audio?.let { "\n\n" + com.example.data.model.ChatAudio.messageText(it) } ?: "")).trim(),
+                        (audio?.let { "\n\n" + com.example.data.model.ChatAudio.messageText(it) } ?: "") +
+                        (videoSound?.takeIf { video != null }?.let { "\n\n" + com.example.data.model.ChatVideos.soundText(it) } ?: "")).trim(),
                     associatedProjectId = currentProj?.id,
                     sessionId = currentSessionId,
                     imageName = com.example.data.model.Attachments.join(imageNames)
@@ -2014,7 +2026,9 @@ class AuraViewModel @JvmOverloads constructor(
 
                 hybridAiEngine.processHybridRequest(
                     // With a clip, what the listener heard goes with the words (it's stored the same way).
-                    prompt = if (audio == null) text else (text.trim() + "\n\n" + com.example.data.model.ChatAudio.messageText(audio)).trim(),
+                    prompt = (text.trim() +
+                        (audio?.let { "\n\n" + com.example.data.model.ChatAudio.messageText(it) } ?: "") +
+                        (videoSound?.takeIf { video != null }?.let { "\n\n" + com.example.data.model.ChatVideos.soundText(it) } ?: "")).trim(),
                     // A clip is for Starai (Claude): in Auto it isn't answered by the phone's keyword replies.
                     mode = if (summarize || (audio != null && _routingMode.value == HybridRoutingMode.AUTO_HYBRID)) HybridRoutingMode.FORCE_CLOUD else _routingMode.value,
                     identity = _identity.value,
@@ -2036,9 +2050,10 @@ class AuraViewModel @JvmOverloads constructor(
                     allowLibrarySave = imageNames.isNotEmpty(),
                     images = images.map { it.jpeg } + video?.frames.orEmpty().map { it.jpeg },
                     videoFrames = video?.frames?.size ?: 0,
+                    videoSound = video != null && videoSound != null,
                     attachmentNote = listOfNotNull(
                         video?.let {
-                            com.example.data.model.ChatVideos.noteForClaude(it.durationMs, it.frames, picturesBefore = images.size + references.size)
+                            com.example.data.model.ChatVideos.noteForClaude(it.durationMs, it.frames, picturesBefore = images.size + references.size, sound = videoSound)
                         },
                         programNote,
                         audio?.let { com.example.data.model.ChatAudio.noteForClaude(it) }

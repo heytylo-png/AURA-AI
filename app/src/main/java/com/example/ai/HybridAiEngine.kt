@@ -105,6 +105,7 @@ class HybridAiEngine(
         images: List<ByteArray> = emptyList(),
         /** How many of [images], at the end, are still frames from a video. */
         videoFrames: Int = 0,
+        videoSound: Boolean = false,
         /** Said to Claude before [prompt], about the attachments. */
         attachmentNote: String? = null,
         /**
@@ -251,6 +252,7 @@ class HybridAiEngine(
             allowSavePicture = newestPicture != null,
             images = references.mapNotNull { it.bytes } + images,
             videoFrames = videoFrames,
+            videoSound = videoSound,
             referenceLabels = references.filter { it.bytes != null }.map { it.label },
             attachmentNote = listOfNotNull(referenceNote(references), attachmentNote).joinToString("\n\n").ifEmpty { null },
             ownItems = ownItems,
@@ -425,7 +427,9 @@ class HybridAiEngine(
             else -> parts += "the $pictures images you attached (shrunk, with their location and other photo data removed)"
         }
         if (sent.videoFrames > 0) {
-            parts += "${plural(sent.videoFrames, "still frame")} from your video (no sound; the video itself stayed on this phone)"
+            parts += "${plural(sent.videoFrames, "still frame")} from your video " +
+                (if (sent.videoSound) "(its sound went to OpenAI's listener, which described it; the video itself stayed on this phone)"
+                else "(no sound; the video itself stayed on this phone)")
         }
         if (sent.allowPersonalContext) {
             val n = sent.activeMemories.size

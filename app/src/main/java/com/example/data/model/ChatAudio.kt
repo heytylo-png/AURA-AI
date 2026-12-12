@@ -162,6 +162,21 @@ object ChatAudio {
         }
     }
 
+    /**
+     * A video's sound track for the listener: its first [MAX_SECONDS] decoded on the phone to 16 kHz mono
+     * WAV, with the length heard. Null when the video has no sound Aura can read.
+     */
+    fun soundOfVideo(file: File): Pair<ByteArray, Long>? {
+        val mono = try {
+            decode(file)
+        } catch (e: IllegalArgumentException) {
+            return null
+        }
+        val clipped = if (mono.size > MAX_SECONDS * SAMPLE_RATE) mono.copyOf(MAX_SECONDS * SAMPLE_RATE) else mono
+        if (clipped.isEmpty()) return null
+        return wav(clipped, SAMPLE_RATE) to durationMsOf(clipped.size, SAMPLE_RATE)
+    }
+
     /** Decodes the file's first audio track to 16 kHz mono, stopping just past the length limit. */
     private fun decode(file: File): ShortArray {
         val extractor = MediaExtractor()

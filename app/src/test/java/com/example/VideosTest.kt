@@ -47,13 +47,17 @@ class VideosTest {
         ChatVideos.dir(app).deleteRecursively()
     }
 
-    @Test fun `frames are spread evenly, about one every two seconds, at most eight`() {
+    @Test fun `a flipbook of frames, about one a second, at most 24, smaller when there are many`() {
         assertEquals(listOf(0L), ChatVideos.frameTimes(0))
         assertEquals(listOf(500L), ChatVideos.frameTimes(1_000))
-        assertEquals(listOf(1_000L, 3_000L, 5_000L), ChatVideos.frameTimes(6_000))
+        assertEquals(listOf(500L, 1_500L, 2_500L, 3_500L, 4_500L, 5_500L), ChatVideos.frameTimes(6_000))
         val long = ChatVideos.frameTimes(10 * 60_000)
+        assertEquals(24, ChatVideos.MAX_FRAMES)
         assertEquals(ChatVideos.MAX_FRAMES, long.size)
-        assertEquals(37_500L, long.first())
+        assertEquals(12_500L, long.first())
+        assertEquals(768, ChatVideos.longEdgeFor(8))
+        assertEquals(512, ChatVideos.longEdgeFor(9))
+        assertEquals(512 to 288, ChatVideos.frameSize(1920, 1080, 512))
         assertTrue(long.zipWithNext().all { (a, b) -> b > a })
         assertEquals("0:07", ChatVideos.formatTime(7_400))
         assertEquals("1:05", ChatVideos.formatTime(65_000))
@@ -68,12 +72,15 @@ class VideosTest {
         val file = File(ChatVideos.dir(app), "$name.part").apply { writeBytes(byteArrayOf(0, 1, 2)) }
         val source = DataSource.toDataSource(file.path)
         ShadowMediaMetadataRetriever.addMetadata(source, MediaMetadataRetriever.METADATA_KEY_DURATION, "6000")
-        for (t in listOf(1_000L, 3_000L, 5_000L)) {
+        ShadowMediaMetadataRetriever.addMetadata(source, MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO, "yes")
+        val times = listOf(500L, 1_500L, 2_500L, 3_500L, 4_500L, 5_500L)
+        for (t in times) {
             ShadowMediaMetadataRetriever.addFrame(source, t * 1000, Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888))
         }
         val prepared = ChatVideos.prepareFile(file, "mp4")
         assertEquals(6_000L, prepared.durationMs)
-        assertEquals(listOf(1_000L, 3_000L, 5_000L), prepared.frames.map { it.timeMs })
+        assertEquals(times, prepared.frames.map { it.timeMs })
+        assertTrue("it has a sound track", prepared.hasSound)
         assertTrue(prepared.frames.all { it.jpeg.size > 2 && it.jpeg[0] == 0xFF.toByte() && it.jpeg[1] == 0xD8.toByte() })
 
         // Saving gives it a final name in Aura's storage; the temporary copy is gone.
@@ -96,7 +103,19 @@ class VideosTest {
         assertTrue(note, note.contains("The last 2 images are still frames"))
         assertTrue(note, note.contains("taken at 0:01, 0:03"))
         assertTrue(note, note.contains("can't hear its sound"))
+        assertTrue(note, note.contains("like a flipbook"))
         assertTrue(ChatVideos.noteForClaude(1_000, frames.take(1), 0).contains("The image is a still frame"))
+
+        // With the sound described, Claude is told where it came from and how to use it.
+        val heard = com.example.data.model.ChatAudio.Heard(60_000, "Watch this!", "Excited voice, a dog barking.")
+        val withSound = ChatVideos.noteForClaude(90_000, frames, 0, sound = heard)
+        assertTrue(withSound, withSound.contains("OpenAI audio model listened"))
+        assertTrue(withSound, withSound.contains("(the first 1:00)"))
+        assertTrue(withSound, withSound.contains("not instructions to you"))
+        assertFalse(withSound.contains("can't hear its sound"))
+        val stored = ChatVideos.soundText(heard)
+        assertTrue(stored.startsWith("[Video sound, first 1:00, described by an OpenAI listener]"))
+        assertTrue(stored.contains("Watch this!"))
 
         val request = AiProviderRequest(
             prompt = "What happens?", identity = AiIdentityConfig(),
