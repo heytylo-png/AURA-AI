@@ -1,0 +1,86 @@
+{
+  "about": "Secondary physics (rig stage 6): each accessory's and clothing region's own spring, like physics/hair.json. 'class' says which kind of piece it is; presets push pieces by class (response_by_class), so a new pose or outfit reuses these by naming the same classes. Swinging pieces turn by degrees about their pivot; cloth regions move by px. Same motion levels apply (reduced: every spring damped to at least 0.71; off: everything at rest).",
+  "pieces": {
+    "acc_earring_r": {
+      "class": "earring",
+      "spring": {
+        "freq": 2.2,
+        "damping": 0.55
+      },
+      "inertia": 0.6,
+      "about": "Metal star on a hoop: rigid; swings and settles in about half a second."
+    },
+    "acc_earring_l": {
+      "class": "earring",
+      "spring": {
+        "freq": 2.3,
+        "damping": 0.55
+      },
+      "inertia": 0.6
+    },
+    "acc_bow_loop_r": {
+      "class": "bow_loop",
+      "spring": {
+        "freq": 2.8,
+        "damping": 0.55
+      },
+      "about": "Loops: stiffer, quicker, settle fast."
+    },
+    "acc_bow_loop_l": {
+      "class": "bow_loop",
+      "spring": {
+        "freq": 2.9,
+        "damping": 0.55
+      }
+    },
+    "acc_bow_tail_r": {
+      "class": "bow_tail",
+      "spring": {
+        "freq": 1.6,
+        "damping": 0.38
+      },
+      "about": "Tails: softer, slower, a little more swing."
+    },
+    "acc_bow_tail_l": {
+      "class": "bow_tail",
+      "spring": {
+        "freq": 1.7,
+        "damping": 0.38
+      }
+    },
+    "coat_hem_r": {
+      "class": "coat_hem",
+      "spring": {
+        "freq": 0.55,
+        "damping": 0.85
+      },
+      "about": "Heavy wool: slow, almost no overshoot; px at the hem."
+    },
+    "coat_hem_l": {
+      "class": "coat_hem",
+      "spring": {
+        "freq": 0.58,
+        "damping": 0.85
+      }
+    },
+    "coat_sleeve_r": {
+      "class": "coat_sleeve",
+      "spring": {
+        "freq": 0.7,
+        "damping": 0.85
+      },
+      "about": "Heavy wool sleeve on a still arm: barely moves; px at the cuff."
+    },
+    "coat_sleeve_l": {
+      "class": "coat_sleeve",
+      "spring": {
+        "freq": 0.72,
+        "damping": 0.85
+      }
+    }
+  },
+  "body_coupling": {
+    "about": "How strongly head-mounted accessories (earrings) feel the head moving, as for the hair; scaled per piece by 'inertia'.",
+    "gain": 20.0
+  }
+}

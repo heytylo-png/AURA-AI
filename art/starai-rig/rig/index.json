@@ -1,6 +1,6 @@
 {
   "about": "Starai's rig, kept in separate parts: the pose (art, pivots, draw order), the physics (each piece's spring) and the presets (what pushes the hair). tools/render_rig.py reads them for previews; the app will read the same files.",
-  "version": 6,
+  "version": 7,
   "pose": "poses/painter_coat_front.json",
   "physics": "physics/hair.json",
   "body": "body/body.json",
@@ -13,7 +13,7 @@
   "transition_seconds": 2.5,
   "transition_about": "Switching preset blends what pushes the hair from the old preset to the new one over this many seconds. The springs keep running, so nothing snaps or resets.",
   "motion_levels": {
-    "about": "How much she moves overall. full = as designed. reduced = for a reduced-motion setting: smaller hair movement, no gusts or weight shifts, every spring damped enough that it never swings on its own (min_damping 0.71: no spring amplifies any push), gentler breathing, no sway, blinking kept (no double blinks). off = still, eyes open (for the system 'remove animations' setting).",
+    "about": "How much she moves overall. full = as designed. reduced = for a reduced-motion setting: smaller hair movement, no gusts or weight shifts, every spring damped enough that it never swings on its own (min_damping 0.71: no spring amplifies any push), gentler breathing, no sway, blinking kept (no double blinks). off = still, eyes open (for the system 'remove animations' setting). secondary_amplitude scales accessories and clothing on top of amplitude (reduced keeps them to about a degree or two even in the breeze).",
     "full": {
       "amplitude": 1.0,
       "gusts": 1.0,
@@ -24,7 +24,8 @@
       "sway": 1.0,
       "blink": 1.0,
       "double_blinks": 1.0,
-      "talk": 1.0
+      "talk": 1.0,
+      "secondary_amplitude": 1.0
     },
     "reduced": {
       "amplitude": 0.35,
@@ -36,7 +37,8 @@
       "sway": 0.0,
       "blink": 1.0,
       "double_blinks": 0.0,
-      "talk": 1.0
+      "talk": 1.0,
+      "secondary_amplitude": 0.85
     },
     "off": {
       "amplitude": 0.0,
@@ -48,7 +50,8 @@
       "sway": 0.0,
       "blink": 0.0,
       "double_blinks": 0.0,
-      "talk": 0.0
+      "talk": 0.0,
+      "secondary_amplitude": 0.0
     }
   },
   "backgrounds": {
@@ -69,5 +72,6 @@
     ]
   },
   "default_about": "indoor_idle is the default preset, locked by the owner 2026-12-11.",
-  "talk": "face/talk.json"
+  "talk": "face/talk.json",
+  "secondary": "physics/secondary.json"
 }

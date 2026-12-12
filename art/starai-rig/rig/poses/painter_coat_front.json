@@ -19,6 +19,86 @@
       "label": "Her whole figure with the moving hair taken off and what's behind it painted in; transparent background"
     },
     {
+      "id": "acc_bow_under",
+      "file": "outfits/painter_coat/bow_under.png",
+      "parent": "torso",
+      "anchor": [
+        531.5,
+        537
+      ],
+      "label": "The knit under the bow's loops and tails, rebuilt (tools/secondary.py): shows only where a loop or tail moves away. Carried by the torso."
+    },
+    {
+      "id": "acc_bow_tail_r",
+      "file": "parts/acc_bow_tail_r.png",
+      "parent": "torso",
+      "pivot": [
+        523,
+        548
+      ],
+      "bend": {
+        "start": 3,
+        "length": 64,
+        "curve": 1.25
+      },
+      "label": "Bow, her right tail: swings about the knot, bending like ribbon; softer than the loops."
+    },
+    {
+      "id": "acc_bow_tail_l",
+      "file": "parts/acc_bow_tail_l.png",
+      "parent": "torso",
+      "pivot": [
+        539,
+        548
+      ],
+      "bend": {
+        "start": 3,
+        "length": 64,
+        "curve": 1.25
+      },
+      "label": "Bow, her left tail: swings about the knot, bending like ribbon; softer than the loops."
+    },
+    {
+      "id": "acc_bow_loop_r",
+      "file": "parts/acc_bow_loop_r.png",
+      "parent": "torso",
+      "pivot": [
+        522,
+        536
+      ],
+      "bend": {
+        "start": 3,
+        "length": 56,
+        "curve": 1.2
+      },
+      "label": "Bow, her right loop: swings about the knot, stiffer than the tails; in front of the tail."
+    },
+    {
+      "id": "acc_bow_loop_l",
+      "file": "parts/acc_bow_loop_l.png",
+      "parent": "torso",
+      "pivot": [
+        541,
+        536
+      ],
+      "bend": {
+        "start": 3,
+        "length": 56,
+        "curve": 1.2
+      },
+      "label": "Bow, her left loop: swings about the knot, stiffer than the tails; in front of the tail."
+    },
+    {
+      "id": "acc_bow_knot",
+      "file": "parts/acc_bow_knot.png",
+      "parent": "torso",
+      "anchor": [
+        531.5,
+        537
+      ],
+      "label": "Bow knot: anchored to the collar (moves only with the torso), on top of the loops and tails."
+    },
+    {
       "id": "eyes_closing",
       "file": "parts/face_blink_closing.png",
       "parent": "head",
@@ -145,6 +225,28 @@
       }
     },
     {
+      "id": "acc_earring_r",
+      "file": "parts/acc_earring_r.png",
+      "parent": "head",
+      "label": "Her right earring: a gold star on a small hoop, swinging rigidly (the star never bends) about where it hangs from her ear. In front of the locks and crown hair behind it, under the bangs and ahoge.",
+      "pivot": [
+        423.5,
+        363.0
+      ],
+      "rigid": true
+    },
+    {
+      "id": "acc_earring_l",
+      "file": "parts/acc_earring_l.png",
+      "parent": "head",
+      "label": "Her left earring: a gold star on a small hoop, swinging rigidly (the star never bends) about where it hangs from her ear. In front of the locks and crown hair behind it, under the bangs and ahoge.",
+      "pivot": [
+        638.0,
+        354.0
+      ],
+      "rigid": true
+    },
+    {
       "id": "hair_bangs_center",
       "file": "parts/hair_bangs_center.png",
       "parent": "head",
@@ -175,18 +277,6 @@
         "length": 210,
         "curve": 1.2
       }
-    },
-    {
-      "id": "acc_earring_r",
-      "file": "parts/acc_earring_r.png",
-      "parent": "head",
-      "label": "Her right earring, in front of the hair (secondary physics later)"
-    },
-    {
-      "id": "acc_earring_l",
-      "file": "parts/acc_earring_l.png",
-      "parent": "head",
-      "label": "Her left earring, in front of the hair (secondary physics later)"
     }
   ],
   "views": {
@@ -261,5 +351,52 @@
       ],
       "radius_px": 85
     }
+  },
+  "cloth": {
+    "about": "The coat is heavy wool: these regions of the body art sway sideways (render_rig.Cloth). Each region's mask comes from tools/secondary.py. offset = swing (px, from its spring) x ramp: 0 at from_y, full at to_y; constant below rigid_below_y (the cuff moves as one block with its buttons, the verdigris one included). Collar, chest, buttons above from_y, and the skirt never move. Earlier regions lie on top of later ones; 'front' (her hands) is never covered. sign -1: a positive swing moves cloth the same way a positive swing moves the hair (to her left side of the picture).",
+    "box": [
+      20,
+      880,
+      1004,
+      1450
+    ],
+    "front": "outfits/painter_coat/cloth_front.png",
+    "regions": [
+      {
+        "id": "coat_sleeve_r",
+        "mask": "outfits/painter_coat/cloth_coat_sleeve_r.png",
+        "from_y": 900,
+        "to_y": 1080,
+        "rigid_below_y": 1080,
+        "sign": -1
+      },
+      {
+        "id": "coat_sleeve_l",
+        "mask": "outfits/painter_coat/cloth_coat_sleeve_l.png",
+        "from_y": 900,
+        "to_y": 1080,
+        "rigid_below_y": 1080,
+        "sign": -1
+      },
+      {
+        "id": "coat_hem_r",
+        "mask": "outfits/painter_coat/cloth_coat_hem_r.png",
+        "from_y": 1000,
+        "to_y": 1430,
+        "sign": -1
+      },
+      {
+        "id": "coat_hem_l",
+        "mask": "outfits/painter_coat/cloth_coat_hem_l.png",
+        "from_y": 1000,
+        "to_y": 1430,
+        "sign": -1
+      }
+    ]
+  },
+  "validation": {
+    "about": "tools/validate_assets.py: master = the approved original this pose must match at rest; below solid_below_y everything inside the figure must be fully opaque (above it, gaps between hair strands are real background).",
+    "master": "base/base_painter_coat.png",
+    "solid_below_y": 700
   }
 }

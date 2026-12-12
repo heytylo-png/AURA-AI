@@ -76,5 +76,34 @@
   },
   "status": "approved",
   "approved": "2026-12-11",
-  "default_locked": "Default preset, locked by the owner 2026-12-11."
+  "default_locked": "Default preset, locked by the owner 2026-12-11.",
+  "response_by_class": {
+    "about": "Secondary pieces (physics/secondary.json), by class. Indoors: a small out-of-step drift and a short settle after a weight shift (owner's stage 6 diagram: earrings 2-4 deg, loops 1-2, tails 4-8, coat minimal).",
+    "earring": {
+      "drift": 1.3,
+      "shift": 2.6,
+      "lag": 0.1
+    },
+    "bow_loop": {
+      "drift": 0.6,
+      "shift": 1.3,
+      "lag": 0.08
+    },
+    "bow_tail": {
+      "drift": 1.9,
+      "shift": 3.9,
+      "lag": 0.15
+    },
+    "coat_hem": {
+      "drift": 1.0,
+      "shift": 2.4,
+      "lag": 0.22
+    },
+    "coat_sleeve": {
+      "drift": 0.55,
+      "shift": 1.3,
+      "lag": 0.15
+    },
+    "status": "draft: rig stage 6, waiting for the owner's visual approval"
+  }
 }

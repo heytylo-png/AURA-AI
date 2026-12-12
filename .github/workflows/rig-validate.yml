@@ -1,0 +1,41 @@
+name: Rig asset validation
+
+# The owner's permanent asset requirements (2026-12-11), checked on every change to Starai's rig art:
+# opaque interiors, light details kept through background removal, no duplicate artwork under animated
+# accessories, no artifacts at maximum displacement, rest pose matching the approved original, and a
+# full-body light/dark sheet. See art/starai-rig/tools/validate_assets.py and the README.
+# Regenerated art that brings back an old problem fails here.
+on:
+  pull_request:
+    paths: ['art/starai-rig/**', '.github/workflows/rig-validate.yml']
+  push:
+    branches: [main]
+    paths: ['art/starai-rig/**', '.github/workflows/rig-validate.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install image tools
+        run: python3 -m pip install --quiet numpy pillow scipy opencv-python-headless
+
+      - name: Validate the rig's assets
+        run: python3 art/starai-rig/tools/validate_assets.py
+
+      - name: Run the rig checks (motion levels, switching, body warp, blinking, secondary physics)
+        run: python3 art/starai-rig/tools/check_rig.py
+
+      - name: Keep the full-body sheet
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rig-validation-sheet
+          path: art/starai-rig/previews/validate_*_full.png
+          if-no-files-found: ignore

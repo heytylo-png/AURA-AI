@@ -75,5 +75,29 @@
     }
   },
   "status": "approved",
-  "approved": "2026-12-11"
+  "approved": "2026-12-11",
+  "response_by_class": {
+    "about": "Secondary pieces (physics/secondary.json), by class: the same breeze and gusts as the hair (owner's stage 6 diagram: earrings 4-6 deg, loops 2-3, tails 8-12, coat hem 3-5 px, sleeve ends 1-2 px).",
+    "earring": {
+      "gain": 3.1,
+      "lag": 0.1
+    },
+    "bow_loop": {
+      "gain": 1.6,
+      "lag": 0.08
+    },
+    "bow_tail": {
+      "gain": 5.5,
+      "lag": 0.15
+    },
+    "coat_hem": {
+      "gain": 3.2,
+      "lag": 0.22
+    },
+    "coat_sleeve": {
+      "gain": 1.1,
+      "lag": 0.15
+    },
+    "status": "draft: rig stage 6, waiting for the owner's visual approval"
+  }
 }

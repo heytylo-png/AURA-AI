@@ -50,3 +50,17 @@ def eyes_keep(shape):
     m = np.zeros(shape, bool)
     m[236:342, 392:650] = True
     return m
+
+
+def interior_keep(rgb, bg, below_y, near=18):
+    """The figure's interior below the neck: everything not within 4 px of background connected to the picture's
+    edge. Light parts in it that look like the background (the skirt's pale stripes, button highlights, metal
+    shine) are art: they stay fully opaque with their own colour, never un-mixed against the grey. (Above the
+    neck, enclosed gaps between hair strands are real background, so this stops at below_y.)"""
+    close = np.abs(rgb.astype(np.float32) - bg).max(-1) < near
+    lab, _ = ndi.label(close)
+    edge = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))
+    outer = np.isin(lab, edge[edge > 0])
+    keep = ~ndi.binary_dilation(outer, iterations=4)
+    keep[:below_y] = False
+    return keep
