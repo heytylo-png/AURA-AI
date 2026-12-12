@@ -1,0 +1,17 @@
+{
+  "about": "What lies behind Starai's moving hair. The masked area (the moving strands, from cut_hair.py) is repainted as what would show if those strands swung away; everything else is the master unchanged.",
+  "source": "base/base_painter_coat.png",
+  "crop": [240, 0, 800, 560],
+  "preview_box": [240, 0, 800, 560],
+  "regions": {},
+  "style": "This is Starai, an anime illustration with black hair and warm amber-gold eyes. Repaint only the transparent (masked) area. Keep the exact same art style, line weight, colours and lighting as the rest of the picture so the change blends in invisibly. Do not change anything outside the mask.",
+  "jobs": [
+    {
+      "piece": "under_hair",
+      "mask_file": "tools/masks/hair_moving.png",
+      "out": "outfits/painter_coat/under_hair.png",
+      "full_canvas": true,
+      "prompt": "Remove the loose front and side hair strands in the masked area and paint what is underneath them: her bare forehead and temples (smooth warm skin, no strands), the tops of her ears, a short smooth inner layer of the same black hair hugging her head that ends higher up than the removed strands, and the plain flat light-gray background around her head. No loose strands, no bangs, no ahoge in the masked area. Keep her eyes, eyebrows and earrings exactly as they are."
+    }
+  ]
+}

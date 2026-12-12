@@ -41,4 +41,36 @@ Each piece in `manifest.json` has `"status"`:
 
 `tools/face_pieces.py` makes the face pieces listed in `tools/face_jobs.json`. Each piece is a patch: only its masked regions (eyes and brows, mouth, cheeks) are repainted by an OpenAI image edit. Everything else comes from the master unchanged, so every piece lines up exactly.
 
-It runs in GitHub Actions (`.github/workflows/rig-art.yml`) whenever a branch named `rig-art-run/...` is pushed with changes under `tools/`. To redo only some pieces, list them in `tools/run_pieces.txt`, one per line. The results are committed back to the same branch.
+It runs in GitHub Actions (`.github/workflows/rig-art.yml`) whenever a branch named `rig-art-run/...` is pushed with changes under `tools/`. To make pieces, put what to run in `tools/run_pieces.txt` (piece names, or `--jobs hair_jobs.json`); without that file nothing paid runs, and the file is removed after the run. The results are committed back to the same branch.
+
+## The rig: pose, physics, presets and body
+
+The rig is kept in separate parts under `rig/`, apart from the art and from the renderer:
+
+| File | What it holds | Changes when |
+|---|---|---|
+| `rig/index.json` | which pose, physics, presets and body file to load; the default preset (`indoor_idle`, locked by the owner); how long a preset switch blends (`transition_seconds`); motion levels; test backgrounds | rarely |
+| `rig/poses/<outfit>_<pose>.json` | the art files, draw order (back to front), what each piece is attached to, its `pivot` (canvas pixels) and the shape of its bend; `body`: which parts of the body art are head, torso and shoulders; `views`: preview framings | a new pose or outfit gets its own file |
+| `rig/physics/hair.json` | each piece's own spring (`freq`, `damping`; the bangs also have a `tip_spring`); how strongly the hair feels the head moving (`body_coupling.gain`, a piece's `inertia`) | only to tune how the hair itself behaves; one entry per piece |
+| `rig/presets/<name>.json` | what pushes the hair, and each piece's gain and delay | to tune or add a preset |
+| `rig/body/body.json` | breathing (rhythm, depth, how far the torso, shoulders and head rise) and the slow lean from the hips; the soft spring the head rides on | to tune breathing; the same under every hair preset |
+
+A new pose or outfit brings its own art, pivots and bend shapes, uses the same piece ids, and inherits the shared physics and presets with no engine change.
+
+**How a piece moves.** It swings about its pivot by an angle from its damped spring. It bends rather than turning stiffly: there is no movement for `start` pixels from the pivot, growing to full over `length` pixels (`curve` above 1 keeps more of the movement near the tips). The center bangs also have a quicker tip spring that flexes only their outer part (`tip_bend.from` onwards), so their tips move while the roots stay anchored.
+
+**Presets (approved 2026-12-11):**
+- `indoor_idle` (default): no wind. Each piece drifts slightly on its own, out of step with the others, and now and then she shifts her weight: a short push either way that every piece feels with its own delay, then settles. Averages to zero. The ahoge has the most independent spring; the bangs move mostly at the tips; the front locks and side tufts move slightly with their own timing; the crown stays still.
+- `outdoor_breeze`: a gentle breeze with occasional stronger gusts. The ahoge reacts first and most, the side tufts more than the bangs, each piece with its own delay, settling after each gust. These values reproduce the approved preview exactly.
+
+Each preset's gusts or weight shifts have a `preview_schedule` (fixed times, used for the preview videos) and `live` settings (random spacing and strength, how the app makes them while running).
+
+**Switching presets** blends what pushes the hair from the old preset to the new one over `transition_seconds` (2.5 s). The springs keep running (angle and speed are never reset), and a switch that interrupts an unfinished blend starts from where things are, so nothing snaps. Checked by `tools/check_rig.py`: during switches (including one mid-gust, and switching back and forth every 1.3 s) no piece moves more between two frames than it does with either preset alone.
+
+**Breathing and torso (body system, 2026-12-11):** breathing lifts the torso about 1.8 px at its top (shoulders 0.3 px more), fading to nothing at the waist; hips, hands and legs stay still. Inhale, slower exhale, a short rest, about 4.6 s per breath, each breath a little different. A very slow lean from the hips (about 0.1°) sways the torso. The head (face, crown, hair pieces and earrings) moves as one rigid piece riding on the torso through a soft spring, so the face cannot distort; the neck and collar blend between the two. The coat stretches at most 0.8%. The hair pieces turn and move with the head, and their springs feel its movement (each strand's weight lags a little when its root moves), so the hair responds to breathing and sway on its own: about 0.1–0.3° on top of the preset, less on the bangs' roots (`inertia` 0.3), most on the ahoge (`inertia` 2).
+
+**Motion levels** (`index.json`): `full`; `reduced` for a reduced-motion setting: about a third of the hair movement, no gusts or weight shifts, every spring damped to at least 0.71 so none swings on its own (a sudden push overshoots by at most 4% with no swings back; at full the ahoge overshoots 65% and swings 7 times), gentler breathing (0.6) and no lean; `off` (still) for the system's "remove animations".
+
+**Previews:** `tools/render_rig.py OUT.mp4 [--timeline indoor_idle@0,outdoor_breeze@7] [--motion full|reduced|off] [--live --seed N] [--no-body] [--view head|upper|full] [--bg both]` renders light and dark side by side (`--no-body` = hair only, which reproduces the approved hair previews exactly); `--rest-check` confirms that with nothing moving she matches the master picture. `tools/check_rig.py` runs the checks above (reduced motion, preset switching, face rigidity and coat stretch) without rendering.
+
+The hair: `tools/cut_hair.py` cuts the pieces (cuts follow the dark outlines between strands; neighbours overlap softly; earrings become their own layer and the hair behind them is filled in; outer edges are un-mixed from the grey background), the cloud job `tools/hair_jobs.json` paints what's under the moving strands (kept as `under_hair_raw.png`), and `tools/clean_under.py` builds the final under layer: original art everywhere except under the strands, blended softly, the original hair kept under every seam and root, ghost edges removed, background transparent. Run them in that order. `tools/rigutil.py` holds the shared background-removal code.

@@ -1,0 +1,80 @@
+{
+  "name": "indoor_idle",
+  "label": "Indoor idle",
+  "default": true,
+  "about": "Indoors, standing relaxed: no wind. Each piece drifts slightly on its own, out of step with the others (nothing sways in unison), and now and then she shifts her weight: a short push in either direction that every piece feels, each with its own delay, after which the hair settles. The ahoge has the most independent spring; the center bangs barely move except at their tips; the front locks and side tufts move slightly with their own timing; the crown stays still. Averages to zero: no sustained direction.",
+  "driver": {
+    "type": "idle",
+    "drift": {
+      "about": "A few slow, out-of-step waves per piece (speeds picked per piece from this range, with a per-piece seed), scaled to about 1 at their strongest. Averages to zero.",
+      "speed_hz": [
+        0.06,
+        0.24
+      ],
+      "components": 3
+    },
+    "shifts": {
+      "about": "Weight shifts: a short push, either direction, then settling.",
+      "width": 0.22,
+      "preview_schedule": [
+        [
+          2.6,
+          0.85
+        ],
+        [
+          6.9,
+          -0.7
+        ]
+      ],
+      "live": {
+        "every_seconds": [
+          5.0,
+          12.0
+        ],
+        "strength": [
+          0.5,
+          0.9
+        ],
+        "either_direction": true
+      }
+    }
+  },
+  "response": {
+    "hair_ahoge": {
+      "drift": 0.55,
+      "shift": 2.4,
+      "lag": 0.0
+    },
+    "hair_bangs_center": {
+      "drift": 0.08,
+      "shift": 0.18,
+      "lag": 0.14,
+      "tip_drift": 0.38,
+      "tip_shift": 0.75,
+      "tip_lag": 0.06
+    },
+    "hair_front_lock_r": {
+      "drift": 0.5,
+      "shift": 0.95,
+      "lag": 0.07
+    },
+    "hair_front_lock_l": {
+      "drift": 0.5,
+      "shift": 0.95,
+      "lag": 0.19
+    },
+    "hair_side_tuft_r": {
+      "drift": 0.45,
+      "shift": 0.85,
+      "lag": 0.12
+    },
+    "hair_side_tuft_l": {
+      "drift": 0.45,
+      "shift": 0.85,
+      "lag": 0.26
+    }
+  },
+  "status": "approved",
+  "approved": "2026-12-11",
+  "default_locked": "Default preset, locked by the owner 2026-12-11."
+}

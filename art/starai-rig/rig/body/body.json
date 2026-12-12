@@ -1,0 +1,32 @@
+{
+  "about": "Breathing and torso movement: how much and how often. The pose file says which parts of the art are head, torso and shoulders. The head rides on the torso through a soft spring, and the hair springs (rig/physics/hair.json) feel the head's movement, so the hair responds to the body on its own. Independent of the hair presets: the same in indoor idle and outdoor breeze.",
+  "breathing": {
+    "about": "Relaxed breathing. Each breath: inhale, slower exhale, a short rest; length and depth vary a little from breath to breath. The torso rises by torso_lift_px at its top (fading to nothing at the waist), the shoulders a little more, the head by head_lift_share of the torso's rise. No chest puffing. preview_seed fixes the breaths for preview videos; the app picks them at random.",
+    "period_seconds": 4.6,
+    "period_variation": 0.12,
+    "depth_variation": 0.15,
+    "inhale_share": 0.4,
+    "rest_share": 0.1,
+    "torso_lift_px": 1.8,
+    "shoulder_extra_px": 0.3,
+    "head_lift_share": 1.0,
+    "preview_seed": 7
+  },
+  "sway": {
+    "about": "A very slow, slight lean from the hips (a few out-of-step waves, averaging to zero). head_roll_share: how much of the lean the head takes (1 = all of it; at this size less would only strain the neck).",
+    "roll_degrees": 0.12,
+    "speed_hz": [
+      0.04,
+      0.11
+    ],
+    "components": 3,
+    "head_roll_share": 1.0
+  },
+  "head": {
+    "about": "The head rides on the neck like a soft spring: it follows the shoulders with a tiny lag and no wobble.",
+    "spring": {
+      "freq": 2.5,
+      "damping": 0.9
+    }
+  }
+}

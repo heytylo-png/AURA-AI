@@ -1,0 +1,79 @@
+{
+  "name": "outdoor_breeze",
+  "label": "Outdoor breeze",
+  "about": "Outside: a gentle breeze from one side with occasional stronger gusts. The ahoge reacts first and most; the outer side tufts more than the center bangs; every piece with its own slight delay; the hair settles gradually after each gust. Approved 2026-12-11 (hair rig V2 preview); the values here reproduce that preview exactly.",
+  "driver": {
+    "type": "wind",
+    "waves": [
+      [
+        0.55,
+        0.23,
+        0.0
+      ],
+      [
+        0.3,
+        0.51,
+        1.3
+      ],
+      [
+        0.12,
+        1.07,
+        2.1
+      ]
+    ],
+    "gusts": {
+      "width": 0.35,
+      "preview_schedule": [
+        [
+          2.6,
+          1.0
+        ],
+        [
+          6.8,
+          0.8
+        ]
+      ],
+      "live": {
+        "every_seconds": [
+          4.5,
+          9.0
+        ],
+        "strength": [
+          0.7,
+          1.0
+        ]
+      }
+    },
+    "about": "waves: [strength, cycles per second, phase], always on and summed. Gusts: a short push of the given width (seconds). preview_schedule ([time, strength]) is what the preview videos use; live is how the app spaces them at random."
+  },
+  "response": {
+    "hair_side_tuft_r": {
+      "gain": 2.0,
+      "lag": 0.1
+    },
+    "hair_side_tuft_l": {
+      "gain": 2.0,
+      "lag": 0.3
+    },
+    "hair_front_lock_r": {
+      "gain": 2.2,
+      "lag": 0.05
+    },
+    "hair_front_lock_l": {
+      "gain": 2.2,
+      "lag": 0.25
+    },
+    "hair_bangs_center": {
+      "gain": 1.4,
+      "lag": 0.15,
+      "tip_gain": 1.6,
+      "tip_lag": 0.05
+    },
+    "hair_ahoge": {
+      "gain": 4.0,
+      "lag": 0.0
+    }
+  },
+  "status": "approved",
+  "approved": "2026-12-11"
+}

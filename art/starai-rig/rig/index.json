@@ -1,0 +1,62 @@
+{
+  "about": "Starai's rig, kept in separate parts: the pose (art, pivots, draw order), the physics (each piece's spring) and the presets (what pushes the hair). tools/render_rig.py reads them for previews; the app will read the same files.",
+  "version": 4,
+  "pose": "poses/painter_coat_front.json",
+  "physics": "physics/hair.json",
+  "body": "body/body.json",
+  "presets": {
+    "indoor_idle": "presets/indoor_idle.json",
+    "outdoor_breeze": "presets/outdoor_breeze.json"
+  },
+  "default_preset": "indoor_idle",
+  "transition_seconds": 2.5,
+  "transition_about": "Switching preset blends what pushes the hair from the old preset to the new one over this many seconds. The springs keep running, so nothing snaps or resets.",
+  "motion_levels": {
+    "about": "How much she moves overall. full = as designed. reduced = for a reduced-motion setting: smaller hair movement, no gusts or weight shifts, every spring damped enough that it never swings on its own (min_damping 0.71: no spring amplifies any push), gentler breathing, no sway. off = still (for the system 'remove animations' setting).",
+    "full": {
+      "amplitude": 1.0,
+      "gusts": 1.0,
+      "shifts": 1.0,
+      "damping_scale": 1.0,
+      "min_damping": 0.0,
+      "breathing": 1.0,
+      "sway": 1.0
+    },
+    "reduced": {
+      "amplitude": 0.35,
+      "gusts": 0.0,
+      "shifts": 0.0,
+      "damping_scale": 1.0,
+      "min_damping": 0.71,
+      "breathing": 0.6,
+      "sway": 0.0
+    },
+    "off": {
+      "amplitude": 0.0,
+      "gusts": 0.0,
+      "shifts": 0.0,
+      "damping_scale": 1.0,
+      "min_damping": 0.0,
+      "breathing": 0.0,
+      "sway": 0.0
+    }
+  },
+  "backgrounds": {
+    "light": [
+      245,
+      245,
+      247
+    ],
+    "dark": [
+      18,
+      18,
+      22
+    ],
+    "master_grey": [
+      207,
+      207,
+      213
+    ]
+  },
+  "default_about": "indoor_idle is the default preset, locked by the owner 2026-12-11."
+}
