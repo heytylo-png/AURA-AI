@@ -76,7 +76,17 @@ android {
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
     }
+    // Only for the emulator tests (rig-device.yml, -Paura.instrumented): the debug build without code
+    // shrinking, because R8 removes library classes that only the test runner uses. Never installed.
+    create("instrumented") {
+      initWith(getByName("debug"))
+      isMinifyEnabled = false
+      isShrinkResources = false
+      isDebuggable = true
+      matchingFallbacks += listOf("debug")
+    }
   }
+  if (project.hasProperty("aura.instrumented")) testBuildType = "instrumented"
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
@@ -164,6 +174,7 @@ dependencies {
   androidTestImplementation(libs.androidx.junit)
   androidTestImplementation(libs.androidx.runner)
   debugImplementation(libs.androidx.compose.ui.test.manifest)
+  "instrumentedImplementation"(libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
 }

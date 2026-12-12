@@ -69,7 +69,7 @@ jobs:
         env:
           AURA_KEYSTORE_PASSWORD: android
           AURA_RELAY_URL: ''
-        run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+        run: gradle --no-daemon -Paura.instrumented :app:assembleInstrumented :app:assembleInstrumentedAndroidTest
 
       # The emulator's data partition needs several GB; the runner's image doesn't leave enough by default.
       - name: Free disk space
@@ -98,7 +98,7 @@ jobs:
           # (each line runs on its own; the logcat is saved whether the tests pass or not)
           script: |
             adb logcat -c
-            gradle --no-daemon :app:connectedDebugAndroidTest; echo $? > rig-exit.txt
+            gradle --no-daemon -Paura.instrumented :app:connectedInstrumentedAndroidTest; echo $? > rig-exit.txt
             adb logcat -d -v brief RigGpuTest:I StarRig:V TestRunner:I System.out:I AndroidRuntime:E '*:S' > rig-logcat.txt
 
       - name: Results (every rig test must have run and passed)
