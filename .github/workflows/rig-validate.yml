@@ -7,10 +7,10 @@ name: Rig asset validation
 # Regenerated art that brings back an old problem fails here.
 on:
   pull_request:
-    paths: ['art/starai-rig/**', '.github/workflows/rig-validate.yml']
+    paths: ['art/starai-rig/**', 'app/src/main/assets/rig/**', 'app/src/test/resources/rig/**', '.github/workflows/rig-validate.yml']
   push:
     branches: [main]
-    paths: ['art/starai-rig/**', '.github/workflows/rig-validate.yml']
+    paths: ['art/starai-rig/**', 'app/src/main/assets/rig/**', 'app/src/test/resources/rig/**', '.github/workflows/rig-validate.yml']
 
 permissions:
   contents: read
@@ -31,6 +31,11 @@ jobs:
 
       - name: Run the rig checks (motion levels, switching, body warp, blinking, secondary physics)
         run: python3 art/starai-rig/tools/check_rig.py
+
+      # The app draws exactly the approved art: its assets (assets/rig) and the engine's parity traces are
+      # exported from art/starai-rig; fail if they no longer match it.
+      - name: Check the app's rig assets match the art
+        run: python3 art/starai-rig/tools/export_app_rig.py --check
 
       - name: Keep the full-body sheet
         if: always()

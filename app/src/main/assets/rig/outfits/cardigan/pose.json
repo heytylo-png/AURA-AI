@@ -1,0 +1,678 @@
+{
+ "about": "cardigan: exported from art/starai-rig/rig/poses/cardigan_front.json by tools/export_app_rig.py. Layers in draw order; boxes on the 1024x1536 canvas.",
+ "outfit": "cardigan",
+ "canvas": [
+  1024,
+  1536
+ ],
+ "layers": [
+  {
+   "id": "body",
+   "file": "body.webp",
+   "box": [
+    159,
+    5,
+    878,
+    1536
+   ],
+   "margin": 8
+  },
+  {
+   "id": "acc_bow_tail_r",
+   "parent": "torso",
+   "pivot": [
+    530,
+    503
+   ],
+   "bend": {
+    "start": 3,
+    "length": 64,
+    "curve": 1.25
+   },
+   "file": "acc_bow_tail_r.webp",
+   "box": [
+    473,
+    493,
+    540,
+    573
+   ],
+   "margin": 40,
+   "lever": [
+    -26.001,
+    33.956
+   ]
+  },
+  {
+   "id": "acc_bow_tail_l",
+   "parent": "torso",
+   "pivot": [
+    547,
+    503
+   ],
+   "bend": {
+    "start": 3,
+    "length": 64,
+    "curve": 1.25
+   },
+   "file": "acc_bow_tail_l.webp",
+   "box": [
+    536,
+    493,
+    602,
+    573
+   ],
+   "margin": 40,
+   "lever": [
+    25.519,
+    34.844
+   ]
+  },
+  {
+   "id": "acc_bow_loop_r",
+   "parent": "torso",
+   "pivot": [
+    525,
+    492
+   ],
+   "bend": {
+    "start": 3,
+    "length": 54,
+    "curve": 1.2
+   },
+   "file": "acc_bow_loop_r.webp",
+   "box": [
+    469,
+    468,
+    533,
+    515
+   ],
+   "margin": 40,
+   "lever": [
+    -35.956,
+    0.352
+   ]
+  },
+  {
+   "id": "acc_bow_loop_l",
+   "parent": "torso",
+   "pivot": [
+    552,
+    492
+   ],
+   "bend": {
+    "start": 3,
+    "length": 54,
+    "curve": 1.2
+   },
+   "file": "acc_bow_loop_l.webp",
+   "box": [
+    544,
+    475,
+    606,
+    514
+   ],
+   "margin": 40,
+   "lever": [
+    31.221,
+    5.492
+   ]
+  },
+  {
+   "id": "acc_bow_knot",
+   "parent": "torso",
+   "anchor": [
+    538.5,
+    492
+   ],
+   "file": "acc_bow_knot.webp",
+   "box": [
+    523,
+    480,
+    554,
+    508
+   ],
+   "margin": 8
+  },
+  {
+   "id": "acc_pendant",
+   "parent": "torso",
+   "pivot": [
+    535.7,
+    581.0
+   ],
+   "rigid": true,
+   "file": "acc_pendant.webp",
+   "box": [
+    506,
+    579,
+    579,
+    672
+   ],
+   "margin": 40,
+   "lever": [
+    6.112,
+    44.893
+   ]
+  },
+  {
+   "id": "acc_satchel",
+   "parent": "torso",
+   "pivot": [
+    316.5,
+    1031.0
+   ],
+   "rigid": true,
+   "file": "acc_satchel.webp",
+   "box": [
+    103,
+    983,
+    358,
+    1348
+   ],
+   "margin": 40,
+   "lever": [
+    -76.386,
+    119.969
+   ]
+  },
+  {
+   "id": "acc_tassel_red",
+   "parent": "torso",
+   "pivot": [
+    179.0,
+    1141.0
+   ],
+   "bend": {
+    "start": 40,
+    "length": 150,
+    "curve": 1.3
+   },
+   "hangs_from": "acc_satchel",
+   "hangs_from_pivot": [
+    316.5,
+    1031.0
+   ],
+   "file": "acc_tassel_red.webp",
+   "box": [
+    122,
+    1139,
+    199,
+    1332
+   ],
+   "margin": 40,
+   "lever": [
+    -17.303,
+    146.215
+   ]
+  },
+  {
+   "id": "acc_tassel_cream",
+   "parent": "torso",
+   "pivot": [
+    316.0,
+    1089.0
+   ],
+   "bend": {
+    "start": 80,
+    "length": 110,
+    "curve": 1.3
+   },
+   "hangs_from": "acc_satchel",
+   "hangs_from_pivot": [
+    316.5,
+    1031.0
+   ],
+   "file": "acc_tassel_cream.webp",
+   "box": [
+    277,
+    1087,
+    345,
+    1278
+   ],
+   "margin": 40,
+   "lever": [
+    -4.508,
+    153.756
+   ]
+  },
+  {
+   "id": "occ_strap_end",
+   "file": "occ_strap_end.webp",
+   "box": [
+    295,
+    974,
+    346,
+    1048
+   ],
+   "margin": 8
+  },
+  {
+   "id": "occ_arm_r",
+   "file": "occ_arm_r.webp",
+   "box": [
+    186,
+    988,
+    294,
+    1346
+   ],
+   "margin": 8
+  },
+  {
+   "id": "eyes_closing",
+   "parent": "head",
+   "state": [
+    "eyes",
+    "closing"
+   ],
+   "file": "eyes_closing.webp",
+   "box": [
+    405,
+    250,
+    623,
+    301
+   ],
+   "margin": 8
+  },
+  {
+   "id": "eyes_half",
+   "parent": "head",
+   "state": [
+    "eyes",
+    "half"
+   ],
+   "file": "eyes_half.webp",
+   "box": [
+    405,
+    250,
+    623,
+    307
+   ],
+   "margin": 8
+  },
+  {
+   "id": "eyes_closed",
+   "parent": "head",
+   "state": [
+    "eyes",
+    "closed"
+   ],
+   "file": "eyes_closed.webp",
+   "box": [
+    405,
+    250,
+    624,
+    317
+   ],
+   "margin": 8
+  },
+  {
+   "id": "mouth_small",
+   "parent": "head",
+   "state": [
+    "mouth",
+    "small"
+   ],
+   "file": "mouth_small.webp",
+   "box": [
+    506,
+    356,
+    547,
+    377
+   ],
+   "margin": 8
+  },
+  {
+   "id": "mouth_open",
+   "parent": "head",
+   "state": [
+    "mouth",
+    "open"
+   ],
+   "file": "mouth_open.webp",
+   "box": [
+    506,
+    356,
+    547,
+    382
+   ],
+   "margin": 8
+  },
+  {
+   "id": "mouth_oo",
+   "parent": "head",
+   "state": [
+    "mouth",
+    "oo"
+   ],
+   "file": "mouth_oo.webp",
+   "box": [
+    506,
+    356,
+    547,
+    383
+   ],
+   "margin": 8
+  },
+  {
+   "id": "mouth_wide",
+   "parent": "head",
+   "state": [
+    "mouth",
+    "wide"
+   ],
+   "file": "mouth_wide.webp",
+   "box": [
+    503,
+    356,
+    549,
+    400
+   ],
+   "margin": 8
+  },
+  {
+   "id": "hair_side_tuft_r",
+   "parent": "head",
+   "pivot": [
+    395,
+    182
+   ],
+   "bend": {
+    "start": 15,
+    "length": 265,
+    "curve": 1.6
+   },
+   "file": "hair_side_tuft_r.webp",
+   "box": [
+    276,
+    143,
+    433,
+    440
+   ],
+   "margin": 40,
+   "lever": [
+    -30.791,
+    162.856
+   ]
+  },
+  {
+   "id": "hair_side_tuft_l",
+   "parent": "head",
+   "pivot": [
+    655,
+    176
+   ],
+   "bend": {
+    "start": 15,
+    "length": 250,
+    "curve": 1.6
+   },
+   "file": "hair_side_tuft_l.webp",
+   "box": [
+    627,
+    139,
+    758,
+    422
+   ],
+   "margin": 40,
+   "lever": [
+    28.463,
+    159.588
+   ]
+  },
+  {
+   "id": "hair_front_lock_r",
+   "parent": "head",
+   "pivot": [
+    425,
+    208
+   ],
+   "bend": {
+    "start": 10,
+    "length": 145,
+    "curve": 1.5
+   },
+   "file": "hair_front_lock_r.webp",
+   "box": [
+    383,
+    197,
+    457,
+    356
+   ],
+   "margin": 40,
+   "lever": [
+    -8.435,
+    85.685
+   ]
+  },
+  {
+   "id": "hair_front_lock_l",
+   "parent": "head",
+   "pivot": [
+    619,
+    208
+   ],
+   "bend": {
+    "start": 10,
+    "length": 155,
+    "curve": 1.5
+   },
+   "file": "hair_front_lock_l.webp",
+   "box": [
+    590,
+    197,
+    668,
+    368
+   ],
+   "margin": 40,
+   "lever": [
+    18.861,
+    101.472
+   ]
+  },
+  {
+   "id": "acc_earring_r",
+   "parent": "head",
+   "pivot": [
+    430.5,
+    340.0
+   ],
+   "rigid": true,
+   "file": "acc_earring_r.webp",
+   "box": [
+    415,
+    338,
+    445,
+    381
+   ],
+   "margin": 40,
+   "lever": [
+    -0.453,
+    21.943
+   ]
+  },
+  {
+   "id": "acc_earring_l",
+   "parent": "head",
+   "pivot": [
+    615.0,
+    322.0
+   ],
+   "rigid": true,
+   "file": "acc_earring_l.webp",
+   "box": [
+    608,
+    320,
+    638,
+    368
+   ],
+   "margin": 40,
+   "lever": [
+    6.122,
+    24.382
+   ]
+  },
+  {
+   "id": "hair_over_earring_r_front_lock_r",
+   "parent": "head",
+   "pivot": [
+    425,
+    208
+   ],
+   "bend": {
+    "start": 10,
+    "length": 145,
+    "curve": 1.5
+   },
+   "follows": "hair_front_lock_r",
+   "file": "hair_over_earring_r_front_lock_r.webp",
+   "box": [
+    411,
+    314,
+    452,
+    342
+   ],
+   "margin": 40
+  },
+  {
+   "id": "hair_over_earring_r_side_tuft_r",
+   "parent": "head",
+   "pivot": [
+    395,
+    182
+   ],
+   "bend": {
+    "start": 15,
+    "length": 265,
+    "curve": 1.6
+   },
+   "follows": "hair_side_tuft_r",
+   "file": "hair_over_earring_r_side_tuft_r.webp",
+   "box": [
+    400,
+    322,
+    427,
+    350
+   ],
+   "margin": 40
+  },
+  {
+   "id": "hair_over_earring_l_front_lock_l",
+   "parent": "head",
+   "pivot": [
+    619,
+    208
+   ],
+   "bend": {
+    "start": 10,
+    "length": 155,
+    "curve": 1.5
+   },
+   "follows": "hair_front_lock_l",
+   "file": "hair_over_earring_l_front_lock_l.webp",
+   "box": [
+    592,
+    302,
+    650,
+    337
+   ],
+   "margin": 40
+  },
+  {
+   "id": "hair_bangs_center",
+   "parent": "head",
+   "pivot": [
+    532,
+    110
+   ],
+   "bend": {
+    "start": 25,
+    "length": 185,
+    "curve": 1.6
+   },
+   "tip_bend": {
+    "from": 0.45,
+    "curve": 1.4
+   },
+   "file": "hair_bangs_center.webp",
+   "box": [
+    405,
+    86,
+    663,
+    297
+   ],
+   "margin": 40,
+   "lever": [
+    -5.913,
+    91.062
+   ],
+   "tip_lever": [
+    -8.289,
+    123.821
+   ]
+  },
+  {
+   "id": "hair_ahoge",
+   "parent": "head",
+   "pivot": [
+    500,
+    62
+   ],
+   "bend": {
+    "start": 0,
+    "length": 250,
+    "curve": 1.2
+   },
+   "file": "hair_ahoge.webp",
+   "box": [
+    289,
+    5,
+    507,
+    189
+   ],
+   "margin": 40,
+   "lever": [
+    -157.811,
+    30.935
+   ]
+  }
+ ],
+ "body": {
+  "about": "Measured on the cardigan master (rig/body/body.json says how much it moves). The head (face, hair pieces, earrings) is rigid on its neck; the torso carries the breath fully above full_above_y and fades to nothing at still_below_y.",
+  "head": {
+   "neck_point": [
+    532,
+    425
+   ],
+   "chin_y": 412,
+   "hair_end_y": 470,
+   "neck_x": [
+    462,
+    605
+   ],
+   "blend_px": 70,
+   "side_blend_px": 60
+  },
+  "torso": {
+   "full_above_y": 470,
+   "still_below_y": 1060,
+   "hip_pivot": [
+    515,
+    1100
+   ]
+  },
+  "shoulders": {
+   "points": [
+    [
+     335,
+     520
+    ],
+    [
+     722,
+     520
+    ]
+   ],
+   "radius_px": 85
+  }
+ },
+ "cloth": null
+}

@@ -1,0 +1,548 @@
+{
+ "about": "painter_coat: exported from art/starai-rig/rig/poses/painter_coat_front.json by tools/export_app_rig.py. Layers in draw order; boxes on the 1024x1536 canvas.",
+ "outfit": "painter_coat",
+ "canvas": [
+  1024,
+  1536
+ ],
+ "layers": [
+  {
+   "id": "body",
+   "file": "body.webp",
+   "box": [
+    88,
+    26,
+    924,
+    1536
+   ],
+   "margin": 8
+  },
+  {
+   "id": "acc_bow_under",
+   "parent": "torso",
+   "anchor": [
+    531.5,
+    537
+   ],
+   "file": "acc_bow_under.webp",
+   "box": [
+    464,
+    509,
+    601,
+    610
+   ],
+   "margin": 8
+  },
+  {
+   "id": "acc_bow_tail_r",
+   "parent": "torso",
+   "pivot": [
+    523,
+    548
+   ],
+   "bend": {
+    "start": 3,
+    "length": 64,
+    "curve": 1.25
+   },
+   "file": "acc_bow_tail_r.webp",
+   "box": [
+    467,
+    540,
+    535,
+    610
+   ],
+   "margin": 40,
+   "lever": [
+    -30.301,
+    32.43
+   ]
+  },
+  {
+   "id": "acc_bow_tail_l",
+   "parent": "torso",
+   "pivot": [
+    539,
+    548
+   ],
+   "bend": {
+    "start": 3,
+    "length": 64,
+    "curve": 1.25
+   },
+   "file": "acc_bow_tail_l.webp",
+   "box": [
+    528,
+    540,
+    596,
+    610
+   ],
+   "margin": 40,
+   "lever": [
+    28.364,
+    32.218
+   ]
+  },
+  {
+   "id": "acc_bow_loop_r",
+   "parent": "torso",
+   "pivot": [
+    522,
+    536
+   ],
+   "bend": {
+    "start": 3,
+    "length": 56,
+    "curve": 1.2
+   },
+   "file": "acc_bow_loop_r.webp",
+   "box": [
+    464,
+    509,
+    537,
+    566
+   ],
+   "margin": 40,
+   "lever": [
+    -38.93,
+    -0.881
+   ]
+  },
+  {
+   "id": "acc_bow_loop_l",
+   "parent": "torso",
+   "pivot": [
+    541,
+    536
+   ],
+   "bend": {
+    "start": 3,
+    "length": 56,
+    "curve": 1.2
+   },
+   "file": "acc_bow_loop_l.webp",
+   "box": [
+    533,
+    511,
+    601,
+    565
+   ],
+   "margin": 40,
+   "lever": [
+    39.125,
+    -0.923
+   ]
+  },
+  {
+   "id": "acc_bow_knot",
+   "parent": "torso",
+   "anchor": [
+    531.5,
+    537
+   ],
+   "file": "acc_bow_knot.webp",
+   "box": [
+    520,
+    520,
+    543,
+    553
+   ],
+   "margin": 8
+  },
+  {
+   "id": "eyes_closing",
+   "parent": "head",
+   "state": [
+    "eyes",
+    "closing"
+   ],
+   "file": "eyes_closing.webp",
+   "box": [
+    417,
+    269,
+    627,
+    320
+   ],
+   "margin": 8
+  },
+  {
+   "id": "eyes_half",
+   "parent": "head",
+   "state": [
+    "eyes",
+    "half"
+   ],
+   "file": "eyes_half.webp",
+   "box": [
+    417,
+    269,
+    627,
+    322
+   ],
+   "margin": 8
+  },
+  {
+   "id": "eyes_closed",
+   "parent": "head",
+   "state": [
+    "eyes",
+    "closed"
+   ],
+   "file": "eyes_closed.webp",
+   "box": [
+    413,
+    269,
+    629,
+    337
+   ],
+   "margin": 8
+  },
+  {
+   "id": "mouth_small",
+   "parent": "head",
+   "state": [
+    "mouth",
+    "small"
+   ],
+   "file": "mouth_small.webp",
+   "box": [
+    508,
+    382,
+    551,
+    403
+   ],
+   "margin": 8
+  },
+  {
+   "id": "mouth_open",
+   "parent": "head",
+   "state": [
+    "mouth",
+    "open"
+   ],
+   "file": "mouth_open.webp",
+   "box": [
+    508,
+    382,
+    551,
+    408
+   ],
+   "margin": 8
+  },
+  {
+   "id": "mouth_oo",
+   "parent": "head",
+   "state": [
+    "mouth",
+    "oo"
+   ],
+   "file": "mouth_oo.webp",
+   "box": [
+    508,
+    382,
+    551,
+    409
+   ],
+   "margin": 8
+  },
+  {
+   "id": "mouth_wide",
+   "parent": "head",
+   "state": [
+    "mouth",
+    "wide"
+   ],
+   "file": "mouth_wide.webp",
+   "box": [
+    505,
+    382,
+    554,
+    428
+   ],
+   "margin": 8
+  },
+  {
+   "id": "hair_side_tuft_r",
+   "parent": "head",
+   "pivot": [
+    372,
+    205
+   ],
+   "bend": {
+    "start": 15,
+    "length": 255,
+    "curve": 1.6
+   },
+   "file": "hair_side_tuft_r.webp",
+   "box": [
+    262,
+    168,
+    415,
+    469
+   ],
+   "margin": 40,
+   "lever": [
+    -25.801,
+    166.557
+   ]
+  },
+  {
+   "id": "hair_side_tuft_l",
+   "parent": "head",
+   "pivot": [
+    676,
+    205
+   ],
+   "bend": {
+    "start": 15,
+    "length": 245,
+    "curve": 1.6
+   },
+   "file": "hair_side_tuft_l.webp",
+   "box": [
+    652,
+    170,
+    773,
+    459
+   ],
+   "margin": 40,
+   "lever": [
+    21.317,
+    163.97
+   ]
+  },
+  {
+   "id": "hair_front_lock_r",
+   "parent": "head",
+   "pivot": [
+    414,
+    212
+   ],
+   "bend": {
+    "start": 10,
+    "length": 165,
+    "curve": 1.5
+   },
+   "file": "hair_front_lock_r.webp",
+   "box": [
+    370,
+    183,
+    452,
+    407
+   ],
+   "margin": 40,
+   "lever": [
+    -11.566,
+    131.093
+   ]
+  },
+  {
+   "id": "hair_front_lock_l",
+   "parent": "head",
+   "pivot": [
+    630,
+    212
+   ],
+   "bend": {
+    "start": 10,
+    "length": 155,
+    "curve": 1.5
+   },
+   "file": "hair_front_lock_l.webp",
+   "box": [
+    600,
+    183,
+    682,
+    404
+   ],
+   "margin": 40,
+   "lever": [
+    13.746,
+    129.318
+   ]
+  },
+  {
+   "id": "acc_earring_r",
+   "parent": "head",
+   "pivot": [
+    423.5,
+    363.0
+   ],
+   "rigid": true,
+   "file": "acc_earring_r.webp",
+   "box": [
+    410,
+    360,
+    439,
+    400
+   ],
+   "margin": 40,
+   "lever": [
+    0.626,
+    20.041
+   ]
+  },
+  {
+   "id": "acc_earring_l",
+   "parent": "head",
+   "pivot": [
+    638.0,
+    354.0
+   ],
+   "rigid": true,
+   "file": "acc_earring_l.webp",
+   "box": [
+    620,
+    351,
+    652,
+    392
+   ],
+   "margin": 40,
+   "lever": [
+    -2.833,
+    19.761
+   ]
+  },
+  {
+   "id": "hair_bangs_center",
+   "parent": "head",
+   "pivot": [
+    521,
+    150
+   ],
+   "bend": {
+    "start": 25,
+    "length": 165,
+    "curve": 1.6
+   },
+   "tip_bend": {
+    "from": 0.45,
+    "curve": 1.4
+   },
+   "file": "hair_bangs_center.webp",
+   "box": [
+    405,
+    129,
+    637,
+    317
+   ],
+   "margin": 40,
+   "lever": [
+    -10.124,
+    83.402
+   ],
+   "tip_lever": [
+    -14.089,
+    111.609
+   ]
+  },
+  {
+   "id": "hair_ahoge",
+   "parent": "head",
+   "pivot": [
+    503,
+    62
+   ],
+   "bend": {
+    "start": 0,
+    "length": 210,
+    "curve": 1.2
+   },
+   "file": "hair_ahoge.webp",
+   "box": [
+    269,
+    3,
+    508,
+    200
+   ],
+   "margin": 40,
+   "lever": [
+    -174.719,
+    29.509
+   ]
+  }
+ ],
+ "body": {
+  "about": "How this pose's body layer moves with breathing and sway (rig/body/body.json says how much). The head (face, crown, hair pieces and earrings) moves as one rigid piece, so the face never distorts. Below it, the torso carries the movement fully above 'full_above_y' and fades it out to nothing at 'still_below_y' (waist), so hips, hands and legs stay put and the coat stretches far less than a percent. A new pose gives its own lines and points here.",
+  "head": {
+   "about": "Everything above the chin (at the neck) or above the hair ends (at the sides) is the head; it blends into the torso over 'blend_px'. The head turns about 'neck_point'.",
+   "neck_point": [
+    525,
+    450
+   ],
+   "chin_y": 445,
+   "hair_end_y": 492,
+   "neck_x": [
+    455,
+    600
+   ],
+   "blend_px": 70,
+   "side_blend_px": 60
+  },
+  "torso": {
+   "full_above_y": 500,
+   "still_below_y": 1060,
+   "hip_pivot": [
+    512,
+    1100
+   ]
+  },
+  "shoulders": {
+   "about": "Where the shoulders lift a little more than the chest.",
+   "points": [
+    [
+     332,
+     600
+    ],
+    [
+     716,
+     600
+    ]
+   ],
+   "radius_px": 85
+  }
+ },
+ "cloth": {
+  "box": [
+   81,
+   880,
+   931,
+   1450
+  ],
+  "masks": "cloth_masks.z",
+  "runs": "cloth_runs.z",
+  "front": true,
+  "regions": [
+   {
+    "id": "coat_sleeve_r",
+    "from_y": 900,
+    "to_y": 1080,
+    "sign": -1,
+    "soft_start": 0.15,
+    "rigid_row": 1080
+   },
+   {
+    "id": "coat_sleeve_l",
+    "from_y": 900,
+    "to_y": 1080,
+    "sign": -1,
+    "soft_start": 0.15,
+    "rigid_row": 1080
+   },
+   {
+    "id": "coat_hem_r",
+    "from_y": 1000,
+    "to_y": 1430,
+    "sign": -1,
+    "soft_start": 0.15
+   },
+   {
+    "id": "coat_hem_l",
+    "from_y": 1000,
+    "to_y": 1430,
+    "sign": -1,
+    "soft_start": 0.15
+   }
+  ]
+ }
+}

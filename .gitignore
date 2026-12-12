@@ -17,3 +17,6 @@ local.properties
 .env
 debug.keystore
 app/google-services.json
+
+# Rig reference frames for the emulator test: made in CI by art/starai-rig/tools/app_render_check.py
+app/src/androidTest/assets/rig_golden/

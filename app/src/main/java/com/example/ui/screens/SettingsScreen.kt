@@ -338,6 +338,8 @@ fun SettingsScreen(
                 }
             }
 
+            com.example.rig.StarMotionSettingsCard()
+
             com.example.apartment.ApartmentSettingsCard()
 
             com.example.ui.components.ExpressionStickersCard(viewModel)

@@ -1,0 +1,137 @@
+name: Rig on Android
+
+# Starai's animated rig on a real Android system (emulator, API 34, x86_64):
+#  - the GPU draws the approved frames (RigGpuTest: every pixel against render_rig.py's frames, made here
+#    by app_render_check.py, which first re-checks the shader math against render_rig)
+#  - the view draws, switches outfit and follows the motion setting; a voice file drives her mouth in time
+#    with playback (StarRigOnDeviceTest)
+#  - frame timing at phone size (logged; the emulator draws on the CPU, so real phones are far faster:
+#    the frame-rate readout in Settings gives the real numbers there)
+on:
+  pull_request:
+    paths:
+      - 'app/src/main/java/com/example/rig/**'
+      - 'app/src/main/java/com/example/voice/**'
+      - 'app/src/main/assets/rig/**'
+      - 'app/src/androidTest/**'
+      - 'art/starai-rig/tools/render_rig.py'
+      - 'art/starai-rig/tools/app_render_check.py'
+      - '.github/workflows/rig-device.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install image tools
+        run: python3 -m pip install --quiet numpy pillow scipy opencv-python-headless
+
+      - name: Check the shader math and make the reference frames
+        run: python3 art/starai-rig/tools/app_render_check.py
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+
+      - name: Read Gradle version from the wrapper
+        id: gradle-version
+        run: |
+          version="$(sed -n 's#^distributionUrl=.*/gradle-\([0-9][0-9.]*\)-bin\.zip$#\1#p' gradle/wrapper/gradle-wrapper.properties)"
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: ${{ steps.gradle-version.outputs.version }}
+
+      - name: Temporary debug signing key
+        run: keytool -genkeypair -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Aura PR Debug,O=Aura,C=US'
+
+      - name: Build the app and its tests
+        env:
+          AURA_KEYSTORE_PASSWORD: android
+          AURA_RELAY_URL: ''
+        run: gradle --no-daemon -Paura.instrumented :app:assembleInstrumented :app:assembleInstrumentedAndroidTest
+
+      # The emulator's data partition needs several GB; the runner's image doesn't leave enough by default.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/.ghcup "$AGENT_TOOLSDIRECTORY/CodeQL" /usr/local/share/powershell
+          df -h /
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the rig tests on the emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          AURA_KEYSTORE_PASSWORD: android
+          AURA_RELAY_URL: ''
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: false
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
+          # (each line runs on its own; the logcat is saved whether the tests pass or not)
+          script: |
+            adb logcat -c
+            gradle --no-daemon -Paura.instrumented :app:connectedInstrumentedAndroidTest; echo $? > rig-exit.txt
+            adb logcat -d -v brief RigGpuTest:I StarRig:V TestRunner:I System.out:I AndroidRuntime:E '*:S' > rig-logcat.txt
+
+      - name: Results (every rig test must have run and passed)
+        if: always()
+        run: |
+          grep -hE "RigGpuTest|System.out|AndroidRuntime|TestRunner: (started|failed|finished)" rig-logcat.txt | sed 's/^.\{0,40\}): //' || true
+          python3 - <<'PY'
+          import glob, sys, xml.etree.ElementTree as ET
+          runs = {}
+          for f in glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True):
+              for tc in ET.parse(f).getroot().iter("testcase"):
+                  bad = tc.find("failure") is not None or tc.find("error") is not None
+                  runs[tc.get("classname") + "." + tc.get("name")] = "FAILED" if bad else "passed"
+                  if bad:
+                      print((tc.find("failure") if tc.find("failure") is not None else tc.find("error")).text[:3000])
+          for k, v in sorted(runs.items()):
+              print(f"{v}: {k}")
+          rig = [k for k in runs if ".rig." in k]
+          if len(rig) < 4:
+              sys.exit(f"only {len(rig)} rig tests ran on the emulator (expected 4)")
+          if any(v != "passed" for v in runs.values()):
+              sys.exit("some tests failed")
+          PY
+          test "$(cat rig-exit.txt)" = 0
+
+      - name: Keep the test reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rig-device-reports
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+            rig-logcat.txt
+          if-no-files-found: warn
+          retention-days: 14

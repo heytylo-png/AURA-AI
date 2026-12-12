@@ -1,0 +1,1286 @@
+{
+ "about": "Shared by every outfit: exported from art/starai-rig/rig by tools/export_app_rig.py. The app's engine (com.example.rig) reads this and one outfit's pose.json.",
+ "outfits": [
+  "painter_coat",
+  "cardigan"
+ ],
+ "view": [
+  64,
+  0,
+  948,
+  1536
+ ],
+ "substeps_per_30fps_frame": 8,
+ "substep_seconds": 0.004166666666666667,
+ "motion_levels": {
+  "full": {
+   "amplitude": 1.0,
+   "gusts": 1.0,
+   "shifts": 1.0,
+   "damping_scale": 1.0,
+   "min_damping": 0.0,
+   "breathing": 1.0,
+   "sway": 1.0,
+   "blink": 1.0,
+   "double_blinks": 1.0,
+   "talk": 1.0,
+   "secondary_amplitude": 1.0
+  },
+  "reduced": {
+   "amplitude": 0.35,
+   "gusts": 0.0,
+   "shifts": 0.0,
+   "damping_scale": 1.0,
+   "min_damping": 0.71,
+   "breathing": 0.6,
+   "sway": 0.0,
+   "blink": 1.0,
+   "double_blinks": 0.0,
+   "talk": 1.0,
+   "secondary_amplitude": 0.85
+  },
+  "off": {
+   "amplitude": 0.0,
+   "gusts": 0.0,
+   "shifts": 0.0,
+   "damping_scale": 1.0,
+   "min_damping": 0.0,
+   "breathing": 0.0,
+   "sway": 0.0,
+   "blink": 0.0,
+   "double_blinks": 0.0,
+   "talk": 0.0,
+   "secondary_amplitude": 0.0
+  }
+ },
+ "transition_seconds": 2.5,
+ "default_preset": "indoor_idle",
+ "presets": {
+  "indoor_idle": {
+   "name": "indoor_idle",
+   "label": "Indoor idle",
+   "default": true,
+   "about": "Indoors, standing relaxed: no wind. Each piece drifts slightly on its own, out of step with the others (nothing sways in unison), and now and then she shifts her weight: a short push in either direction that every piece feels, each with its own delay, after which the hair settles. The ahoge has the most independent spring; the center bangs barely move except at their tips; the front locks and side tufts move slightly with their own timing; the crown stays still. Averages to zero: no sustained direction.",
+   "driver": {
+    "type": "idle",
+    "drift": {
+     "about": "A few slow, out-of-step waves per piece (speeds picked per piece from this range, with a per-piece seed), scaled to about 1 at their strongest. Averages to zero.",
+     "speed_hz": [
+      0.06,
+      0.24
+     ],
+     "components": 3
+    },
+    "shifts": {
+     "about": "Weight shifts: a short push, either direction, then settling.",
+     "width": 0.22,
+     "preview_schedule": [
+      [
+       2.6,
+       0.85
+      ],
+      [
+       6.9,
+       -0.7
+      ]
+     ],
+     "live": {
+      "every_seconds": [
+       5.0,
+       12.0
+      ],
+      "strength": [
+       0.5,
+       0.9
+      ],
+      "either_direction": true
+     }
+    }
+   },
+   "response": {
+    "hair_ahoge": {
+     "drift": 0.55,
+     "shift": 2.4,
+     "lag": 0.0
+    },
+    "hair_bangs_center": {
+     "drift": 0.08,
+     "shift": 0.18,
+     "lag": 0.14,
+     "tip_drift": 0.38,
+     "tip_shift": 0.75,
+     "tip_lag": 0.06
+    },
+    "hair_front_lock_r": {
+     "drift": 0.5,
+     "shift": 0.95,
+     "lag": 0.07
+    },
+    "hair_front_lock_l": {
+     "drift": 0.5,
+     "shift": 0.95,
+     "lag": 0.19
+    },
+    "hair_side_tuft_r": {
+     "drift": 0.45,
+     "shift": 0.85,
+     "lag": 0.12
+    },
+    "hair_side_tuft_l": {
+     "drift": 0.45,
+     "shift": 0.85,
+     "lag": 0.26
+    }
+   },
+   "status": "approved",
+   "approved": "2026-12-11",
+   "default_locked": "Default preset, locked by the owner 2026-12-11.",
+   "response_by_class": {
+    "about": "Secondary pieces (physics/secondary.json), by class. Indoors: a small out-of-step drift and a short settle after a weight shift (owner's stage 6 diagram: earrings 2-4 deg, loops 1-2, tails 4-8, coat minimal).",
+    "earring": {
+     "drift": 1.3,
+     "shift": 2.6,
+     "lag": 0.1
+    },
+    "bow_loop": {
+     "drift": 0.6,
+     "shift": 1.3,
+     "lag": 0.08
+    },
+    "bow_tail": {
+     "drift": 1.9,
+     "shift": 3.9,
+     "lag": 0.15
+    },
+    "coat_hem": {
+     "drift": 1.0,
+     "shift": 2.4,
+     "lag": 0.22
+    },
+    "coat_sleeve": {
+     "drift": 0.55,
+     "shift": 1.3,
+     "lag": 0.15
+    },
+    "status": "draft: rig stage 6, waiting for the owner's visual approval",
+    "pendant": {
+     "drift": 0.6,
+     "shift": 1.4,
+     "lag": 0.12
+    },
+    "satchel": {
+     "drift": 0.12,
+     "shift": 0.3,
+     "lag": 0.25
+    },
+    "tassel": {
+     "drift": 1.3,
+     "shift": 3.0,
+     "lag": 0.18
+    }
+   }
+  },
+  "outdoor_breeze": {
+   "name": "outdoor_breeze",
+   "label": "Outdoor breeze",
+   "about": "Outside: a gentle breeze from one side with occasional stronger gusts. The ahoge reacts first and most; the outer side tufts more than the center bangs; every piece with its own slight delay; the hair settles gradually after each gust. Approved 2026-12-11 (hair rig V2 preview); the values here reproduce that preview exactly.",
+   "driver": {
+    "type": "wind",
+    "waves": [
+     [
+      0.55,
+      0.23,
+      0.0
+     ],
+     [
+      0.3,
+      0.51,
+      1.3
+     ],
+     [
+      0.12,
+      1.07,
+      2.1
+     ]
+    ],
+    "gusts": {
+     "width": 0.35,
+     "preview_schedule": [
+      [
+       2.6,
+       1.0
+      ],
+      [
+       6.8,
+       0.8
+      ]
+     ],
+     "live": {
+      "every_seconds": [
+       4.5,
+       9.0
+      ],
+      "strength": [
+       0.7,
+       1.0
+      ]
+     }
+    },
+    "about": "waves: [strength, cycles per second, phase], always on and summed. Gusts: a short push of the given width (seconds). preview_schedule ([time, strength]) is what the preview videos use; live is how the app spaces them at random."
+   },
+   "response": {
+    "hair_side_tuft_r": {
+     "gain": 2.0,
+     "lag": 0.1
+    },
+    "hair_side_tuft_l": {
+     "gain": 2.0,
+     "lag": 0.3
+    },
+    "hair_front_lock_r": {
+     "gain": 2.2,
+     "lag": 0.05
+    },
+    "hair_front_lock_l": {
+     "gain": 2.2,
+     "lag": 0.25
+    },
+    "hair_bangs_center": {
+     "gain": 1.4,
+     "lag": 0.15,
+     "tip_gain": 1.6,
+     "tip_lag": 0.05
+    },
+    "hair_ahoge": {
+     "gain": 4.0,
+     "lag": 0.0
+    }
+   },
+   "status": "approved",
+   "approved": "2026-12-11",
+   "response_by_class": {
+    "about": "Secondary pieces (physics/secondary.json), by class: the same breeze and gusts as the hair (owner's stage 6 diagram: earrings 4-6 deg, loops 2-3, tails 8-12, coat hem 3-5 px, sleeve ends 1-2 px); winter cardigan (owner 2026-12-12): pendant up to 4 deg, satchel 1, tassels 10).",
+    "earring": {
+     "gain": 3.1,
+     "lag": 0.1
+    },
+    "bow_loop": {
+     "gain": 1.6,
+     "lag": 0.08
+    },
+    "bow_tail": {
+     "gain": 5.5,
+     "lag": 0.15
+    },
+    "coat_hem": {
+     "gain": 3.2,
+     "lag": 0.22
+    },
+    "coat_sleeve": {
+     "gain": 1.1,
+     "lag": 0.15
+    },
+    "status": "draft: rig stage 6, waiting for the owner's visual approval",
+    "pendant": {
+     "gain": 2.05,
+     "lag": 0.12
+    },
+    "satchel": {
+     "gain": 0.6,
+     "lag": 0.25
+    },
+    "tassel": {
+     "gain": 5.2,
+     "lag": 0.18
+    }
+   }
+  }
+ },
+ "pieces": {
+  "hair_side_tuft_r": {
+   "spring": {
+    "freq": 0.8,
+    "damping": 0.35
+   }
+  },
+  "hair_side_tuft_l": {
+   "spring": {
+    "freq": 0.8,
+    "damping": 0.35
+   }
+  },
+  "hair_front_lock_r": {
+   "spring": {
+    "freq": 1.0,
+    "damping": 0.4
+   }
+  },
+  "hair_front_lock_l": {
+   "spring": {
+    "freq": 1.0,
+    "damping": 0.4
+   }
+  },
+  "hair_bangs_center": {
+   "spring": {
+    "freq": 1.1,
+    "damping": 0.45
+   },
+   "tip_spring": {
+    "freq": 2.0,
+    "damping": 0.32
+   },
+   "inertia": 0.3
+  },
+  "hair_ahoge": {
+   "spring": {
+    "freq": 2.2,
+    "damping": 0.12
+   },
+   "inertia": 2.0
+  },
+  "hair_crown_back": {
+   "about": "Stays still relative to the head; moves only when the head does (later).",
+   "static": true
+  },
+  "acc_earring_r": {
+   "class": "earring",
+   "spring": {
+    "freq": 2.2,
+    "damping": 0.55
+   },
+   "inertia": 0.6,
+   "about": "Metal star on a hoop: rigid; swings and settles in about half a second."
+  },
+  "acc_earring_l": {
+   "class": "earring",
+   "spring": {
+    "freq": 2.3,
+    "damping": 0.55
+   },
+   "inertia": 0.6
+  },
+  "acc_bow_loop_r": {
+   "class": "bow_loop",
+   "spring": {
+    "freq": 2.8,
+    "damping": 0.55
+   },
+   "about": "Loops: stiffer, quicker, settle fast."
+  },
+  "acc_bow_loop_l": {
+   "class": "bow_loop",
+   "spring": {
+    "freq": 2.9,
+    "damping": 0.55
+   }
+  },
+  "acc_bow_tail_r": {
+   "class": "bow_tail",
+   "spring": {
+    "freq": 1.6,
+    "damping": 0.38
+   },
+   "about": "Tails: softer, slower, a little more swing."
+  },
+  "acc_bow_tail_l": {
+   "class": "bow_tail",
+   "spring": {
+    "freq": 1.7,
+    "damping": 0.38
+   }
+  },
+  "coat_hem_r": {
+   "class": "coat_hem",
+   "spring": {
+    "freq": 0.55,
+    "damping": 0.85
+   },
+   "about": "Heavy wool: slow, almost no overshoot; px at the hem."
+  },
+  "coat_hem_l": {
+   "class": "coat_hem",
+   "spring": {
+    "freq": 0.58,
+    "damping": 0.85
+   }
+  },
+  "coat_sleeve_r": {
+   "class": "coat_sleeve",
+   "spring": {
+    "freq": 0.7,
+    "damping": 0.85
+   },
+   "about": "Heavy wool sleeve on a still arm: barely moves; px at the cuff."
+  },
+  "coat_sleeve_l": {
+   "class": "coat_sleeve",
+   "spring": {
+    "freq": 0.72,
+    "damping": 0.85
+   }
+  },
+  "acc_pendant": {
+   "class": "pendant",
+   "spring": {
+    "freq": 1.8,
+    "damping": 0.45
+   },
+   "about": "Winter cardigan (draft, static until approved): rigid star on a chain."
+  },
+  "acc_satchel": {
+   "class": "satchel",
+   "spring": {
+    "freq": 0.9,
+    "damping": 0.8
+   },
+   "about": "Winter cardigan (draft): rigid leather bag resting against her hip; barely swings."
+  },
+  "acc_tassel_red": {
+   "class": "tassel",
+   "spring": {
+    "freq": 1.5,
+    "damping": 0.35
+   },
+   "about": "Winter cardigan (draft): rigid cap, soft strands."
+  },
+  "acc_tassel_cream": {
+   "class": "tassel",
+   "spring": {
+    "freq": 1.6,
+    "damping": 0.35
+   }
+  }
+ },
+ "body_coupling_gain": 20.0,
+ "secondary_coupling_gain": 20.0,
+ "body": {
+  "about": "Breathing and torso movement: how much and how often. The pose file says which parts of the art are head, torso and shoulders. The head rides on the torso through a soft spring, and the hair springs (rig/physics/hair.json) feel the head's movement, so the hair responds to the body on its own. Independent of the hair presets: the same in indoor idle and outdoor breeze.",
+  "breathing": {
+   "about": "Relaxed breathing. Each breath: inhale, slower exhale, a short rest; length and depth vary a little from breath to breath. The torso rises by torso_lift_px at its top (fading to nothing at the waist), the shoulders a little more, the head by head_lift_share of the torso's rise. No chest puffing. preview_seed fixes the breaths for preview videos; the app picks them at random.",
+   "period_seconds": 4.6,
+   "period_variation": 0.12,
+   "depth_variation": 0.15,
+   "inhale_share": 0.4,
+   "rest_share": 0.1,
+   "torso_lift_px": 1.8,
+   "shoulder_extra_px": 0.3,
+   "head_lift_share": 1.0,
+   "preview_seed": 7
+  },
+  "sway": {
+   "about": "A very slow, slight lean from the hips (a few out-of-step waves, averaging to zero). head_roll_share: how much of the lean the head takes (1 = all of it; at this size less would only strain the neck).",
+   "roll_degrees": 0.12,
+   "speed_hz": [
+    0.04,
+    0.11
+   ],
+   "components": 3,
+   "head_roll_share": 1.0
+  },
+  "head": {
+   "about": "The head rides on the neck like a soft spring: it follows the shoulders with a tiny lag and no wobble.",
+   "spring": {
+    "freq": 2.5,
+    "damping": 0.9
+   }
+  }
+ },
+ "blink": {
+  "about": "Blinking: when she blinks and how each blink goes. The pose file says which art is each eye state (the open eyes are in the body art; the lid states (closing, half, closed) are patches drawn over them, under the hair). Runs on its own clock, independent of breathing and of the hair presets.",
+  "group": "eyes",
+  "blink": {
+   "about": "One blink, as in the other Star app's approved blink (owner's reference video, 2026-12-11): the lid passes closing -> half -> closed -> half -> closing, 60 ms each (300 ms), then the eyes are open again. Each step is a fixed length (seconds, [min, max]).",
+   "steps": [
+    [
+     "closing",
+     [
+      0.06,
+      0.06
+     ]
+    ],
+    [
+     "half",
+     [
+      0.06,
+      0.06
+     ]
+    ],
+    [
+     "closed",
+     [
+      0.06,
+      0.06
+     ]
+    ],
+    [
+     "half",
+     [
+      0.06,
+      0.06
+     ]
+    ],
+    [
+     "closing",
+     [
+      0.06,
+      0.06
+     ]
+    ]
+   ]
+  },
+  "interval": {
+   "about": "Seconds from the start of one blink to the next: irregular (log-normal around the median), never shorter than min or longer than max.",
+   "median_seconds": 4.4,
+   "spread": 0.45,
+   "min_seconds": 2.0,
+   "max_seconds": 9.0,
+   "first_seconds": [
+    0.8,
+    2.0
+   ]
+  },
+  "double": {
+   "about": "Now and then a second blink follows right after the first.",
+   "chance": 0.18,
+   "gap_seconds": [
+    0.09,
+    0.16
+   ]
+  },
+  "preview_seed": 1
+ },
+ "talk": {
+  "about": "Talking mouth, modelled on the other Star app (star-app-2-live, ANIMATION.md 'Idle talking mouth', rai-motion.ts): while she speaks, the mouth flaps one syllable at a time: small -> peak -> small -> closed, each step 90-120 ms. The peak is 'open', now and then 'oo', and on excited lines (two or more '!', or one '!' with a SHOUTED word) sometimes 'wide'. Once the real voice level is known, silence holds the mouth closed and quiet speech opens it only to 'small'. Blinking waits while she speaks. Closed is her resting mouth (the body art); the other shapes are patches (tools/mouth_shapes.py).",
+  "group": "mouth",
+  "step_seconds": [
+   0.09,
+   0.12
+  ],
+  "syllable": [
+   "small",
+   "PEAK",
+   "small",
+   "closed"
+  ],
+  "peak": "open",
+  "oo_chance": 0.12,
+  "wide_hype_chance": 0.4,
+  "voice_level": {
+   "silent_below": 0.04,
+   "quiet_below": 0.12
+  },
+  "pauses": {
+   "about": "Without a voice level (previews), punctuation holds the mouth closed: comma-like, then sentence ends.",
+   "comma": [
+    0.16,
+    0.26
+   ],
+   "stop": [
+    0.3,
+    0.45
+   ]
+  },
+  "blink_while_speaking": false,
+  "preview_line": "I'm fine. Your move.",
+  "preview_seed": 5
+ },
+ "drifts": {
+  "acc_bow_loop_l:main": [
+   [
+    0.37789386415912135,
+    0.14733957479106874,
+    4.431041228903883
+   ],
+   [
+    0.28352549615272665,
+    0.10576162410706924,
+    0.9520899152323059
+   ],
+   [
+    0.33858063968815194,
+    0.20879603282224823,
+    1.0684447177207326
+   ]
+  ],
+  "acc_bow_loop_r:main": [
+   [
+    0.37419078809641376,
+    0.2087544634030952,
+    3.023210180416094
+   ],
+   [
+    0.23932993773610095,
+    0.13380964553017338,
+    1.929967795916499
+   ],
+   [
+    0.3864792741674852,
+    0.2375632780211505,
+    5.438276716729632
+   ]
+  ],
+  "acc_bow_tail_l:main": [
+   [
+    0.2768535077830914,
+    0.13436161839538363,
+    3.70027820704314
+   ],
+   [
+    0.36044613465388375,
+    0.19261962037398905,
+    0.11932373982135829
+   ],
+   [
+    0.3627003575630248,
+    0.12929775949181904,
+    5.493405984903093
+   ]
+  ],
+  "acc_bow_tail_r:main": [
+   [
+    0.3654954819804458,
+    0.09286500817093266,
+    2.8317888248044745
+   ],
+   [
+    0.382784925073356,
+    0.18396949959343697,
+    2.0539035155722924
+   ],
+   [
+    0.2517195929461983,
+    0.11010042423700847,
+    2.7091009317397634
+   ]
+  ],
+  "acc_earring_l:main": [
+   [
+    0.3940873195085893,
+    0.2164490941300369,
+    1.6164152047223064
+   ],
+   [
+    0.2462718186973924,
+    0.1131039761302792,
+    0.632961270958192
+   ],
+   [
+    0.3596408617940183,
+    0.19914010137038335,
+    4.706685748570553
+   ]
+  ],
+  "acc_earring_r:main": [
+   [
+    0.34839949461072683,
+    0.22529314677501655,
+    4.120068955061219
+   ],
+   [
+    0.2969484203403401,
+    0.1988012727690248,
+    6.022379398288999
+   ],
+   [
+    0.35465208504893314,
+    0.15506951228253796,
+    4.016556382052789
+   ]
+  ],
+  "acc_pendant:main": [
+   [
+    0.3829795637848835,
+    0.15116999023776506,
+    5.3412262153081285
+   ],
+   [
+    0.28741890536821063,
+    0.11848763842313745,
+    4.720674096334654
+   ],
+   [
+    0.3296015308469059,
+    0.09715301996483816,
+    5.361422939403294
+   ]
+  ],
+  "acc_satchel:main": [
+   [
+    0.31435392152716823,
+    0.2165753251718294,
+    3.5120854755852298
+   ],
+   [
+    0.3483608179418701,
+    0.14725552638539635,
+    4.024785693161655
+   ],
+   [
+    0.33728526053096164,
+    0.1861104307344181,
+    2.9734826768858023
+   ]
+  ],
+  "acc_tassel_cream:main": [
+   [
+    0.3846631115310356,
+    0.08196083767746201,
+    1.159760488420884
+   ],
+   [
+    0.31591945466253474,
+    0.07908159729110448,
+    5.477808574264749
+   ],
+   [
+    0.29941743380642966,
+    0.08306273084435072,
+    6.239218783318471
+   ]
+  ],
+  "acc_tassel_red:main": [
+   [
+    0.2814411190031156,
+    0.09519760451193815,
+    5.005150074008039
+   ],
+   [
+    0.4036530000105456,
+    0.15211604493467856,
+    5.31711989341342
+   ],
+   [
+    0.3149058809863389,
+    0.224915730511747,
+    3.121647524416358
+   ]
+  ],
+  "body:sway": [
+   [
+    0.25248503100336156,
+    0.10661305392123374,
+    4.959252192060009
+   ],
+   [
+    0.30719522306930136,
+    0.05133874553264443,
+    2.8836452208954126
+   ],
+   [
+    0.440319745927337,
+    0.10032207548844217,
+    4.855248607596453
+   ]
+  ],
+  "coat_hem_l:main": [
+   [
+    0.34978233178476126,
+    0.14510981955709423,
+    4.6125262610283215
+   ],
+   [
+    0.32107817386025705,
+    0.20759880375279324,
+    1.88179183857354
+   ],
+   [
+    0.32913949435498163,
+    0.1347753817492992,
+    6.119319278492644
+   ]
+  ],
+  "coat_hem_r:main": [
+   [
+    0.3442757588494805,
+    0.16880089017683475,
+    3.1765416687083823
+   ],
+   [
+    0.3710959932487253,
+    0.22846038511754743,
+    5.5799719298137385
+   ],
+   [
+    0.2846282479017943,
+    0.15995921091364002,
+    4.3288079832095265
+   ]
+  ],
+  "coat_sleeve_l:main": [
+   [
+    0.28554606029399665,
+    0.14129110926917943,
+    3.109166256350693
+   ],
+   [
+    0.376826485761891,
+    0.20273824274969285,
+    4.323102142378009
+   ],
+   [
+    0.3376274539441124,
+    0.12577489348082824,
+    6.175075746795447
+   ]
+  ],
+  "coat_sleeve_r:main": [
+   [
+    0.4242197827462405,
+    0.11990447813587865,
+    2.0774585800788987
+   ],
+   [
+    0.34507552982466694,
+    0.17764524025811773,
+    4.478086500215136
+   ],
+   [
+    0.23070468742909245,
+    0.19470012575849494,
+    6.0592282356543095
+   ]
+  ],
+  "hair_ahoge:main": [
+   [
+    0.3690053224813492,
+    0.13278085913550958,
+    0.3259936520267926
+   ],
+   [
+    0.29948128155793025,
+    0.15025756583208855,
+    4.4294962892216665
+   ],
+   [
+    0.3315133959607206,
+    0.19656076251741672,
+    0.7793731062870324
+   ]
+  ],
+  "hair_bangs_center:main": [
+   [
+    0.37628983449429165,
+    0.21505128786771074,
+    3.950518400353383
+   ],
+   [
+    0.36871008068777483,
+    0.17287809548357258,
+    4.818287864578783
+   ],
+   [
+    0.2550000848179335,
+    0.07580390758313503,
+    2.7993780545867217
+   ]
+  ],
+  "hair_bangs_center:tip": [
+   [
+    0.37939725903804905,
+    0.20825842461610175,
+    1.6262775602303239
+   ],
+   [
+    0.3545549159088298,
+    0.19672668695207093,
+    3.0912333256864035
+   ],
+   [
+    0.26604782505312113,
+    0.12761554857472007,
+    2.1260661313529075
+   ]
+  ],
+  "hair_front_lock_l:main": [
+   [
+    0.3095312358806509,
+    0.22996484863416336,
+    5.421628708367406
+   ],
+   [
+    0.3892690967205484,
+    0.13365572256515157,
+    5.1140509213288485
+   ],
+   [
+    0.30119966739880066,
+    0.21607285162664516,
+    2.3771563810098515
+   ]
+  ],
+  "hair_front_lock_r:main": [
+   [
+    0.29769215853926734,
+    0.16827576222837817,
+    4.715696849224133
+   ],
+   [
+    0.4228742677058397,
+    0.06245364506201658,
+    4.758103269639781
+   ],
+   [
+    0.27943357375489297,
+    0.12974468220522434,
+    4.284764767592722
+   ]
+  ],
+  "hair_side_tuft_l:main": [
+   [
+    0.34918757027821495,
+    0.10033853737941352,
+    3.6084468873866844
+   ],
+   [
+    0.32932417201929565,
+    0.10557820206633986,
+    6.21949481126909
+   ],
+   [
+    0.3214882577024893,
+    0.0768095223794504,
+    3.0219493659393755
+   ]
+  ],
+  "hair_side_tuft_r:main": [
+   [
+    0.3467895382887371,
+    0.19272572600691185,
+    5.73673043799834
+   ],
+   [
+    0.3546797249303008,
+    0.21033461948702964,
+    5.18172460387448
+   ],
+   [
+    0.2985307367809621,
+    0.22334091459785665,
+    4.048242176995936
+   ]
+  ]
+ },
+ "preview_breaths": [
+  [
+   4.405511372375811,
+   0.8952547521773506
+  ],
+  [
+   4.7666316582359975,
+   0.8717308860002628
+  ],
+  [
+   4.639613732754585,
+   0.9597066750737757
+  ],
+  [
+   4.112030812951276,
+   1.002230719956826
+  ],
+  [
+   4.089395206919951,
+   0.9800937050987157
+  ],
+  [
+   4.125120387626379,
+   0.8772139040031595
+  ],
+  [
+   4.516669184813335,
+   1.0980556374016115
+  ],
+  [
+   4.184677365109208,
+   0.9169716893821044
+  ],
+  [
+   4.7406862775357705,
+   1.1343126827371017
+  ],
+  [
+   4.6851216552737185,
+   0.969004142395234
+  ],
+  [
+   5.125785636574584,
+   0.8639748041853269
+  ],
+  [
+   4.995749178789741,
+   0.9368827858995029
+  ],
+  [
+   4.207257612026611,
+   0.8853376714235105
+  ],
+  [
+   4.388563933808535,
+   1.0948379077360095
+  ],
+  [
+   4.247521923436027,
+   1.0244800490987398
+  ],
+  [
+   4.753360469694506,
+   0.9617192628177194
+  ],
+  [
+   4.652709890143351,
+   0.8688366924919969
+  ],
+  [
+   4.11379969164272,
+   0.911787613845798
+  ],
+  [
+   4.799161570392691,
+   0.9782776917008209
+  ],
+  [
+   4.394818476095978,
+   1.0256685590522916
+  ],
+  [
+   4.548315551513336,
+   0.9399300990591047
+  ],
+  [
+   4.924994947600831,
+   1.0596983301188714
+  ],
+  [
+   4.3174825478372565,
+   1.0223271130776013
+  ],
+  [
+   4.6278169402078415,
+   1.1125412486720287
+  ],
+  [
+   4.853307599540895,
+   0.936381329467056
+  ],
+  [
+   5.130113031631811,
+   0.8854197334764886
+  ],
+  [
+   4.50960759525089,
+   1.0771422788695748
+  ],
+  [
+   4.215790926265197,
+   0.9966889301427417
+  ],
+  [
+   4.091284811780371,
+   1.0504647569603185
+  ],
+  [
+   4.892086236298946,
+   1.0219077820832152
+  ],
+  [
+   5.0145275042613005,
+   0.944124253854429
+  ],
+  [
+   4.81560608436612,
+   1.0283109631315055
+  ],
+  [
+   4.688204305527871,
+   0.986861599390424
+  ],
+  [
+   4.975324429685845,
+   1.1334043285323812
+  ],
+  [
+   4.571404564511288,
+   1.0492456616424024
+  ],
+  [
+   4.1149790480673305,
+   1.060447606391327
+  ],
+  [
+   4.762430255398546,
+   1.1479287818399901
+  ],
+  [
+   4.9554049644171245,
+   0.9353786596282447
+  ],
+  [
+   4.4739137524611685,
+   1.0505958147652565
+  ],
+  [
+   4.072909472573369,
+   0.9885085858899297
+  ],
+  [
+   4.233525410312825,
+   0.8851287383445196
+  ],
+  [
+   4.113085678941767,
+   1.0804698965417563
+  ],
+  [
+   4.190791605108627,
+   0.9242844501090743
+  ],
+  [
+   4.479608472259082,
+   1.1114265922378899
+  ],
+  [
+   4.136961756524952,
+   0.9847562202847993
+  ],
+  [
+   4.654581659695016,
+   1.1150151479324537
+  ],
+  [
+   4.952484940970658,
+   1.1091953409095545
+  ],
+  [
+   4.355376855223342,
+   0.9745889551635096
+  ],
+  [
+   4.4440833665261135,
+   1.115257848159465
+  ],
+  [
+   5.105335249176246,
+   0.8952762717373327
+  ],
+  [
+   4.242544372253368,
+   0.9195870600458608
+  ],
+  [
+   4.30560303638367,
+   0.9954888191024069
+  ],
+  [
+   4.698392348120409,
+   0.9288239857895614
+  ],
+  [
+   4.0525193381371105,
+   0.9756839503375984
+  ],
+  [
+   4.455655944475777,
+   1.0199023671119176
+  ],
+  [
+   5.100220109779705,
+   1.0571480971407934
+  ],
+  [
+   4.617102542110139,
+   1.0352778248227383
+  ],
+  [
+   4.794524891024249,
+   0.866197867967137
+  ],
+  [
+   5.041084443103978,
+   1.0839908472118218
+  ],
+  [
+   5.013462555284462,
+   1.0893619363589697
+  ],
+  [
+   4.48118631320796,
+   0.9696936496960818
+  ],
+  [
+   4.162304951456197,
+   1.0402868697057128
+  ],
+  [
+   4.11672159506703,
+   0.8702042847529075
+  ],
+  [
+   4.278474556732565,
+   0.8986909563316292
+  ],
+  [
+   4.423419232064507,
+   0.8657726811670801
+  ],
+  [
+   4.048257543219098,
+   0.8953794796838284
+  ],
+  [
+   4.160016662296946,
+   0.9590829766103713
+  ],
+  [
+   4.076152978879424,
+   1.112299713212146
+  ],
+  [
+   4.72593216251848,
+   0.8945651455992675
+  ],
+  [
+   4.326492563239013,
+   0.9542168638161105
+  ],
+  [
+   4.450036437239223,
+   0.8868526692286585
+  ],
+  [
+   4.985226366839014,
+   1.1479308165114142
+  ],
+  [
+   4.562452362912566,
+   0.9951503969248808
+  ],
+  [
+   4.142816666358007,
+   0.8806562850244506
+  ],
+  [
+   4.426269965420274,
+   0.929427067515154
+  ],
+  [
+   4.963056337446202,
+   0.8984315831579295
+  ],
+  [
+   4.073497676033954,
+   1.1352956718624105
+  ],
+  [
+   4.631196164126505,
+   0.8939807616697272
+  ],
+  [
+   4.647662358173854,
+   0.8581127474266506
+  ],
+  [
+   4.63103282279589,
+   1.143550372815692
+  ]
+ ]
+}

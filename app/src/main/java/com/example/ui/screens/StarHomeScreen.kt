@@ -5,8 +5,6 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,8 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.data.model.Sender
 import com.example.ui.components.MarkdownText
-import com.example.ui.components.StaraiMascot
-import com.example.ui.components.StaraiMood
 import com.example.ui.theme.auraBackground
 import com.example.viewmodel.AuraViewModel
 import com.example.voice.VoiceState
@@ -66,26 +62,26 @@ object StarHomeTalk {
 }
 
 /**
- * Star's home: the first thing the app shows. Her chibi body, her name, and two ways to reach her.
+ * Star's home: the first thing the app shows. Her adult body in the outfit she chose (animated: she breathes,
+ * blinks, her hair and accessories move, and she talks as her reply is read aloud), her name, and two ways to reach her.
  * Talk keeps you here: she listens (your words show as you speak), the message sends by itself when
  * you stop, and her reply appears under her and is read aloud. Anything she proposes still waits for
  * approval in Chat. Type opens Chat.
  *
- * Her body shows her current mood (thinking while she writes, a reaction for a few seconds, asleep
- * late at night). Tapping her gets a small reaction.
+ * The adult art has no mood expressions yet, so her mood isn't shown here; the chibi (with moods)
+ * stays in her apartment.
  */
 @Composable
 fun StarHomeScreen(viewModel: AuraViewModel) {
     val context = LocalContext.current
     val identity by viewModel.identity.collectAsState()
-    val mood by viewModel.staraiMood.collectAsState()
-    val mascotOn by viewModel.mascotEnabled.collectAsState()
     val voiceState by viewModel.voiceManager.voiceState.collectAsState()
     val generating by viewModel.isGenerating.collectAsState()
     val streaming by viewModel.currentStreamingText.collectAsState()
     val messages by viewModel.chatMessages.collectAsState()
     val name = identity.name.ifBlank { "Starai" }
-    val shown = if (mascotOn) mood else StaraiMood.CONTENT
+    val wardrobe by viewModel.wardrobe.collectAsState()
+    val utterance by viewModel.voiceManager.utterance.collectAsState()
 
     // One exchange at a time: what you said, and when it was sent (her reply is the first one after it).
     var heard by rememberSaveable { mutableStateOf("") }
@@ -135,16 +131,14 @@ fun StarHomeScreen(viewModel: AuraViewModel) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            StaraiMascot(
-                mood = shown,
-                size = if (sentAt == null) 240.dp else 180.dp,
+            // Her adult form, in the outfit she chose (Starai's closet). Tall full-body art, so it's sized by height.
+            com.example.rig.StarRig(
+                outfit = wardrobe.outfit.key,
+                utterance = utterance,
+                contentDescription = "$name in the ${wardrobe.outfit.title.lowercase()}",
                 modifier = Modifier
+                    .height(if (sentAt == null) 420.dp else 280.dp)
                     .testTag("star_home_body")
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClickLabel = "Poke $name"
-                    ) { if (mascotOn) viewModel.reactMascot(StaraiMood.SMUG) }
             )
             Spacer(Modifier.height(12.dp))
             Text(

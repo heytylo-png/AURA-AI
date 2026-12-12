@@ -50,6 +50,24 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
 
     private var speechRecognizer: SpeechRecognizer? = null
 
+    /**
+     * What she is saying aloud right now (null when silent), for her animated mouth. A reply in the ElevenLabs
+     * voice first appears without its [Utterance.envelope] and is replaced (same id) once the audio's loudness
+     * has been decoded; [Utterance.clock] is where playback is (seconds), so the mouth stays on the voice.
+     */
+    data class Utterance(
+        val id: Long,
+        val text: String,
+        val envelope: VoiceEnvelope? = null,
+        val clock: (() -> Double?)? = null,
+    )
+
+    private val _utterance = MutableStateFlow<Utterance?>(null)
+    val utterance: StateFlow<Utterance?> = _utterance.asStateFlow()
+    private val utteranceIds = java.util.concurrent.atomic.AtomicLong()
+    @Volatile private var ttsText: String? = null
+    private val playerLock = Any()
+
     init {
         try {
             tts = TextToSpeech(context.applicationContext, this)
@@ -76,14 +94,17 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
                 _voiceState.value = VoiceState.SPEAKING
+                ttsText?.let { _utterance.value = Utterance(utteranceIds.incrementAndGet(), it) }
             }
 
             override fun onDone(utteranceId: String?) {
                 _voiceState.value = VoiceState.IDLE
+                _utterance.value = null
             }
 
             override fun onError(utteranceId: String?) {
                 _voiceState.value = VoiceState.IDLE
+                _utterance.value = null
             }
         })
     }
@@ -98,6 +119,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
         tts?.setPitch(pitch)
         tts?.setSpeechRate(speed)
         val utteranceId = "aura_tts_${System.currentTimeMillis()}"
+        ttsText = text
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         return true
     }
@@ -107,26 +129,46 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
     private var playingFile: java.io.File? = null
 
     private fun releasePlayer() {
-        player?.let { runCatching { it.stop() }; it.release() }
-        player = null
+        synchronized(playerLock) {
+            player?.let { runCatching { it.stop() }; it.release() }
+            player = null
+        }
         playingFile?.delete()
         playingFile = null
+        if (_utterance.value?.clock != null) _utterance.value = null
     }
 
-    /** Plays a downloaded reply (ElevenLabs voice). Returns false if the file can't be played. */
-    fun playAudio(file: java.io.File): Boolean {
+    /** Where the reply being played is (seconds), or null when nothing plays. Safe from any thread. */
+    private fun playbackSeconds(mp: android.media.MediaPlayer): Double? = synchronized(playerLock) {
+        if (player !== mp) null else runCatching { mp.currentPosition / 1000.0 }.getOrNull()
+    }
+
+    /**
+     * Plays a downloaded reply (ElevenLabs voice). [text] is what it says (for her mouth). Returns false if the
+     * file can't be played.
+     */
+    fun playAudio(file: java.io.File, text: String = ""): Boolean {
         stopSpeaking()
         stopListening()
         playingFile = file
         return try {
-            player = android.media.MediaPlayer().apply {
+            val mp = android.media.MediaPlayer().apply {
                 setDataSource(file.absolutePath)
                 setOnCompletionListener { if (player === it) releasePlayer() else it.release(); _voiceState.value = VoiceState.IDLE }
                 setOnErrorListener { mp, _, _ -> if (player === mp) releasePlayer() else mp.release(); _voiceState.value = VoiceState.IDLE; true }
                 prepare()
-                start()
             }
+            synchronized(playerLock) { player = mp }
+            mp.start()
             _voiceState.value = VoiceState.SPEAKING
+            val id = utteranceIds.incrementAndGet()
+            val clock = { playbackSeconds(mp) }
+            _utterance.value = Utterance(id, text, null, clock)
+            // her mouth follows the real voice once its loudness is known (a moment after playback starts)
+            Thread({
+                val env = VoiceEnvelope.decode(file)
+                if (env != null && _utterance.value?.id == id) _utterance.value = Utterance(id, text, env, clock)
+            }, "VoiceEnvelope").apply { isDaemon = true }.start()
             true
         } catch (e: Exception) {
             Log.w(TAG, "Couldn't play reply audio", e)
@@ -141,6 +183,8 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
         if (tts?.isSpeaking == true) {
             tts?.stop()
         }
+        ttsText = null
+        _utterance.value = null
         if (_voiceState.value == VoiceState.SPEAKING) {
             _voiceState.value = VoiceState.IDLE
         }
