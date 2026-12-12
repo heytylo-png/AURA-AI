@@ -244,11 +244,15 @@ class RigGlRenderer {
         val n = c.regions.size
         GLES30.glUniform1i(loc("uClothN"), n)
         GLES30.glUniform4i(loc("uClothBox"), c.box[0], c.box[1], c.box[2] - c.box[0], c.box[3] - c.box[1])
-        GLES30.glUniform1fv(loc("uClothV"), n, FloatArray(n) { (m.angle(c.regions[it].id, "main") * c.regions[it].sign).toFloat() }, 0)
-        GLES30.glUniform1fv(loc("uClothFrom"), n, FloatArray(n) { c.regions[it].fromY.toFloat() }, 0)
-        GLES30.glUniform1fv(loc("uClothTo"), n, FloatArray(n) { c.regions[it].toY.toFloat() }, 0)
-        GLES30.glUniform1fv(loc("uClothSoft"), n, FloatArray(n) { c.regions[it].softStart.toFloat() }, 0)
-        GLES30.glUniform1fv(loc("uClothRigid"), n, FloatArray(n) { (c.regions[it].rigidRow ?: 1e9).toFloat() }, 0)
+        // one element at a time, each by its own name: the most portable way to fill uniform arrays
+        // (the emulator's GL translation drops the later elements of a whole-array upload)
+        c.regions.forEachIndexed { i, r ->
+            GLES30.glUniform1f(loc("uClothV[$i]"), (m.angle(r.id, "main") * r.sign).toFloat())
+            GLES30.glUniform1f(loc("uClothFrom[$i]"), r.fromY.toFloat())
+            GLES30.glUniform1f(loc("uClothTo[$i]"), r.toY.toFloat())
+            GLES30.glUniform1f(loc("uClothSoft[$i]"), r.softStart.toFloat())
+            GLES30.glUniform1f(loc("uClothRigid[$i]"), (r.rigidRow ?: 1e9).toFloat())
+        }
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, outfit.clothMask)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
