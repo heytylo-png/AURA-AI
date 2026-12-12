@@ -21,7 +21,8 @@ are their own layer above, so nothing needs tapering here.
 
 Writes parts/face_blink_closing.png, face_blink_half.png, face_blink_closed.png (patches on the
 canvas, drawn over the open eyes and under the hair) and previews/blink_lids.png.
-Run from the repo root after tools/eyes.py build:  python3 art/starai-rig/tools/blink_lids.py
+Run from the repo root after tools/eyes.py build:  python3 art/starai-rig/tools/blink_lids.py [painter_coat|cardigan]
+(cardigan: after tools/cardigan_face.py build; writes outfits/cardigan/face_blink_*.png)
 """
 import os
 
@@ -72,6 +73,41 @@ EYES = {
           "thick": [(557, 0.6), (561, 2.5), (566, 4.5), (572, 5.5), (580, 6.5), (590, 7.5), (600, 8), (610, 8),
                     (616, 8.5), (621, 9)],
           "highlight": (576, 583, 296)},
+}
+
+
+# The cozy cardigan's eyes (drawn differently from the coat's), traced on its master, same conventions.
+# Her left eye's outer corner sits under the front lock of hair, which is drawn above the lids.
+EYES_CARDIGAN = {
+    "r": {"box": (410, 265, 500, 315), "outer": "left",
+          "open": [(418, 281), (424, 276), (432, 273), (440, 272), (450, 273), (460, 275), (470, 277), (480, 280),
+                   (487, 285), (490, 291), (488, 297), (483, 301), (475, 305), (465, 307), (455, 307), (446, 305),
+                   (438, 301), (431, 296), (426, 291), (421, 286)],
+          "lid": [(426, 288), (432, 284), (440, 281.5), (448, 280), (456, 279.5), (464, 280), (472, 281.5),
+                  (479, 283.5), (485, 287), (490, 291)],
+          "closed": [(426, 288.3), (432, 293), (440, 297.5), (448, 300.5), (456, 302), (464, 301.8), (472, 300),
+                     (479, 297.5), (485, 294), (490, 291)],
+          "thick": [(426, 11), (435, 10), (445, 9), (455, 8), (465, 6.5), (475, 5), (483, 3.5), (488, 1.8), (490, 0.6)],
+          "highlight": (458, 466, 285)},
+    "l": {"box": (543, 255, 625, 302), "outer": "right",
+          "open": [(553, 286), (551, 281), (556, 277), (562, 273), (570, 268), (580, 264), (590, 261.5), (600, 260.5),
+                   (610, 261.5), (618, 264.5), (619, 270), (614, 273), (609, 279), (603, 285.5), (597, 290.5),
+                   (590, 294), (582, 295.5), (572, 296), (562, 294.5), (556, 291)],
+          "lid": [(553, 286), (556, 281.5), (563, 276.5), (572, 273), (582, 270.2), (592, 268), (602, 267.2),
+                  (611, 268.5), (616, 270)],
+          "closed": [(553, 286.3), (558, 289), (566, 291.5), (575, 293), (585, 293.3), (594, 292), (602, 289),
+                     (609, 284), (613, 279), (616, 270.5)],
+          "thick": [(553, 0.6), (558, 2.5), (565, 4.5), (575, 6), (585, 7.5), (595, 8), (605, 8.5), (612, 9), (616, 9)],
+          "highlight": (569, 574, 277)},
+}
+OUTFITS = {
+    "painter_coat": {"body": ("outfits", "painter_coat", "under_hair.png"), "eyes": EYES, "out": "parts/face_blink_{}.png",
+                     "cheeks": [(334, 344, 440, 470), (328, 338, 575, 605)], "sheet": (386, 262, 660, 340),
+                     "preview": "previews/blink_lids.png"},
+    "cardigan": {"body": ("outfits", "cardigan", "under_clean.png"), "eyes": EYES_CARDIGAN, "out": "outfits/cardigan/face_blink_{}.png",
+                 "grain_scale": 0.6,
+                 "cheeks": [(312, 322, 440, 470), (306, 316, 570, 600)], "sheet": (400, 250, 665, 325),
+                 "preview": "previews/cardigan_blink_lids.png"},
 }
 
 
@@ -333,28 +369,31 @@ def patch(img, frame, changed):
     return p
 
 
-def main():
-    global GRAIN
-    body = cv2.imread(path("outfits", "painter_coat", "under_hair.png"), cv2.IMREAD_UNCHANGED)
+def main(outfit="painter_coat"):
+    global GRAIN, EYES
+    cfg = OUTFITS[outfit]
+    EYES = cfg["eyes"]
+    body = cv2.imread(path(*cfg["body"]), cv2.IMREAD_UNCHANGED)
     img = body[..., :3].astype(np.float32)
     # skin grain: high-pass spread of her plain cheek under each eye (as the other app's painter does)
-    cheeks = [img[334:344, 440:470], img[328:338, 575:605]]
-    GRAIN = np.mean([(c - cv2.GaussianBlur(c, (0, 0), 1.2)).reshape(-1, 3).std(0) for c in cheeks], 0)
+    cheeks = [img[y0:y1, x0:x1] for (y0, y1, x0, x1) in cfg["cheeks"]]
+    GRAIN = np.mean([(c - cv2.GaussianBlur(c, (0, 0), 1.2)).reshape(-1, 3).std(0) for c in cheeks], 0) * cfg.get("grain_scale", 1.0)
     geo = {e: eye_geometry(spec) for e, spec in EYES.items()}
     rng = np.random.default_rng(807)
     frames = {}
     for which in ("closing", "half", "closed"):
         f, ch = paint(img, which, geo, rng)
         frames[which] = f
-        cv2.imwrite(path("parts", f"face_blink_{which}.png"), patch(img, f, ch))
+        cv2.imwrite(path(cfg["out"].format(which)), patch(img, f, ch))
     # proof sheet: the eye area of open, closing, half, closed at 3x
-    x0, y0, x1, y1 = 386, 262, 660, 340
+    x0, y0, x1, y1 = cfg["sheet"]
     tiles = [img] + [frames[k] for k in ("closing", "half", "closed")]
     sheet = np.vstack([cv2.resize(np.clip(t[y0:y1, x0:x1], 0, 255).astype(np.uint8), None, fx=3, fy=3,
                                   interpolation=cv2.INTER_CUBIC) for t in tiles])
-    cv2.imwrite(path("previews", "blink_lids.png"), sheet)
-    print("painted closing, half and closed lids onto her open eyes")
+    cv2.imwrite(path(cfg["preview"]), sheet)
+    print(f"painted closing, half and closed lids onto her open eyes ({outfit})")
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    main(sys.argv[1] if len(sys.argv) > 1 else "painter_coat")

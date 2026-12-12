@@ -176,14 +176,19 @@ def check_blink(index, pose, physics, presets, body):
               f"(0 = independent, 1 = always at the same point; ~{1 / np.sqrt(len(starts)):.2f} expected by chance)")
 
 
-# the owner's stage 6 diagram (2026-12-11): largest swing per preset (degrees; coat in px)
+# the owner's stage 6 diagram (2026-12-11): largest swing per preset (degrees; coat in px); winter pieces
+# (owner 2026-12-12): pendant 4, satchel 1, tassels 10. Run a pose with RIG_POSE=poses/<pose>.json.
 LIMITS = {
-    ("indoor_idle", "full"): {"earring": (2, 4), "bow_loop": (1, 2), "bow_tail": (4, 8), "coat_hem": (0.5, 2), "coat_sleeve": (0.3, 2)},
-    ("outdoor_breeze", "full"): {"earring": (4, 6), "bow_loop": (2, 3), "bow_tail": (8, 12), "coat_hem": (3, 5), "coat_sleeve": (1, 2)},
-    ("indoor_idle", "reduced"): {"earring": (0, 1), "bow_loop": (0, 1), "bow_tail": (0, 2), "coat_hem": (0, 2), "coat_sleeve": (0, 2)},
-    ("outdoor_breeze", "reduced"): {"earring": (0, 1), "bow_loop": (0, 1), "bow_tail": (0, 2), "coat_hem": (0, 2), "coat_sleeve": (0, 2)},
-    ("indoor_idle", "off"): {c: (0, 0) for c in ("earring", "bow_loop", "bow_tail", "coat_hem", "coat_sleeve")},
-    ("outdoor_breeze", "off"): {c: (0, 0) for c in ("earring", "bow_loop", "bow_tail", "coat_hem", "coat_sleeve")},
+    ("indoor_idle", "full"): {"earring": (2, 4), "bow_loop": (1, 2), "bow_tail": (4, 8), "coat_hem": (0.5, 2), "coat_sleeve": (0.3, 2),
+                              "pendant": (0.5, 4), "satchel": (0.1, 1), "tassel": (1, 10)},
+    ("outdoor_breeze", "full"): {"earring": (4, 6), "bow_loop": (2, 3), "bow_tail": (8, 12), "coat_hem": (3, 5), "coat_sleeve": (1, 2),
+                                 "pendant": (2, 4), "satchel": (0.4, 1), "tassel": (6, 10)},
+    ("indoor_idle", "reduced"): {"earring": (0, 1), "bow_loop": (0, 1), "bow_tail": (0, 2), "coat_hem": (0, 2), "coat_sleeve": (0, 2),
+                                 "pendant": (0, 1), "satchel": (0, 1), "tassel": (0, 2)},
+    ("outdoor_breeze", "reduced"): {"earring": (0, 1), "bow_loop": (0, 1), "bow_tail": (0, 2), "coat_hem": (0, 2), "coat_sleeve": (0, 2),
+                                    "pendant": (0, 1), "satchel": (0, 1), "tassel": (0, 2)},
+    ("indoor_idle", "off"): {c: (0, 0) for c in ("earring", "bow_loop", "bow_tail", "coat_hem", "coat_sleeve", "pendant", "satchel", "tassel")},
+    ("outdoor_breeze", "off"): {c: (0, 0) for c in ("earring", "bow_loop", "bow_tail", "coat_hem", "coat_sleeve", "pendant", "satchel", "tassel")},
 }
 
 
@@ -204,6 +209,8 @@ def check_secondary(index, pose, physics, presets, body, layers):
                 worst[c] = max(worst.get(c, 0.0), float(np.abs(v).max()))
         row = []
         for c, (lo, hi) in lim.items():
+            if c not in worst:                 # this pose has no piece of that class
+                continue
             ok = worst[c] <= hi + 1e-9 and (worst[c] >= lo or lo == 0)
             bad += not ok
             unit = "px" if c.startswith("coat") else "deg"

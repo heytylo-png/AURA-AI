@@ -68,9 +68,9 @@ def load_json(*parts):
     return json.load(open(os.path.join(*parts)))
 
 
-def load_rig():
+def load_rig(pose_file=None):
     index = load_json(RIG, "index.json")
-    pose = load_json(RIG, index["pose"])
+    pose = load_json(RIG, pose_file or os.environ.get("RIG_POSE") or index["pose"])
     physics = load_json(RIG, index["physics"])
     if "secondary" in index:          # accessories and clothing: same spring model, own file
         sec = load_json(RIG, index["secondary"])
@@ -477,14 +477,15 @@ class Layer:
             mx[cy0 - y0:cy1 - y0, cx0 - x0:cx1 - x0] += off
         return mx, my
 
-    def draw(self, angle, tip_angle, motion, i, rig_body):
+    def draw(self, angle, tip_angle, motion, i, rig_body, carry=None):
         x0, y0, x1, y1 = self.box
         head_moves = motion is not None and self.on_head
         torso_moves = motion is not None and self.on_torso
         swings = self.moves and (abs(angle) > 1e-4 or abs(tip_angle) > 1e-4)
+        carried = carry is not None and abs(carry[1]) > 1e-4
         if self.spec["id"] == "body" and motion is not None:
             mx, my = self.body_maps(rig_body, motion, i)
-        elif head_moves or swings or torso_moves:
+        elif head_moves or swings or torso_moves or carried:
             if head_moves:
                 qx, qy = head_inverse(self.gx, self.gy, motion, i)
             elif torso_moves:              # carried rigidly by the torso at its anchor (e.g. the bow at the collar)
@@ -492,6 +493,11 @@ class Layer:
                 qx, qy = self.gx - tdx, self.gy - tdy
             else:
                 qx, qy = self.gx, self.gy
+            if carried:                    # undo the swing of what it hangs from, about that piece's pivot
+                (cpx, cpy), ca = carry
+                c0, s0 = math.cos(-math.radians(ca)), math.sin(-math.radians(ca))
+                ddx, ddy = qx - cpx, qy - cpy
+                qx, qy = cpx + c0 * ddx - s0 * ddy, cpy + s0 * ddx + c0 * ddy
             if swings:
                 px, py = self.pivot
                 dx, dy = qx - px, qy - py
@@ -617,9 +623,14 @@ def render_layers(layers, angles, motion, i, rig_body, states=None):
             seq = states.get(group) if states is not None else None
             if seq is None or seq[i] != name:       # no track for this group (e.g. not speaking): rest state
                 continue
-        main, tip = angles.get(L.spec["id"], (None, None))
+        main, tip = angles.get(L.spec.get("follows", L.spec["id"]), (None, None))
+        carry = None
+        if "hangs_from" in L.spec:                 # carried by what it hangs from (a tassel on the satchel)
+            pm_, _ = angles.get(L.spec["hangs_from"], (None, None))
+            if pm_ is not None:
+                carry = (L.spec["hangs_from_pivot"], pm_[i])
         out.append((L.box,) + L.draw(main[i] if main is not None else 0.0, tip[i] if tip is not None else 0.0,
-                                     motion, i, rig_body))
+                                     motion, i, rig_body, carry))
     return out
 
 
@@ -651,7 +662,7 @@ def simulate_all(index, pose, physics, presets, body, timeline, motion, seconds,
     gain = physics.get("body_coupling", {}).get("gain", 0.0)
     sec_gain = physics.get("secondary_coupling", {}).get("gain", gain)
     angles, detail = {}, {}
-    swingers = [L for L in pose["layers"] if "pivot" in L and not pieces.get(L["id"], {}).get("static")]
+    swingers = [L for L in pose["layers"] if "pivot" in L and "follows" not in L and not pieces.get(L["id"], {}).get("static")]
     cloth_specs = [dict(r, cloth=True) for r in pose.get("cloth", {}).get("regions", [])]
     for L in swingers + cloth_specs:
         ph = pieces[L["id"]]
@@ -757,9 +768,10 @@ def main():
     ap.add_argument("--say", default=None, help="a line she speaks (mouth flaps by syllable), e.g. \"I'm fine. Your move.\"")
     ap.add_argument("--say-at", type=float, default=1.0, help="when she starts speaking (seconds)")
     ap.add_argument("--mouth-track", default=None, help="JSON [[seconds, state], ...] to drive the mouth directly")
+    ap.add_argument("--pose", default=None, help="pose file under rig/ (default: the index's pose), e.g. poses/cardigan_front.json")
     args = ap.parse_args()
 
-    index, pose, physics, presets, body = load_rig()
+    index, pose, physics, presets, body = load_rig(args.pose)
     if args.timeline:
         timeline = [(s.split("@")[0], float(s.split("@")[1])) for s in args.timeline.split(",")]
     else:
@@ -780,7 +792,7 @@ def main():
         full = (0, 0) + tuple(pose["canvas"])
         rest_layers = [Layer(s, pose["canvas"], full) for s in pose["layers"]]
         rest = composite(render_layers(rest_layers, {}, None, 0, None), np.array(bgs["master_grey"][::-1], np.float32), full)
-        master = cv2.imread(os.path.join(ROOT, "base", "base_painter_coat.png")).astype(np.float32)
+        master = cv2.imread(os.path.join(ROOT, pose.get("validation", {}).get("master", "base/base_painter_coat.png"))).astype(np.float32)
         diff = np.abs(rest - master).max(-1)
         print(f"rest pose vs original: mean difference {diff.mean():.3f} (0-255 scale); "
               f"pixels off by more than 24: {(diff > 24).sum()} of {diff.size}")
