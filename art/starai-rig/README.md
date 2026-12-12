@@ -30,6 +30,18 @@ Examples: `eye_white_l.png`, `eye_iris_l.png`, `eye_lid_l_closed.png`, `mouth_sh
 - Areas hidden behind other pieces are painted in (for example, the neck under the hair), so nothing shows a hole when a piece moves.
 - Each piece is listed in `manifest.json` with what it is, what it sits on top of, where it turns from, and whether it's approved.
 
+## Asset validation (permanent requirements, owner 2026-12-11)
+
+These apply to every outfit, pose and animated accessory, now and in the future. `tools/validate_assets.py` checks them for every pose in `rig/index.json` (or the pose files named) and fails if any is broken; CI runs it, with `tools/check_rig.py`, on every pull request that touches `art/starai-rig` (`.github/workflows/rig-validate.yml`). A new pose names its approved original and the height below which the figure must be solid in its `validation` block.
+
+1. **Interior artwork stays fully opaque.** Inside the figure, below the neck, no pixel of her may be see-through. (Above the neck, gaps between hair strands are real background.)
+2. **Background removal never erases light details:** white trim, stripes, metallic and button highlights, pale stains. They are checked on their own, over black, against the approved original, so a hole can't hide behind a grey background.
+3. **No duplicate artwork under animated accessories.** Whatever is drawn under a piece that moves on its own (earrings, bow, future accessories) must not contain a copy of it, or the copy shows as a ghost when it moves.
+4. **Test at maximum displacement.** Every movable accessory and cloth region is moved to the largest swing its limits allow, both ways: nothing it uncovers may look like it, and no see-through pixel may open inside the figure.
+5. **The assembled resting rig matches the approved original** (mean difference at most 1.0 on a 0–255 scale; at most 0.05% of pixels off by more than 24).
+6. **Full-body previews on light and dark backgrounds**, not just face close-ups: the validator writes `previews/validate_<pose>_full.png` (rest and maximum displacement, light and dark), and every motion preview set includes a full-body light | dark render.
+7. **Regenerating the assets must not bring a problem back.** The fixes live in the tools (`clean_under.py` keeps the interior solid with its own colour; `eyes.py build` writes only the face area it repairs; `secondary.py earrings` paints accessory copies out). Rebuild order: `cut_hair.py` → `clean_under.py` → `eyes.py build` → `secondary.py` → `validate_assets.py`. Checked 2026-12-11: a full rebuild in a scratch copy passes every requirement with the same numbers as the committed art.
+
 ## Status
 
 Each piece in `manifest.json` has `"status"`:

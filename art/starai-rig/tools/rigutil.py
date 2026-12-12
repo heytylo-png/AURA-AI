@@ -53,9 +53,10 @@ def eyes_keep(shape):
 
 
 def interior_keep(rgb, bg, below_y, near=18):
-    """Light parts inside the figure below the neck that look like the background (the skirt's pale stripes,
-    button highlights) but are enclosed by the figure: they stay solid. Background connected to the picture's
-    edge is still background. (Above the neck, enclosed gaps between hair strands are real background.)"""
+    """The figure's interior below the neck: everything not within 4 px of background connected to the picture's
+    edge. Light parts in it that look like the background (the skirt's pale stripes, button highlights, metal
+    shine) are art: they stay fully opaque with their own colour, never un-mixed against the grey. (Above the
+    neck, enclosed gaps between hair strands are real background, so this stops at below_y.)"""
     close = np.abs(rgb.astype(np.float32) - bg).max(-1) < near
     lab, _ = ndi.label(close)
     edge = np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))

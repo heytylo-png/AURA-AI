@@ -331,7 +331,10 @@ def build():
         _, (iy, ix) = ndi.distance_transform_edt(~plain, return_indices=True)
         colour[crossing] = src[iy[crossing], ix[crossing]]
     new_body = body.copy()
-    new_body[..., :3] = np.clip(filled + 0.5, 0, 255).astype(np.uint8)
+    # only the face area it repaired: the source picture is a snapshot from 'prep', so writing all of it would
+    # bring back whatever the body looked like then (it once restored the old see-through skirt stripes)
+    fix = face & ~under_side
+    new_body[..., :3][fix] = np.clip(filled + 0.5, 0, 255).astype(np.uint8)[fix]
     lab, n = ndi.label(alpha > 0.02, structure=np.ones((3, 3)))
     owners = {}
     for i in range(1, n + 1):

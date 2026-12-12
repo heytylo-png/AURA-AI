@@ -63,7 +63,12 @@ def main():
     under[ghost] = bg
 
     # 5: transparent background.
-    alpha, unmixed = figure_alpha(under, bg, keep_solid=eyes_keep(under.shape[:2]) | interior_keep(under, bg, NECK_Y))
+    interior = interior_keep(under, bg, NECK_Y)
+    alpha, unmixed = figure_alpha(under, bg, keep_solid=eyes_keep(under.shape[:2]) | interior)
+    # enclosed light parts below the neck are art, not background: fully opaque, their own colour (no
+    # un-mixing against the grey, which darkened them)
+    alpha[interior] = 1.0 if alpha.dtype.kind == "f" else 255
+    unmixed[interior] = under[interior]
     a8 = (alpha * 255).astype(np.uint8)
     Image.fromarray(np.dstack([np.clip(unmixed, 0, 255).astype(np.uint8), a8]), "RGBA").save(os.path.join(ROOT, OUT))
     print(f"painted-in pixels used: {int((w > 0.5).sum())}; ghost pixels removed: {int(ghost.sum())}")

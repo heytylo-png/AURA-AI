@@ -393,5 +393,10 @@
         "sign": -1
       }
     ]
+  },
+  "validation": {
+    "about": "tools/validate_assets.py: master = the approved original this pose must match at rest; below solid_below_y everything inside the figure must be fully opaque (above it, gaps between hair strands are real background).",
+    "master": "base/base_painter_coat.png",
+    "solid_below_y": 700
   }
 }
