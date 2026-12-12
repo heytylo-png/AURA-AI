@@ -1,0 +1,12 @@
+{
+  "model": "gpt-image-2",
+  "quality": "medium",
+  "pieces": [
+    {
+      "piece": "cardigan_under_hair",
+      "file": "outfits/cardigan/under_hair_raw.png",
+      "regions": "tools/masks/cardigan_hair_moving.png"
+    }
+  ],
+  "errors": []
+}
