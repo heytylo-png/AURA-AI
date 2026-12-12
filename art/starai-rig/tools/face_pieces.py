@@ -121,7 +121,7 @@ def main():
             keep = Image.open(os.path.join(ROOT, job["mask_file"])).convert("L")
         else:
             keep = region_mask(master.size, job["regions"], spec)
-        grow = keep.filter(ImageFilter.MaxFilter(9))
+        grow = keep.filter(ImageFilter.MaxFilter(spec.get("grow", 9)))
         m_big = grow.crop((cx0, cy0, cx1, cy1)).resize((EDIT_SIZE, EDIT_SIZE))
         openai_mask = Image.new("RGBA", (EDIT_SIZE, EDIT_SIZE), (0, 0, 0, 255))
         openai_mask.putalpha(Image.eval(m_big, lambda v: 255 - v))
@@ -136,7 +136,7 @@ def main():
         out_small = out.resize((cx1 - cx0, cy1 - cy0), Image.LANCZOS)
         patch_rgb = Image.new("RGB", master.size)
         patch_rgb.paste(out_small, (cx0, cy0))
-        alpha = keep.filter(ImageFilter.GaussianBlur(FEATHER))
+        alpha = keep.filter(ImageFilter.GaussianBlur(spec.get("feather", FEATHER)))
         piece_img = patch_rgb.convert("RGBA")
         piece_img.putalpha(alpha)
         rel = job.get("out", f"parts/{stem}_{piece}.png")

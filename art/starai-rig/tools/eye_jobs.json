@@ -1,5 +1,5 @@
 {
-  "about": "Takes the bang strands out of Starai's eye area (tools/eyes.py). Each job paints one version of the eye band (open, half-closed, closed) without the hair strands that cross it; tools/eyes.py build keeps only the pixels the strands covered, so the eyes, irises, lashes and brows stay exactly as drawn.",
+  "about": "Takes the bang strands out of Starai's eye area (tools/eyes.py). Each job paints only inside tight masks around the strands (found by eyes.py prep) in one version of the eyes: open, half-closed, closed. Everything outside the masks (eyes, irises, lashes, brows) stays exactly as drawn.",
   "source": "tools/sources/eyes_open_src.png",
   "crop": [
     340,
@@ -13,32 +13,34 @@
     690,
     380
   ],
+  "grow": 5,
+  "feather": 1,
   "regions": {},
-  "style": "This is Starai, an anime illustration with black hair and warm amber-gold eyes. Repaint only the transparent (masked) area. Keep the exact same art style, line weight, colours and lighting as the rest of the picture so the change blends in invisibly. Do not change anything outside the mask.",
+  "style": "This is Starai, an anime illustration with black hair and warm amber-gold eyes. Repaint only the transparent (masked) areas. Keep the exact same art style, line weight, colours and lighting as the rest of the picture so the change blends in invisibly. Do not change anything outside the mask.",
   "jobs": [
     {
       "piece": "eyes_open",
       "source": "tools/sources/eyes_open_src.png",
-      "mask_file": "tools/masks/eye_band.png",
+      "mask_file": "tools/masks/eye_strands_open.png",
       "out": "parts/raw/eyes_open_raw.png",
       "full_canvas": true,
-      "prompt": "Remove every strand of black hair that crosses in front of her eyebrows, eyes and the bridge of her nose inside the masked area, and paint what is underneath: her eyebrows continued with exactly the same shape, thickness and angle, her eyelids, eyelid creases and lashes continued exactly as drawn, and smooth warm skin. No hair at all inside the masked area. Her irises are warm amber-gold (golden orange-brown) with a bright white highlight and a darker amber ring, exactly as in all her pictures; never purple, never dark brown. Do not move, redraw or restyle her eyes, lashes or eyebrows. Her eyes are open with her usual guarded look: keep them exactly as they are."
+      "prompt": "The masked areas are thin strands of black hair lying across her face. Remove them completely and paint what is underneath, continuing exactly what is right next to each masked area: smooth warm skin, her eyebrows (same thickness, angle and colour, unbroken), her eyelid creases and her lash lines. No hair, no dark lines and no new details inside the masked areas. Her eyes are open."
     },
     {
       "piece": "eyes_half",
       "source": "tools/sources/eyes_half_src.png",
-      "mask_file": "tools/masks/eye_band.png",
+      "mask_file": "tools/masks/eye_strands_half.png",
       "out": "parts/raw/eyes_half_raw.png",
       "full_canvas": true,
-      "prompt": "Remove every strand of black hair that crosses in front of her eyebrows, eyes and the bridge of her nose inside the masked area, and paint what is underneath: her eyebrows continued with exactly the same shape, thickness and angle, her eyelids, eyelid creases and lashes continued exactly as drawn, and smooth warm skin. No hair at all inside the masked area. Her irises are warm amber-gold (golden orange-brown) with a bright white highlight and a darker amber ring, exactly as in all her pictures; never purple, never dark brown. Do not move, redraw or restyle her eyes, lashes or eyebrows. Her eyes are half-lidded: keep the lowered upper eyelids and lash lines exactly as drawn."
+      "prompt": "The masked areas are thin strands of black hair lying across her face. Remove them completely and paint what is underneath, continuing exactly what is right next to each masked area: smooth warm skin, her eyebrows (same thickness, angle and colour, unbroken), her eyelid creases and her lash lines. No hair, no dark lines and no new details inside the masked areas. Her eyes are half-lidded."
     },
     {
       "piece": "eyes_closed",
       "source": "tools/sources/eyes_closed_src.png",
-      "mask_file": "tools/masks/eye_band.png",
+      "mask_file": "tools/masks/eye_strands_closed.png",
       "out": "parts/raw/eyes_closed_raw.png",
       "full_canvas": true,
-      "prompt": "Remove every strand of black hair that crosses in front of her eyebrows, eyes and the bridge of her nose inside the masked area, and paint what is underneath: her eyebrows continued with exactly the same shape, thickness and angle, her eyelids, eyelid creases and lashes continued exactly as drawn, and smooth warm skin. No hair at all inside the masked area. Her irises are warm amber-gold (golden orange-brown) with a bright white highlight and a darker amber ring, exactly as in all her pictures; never purple, never dark brown. Do not move, redraw or restyle her eyes, lashes or eyebrows. Her eyes are closed: keep the closed eyelids and their curved lash lines exactly as drawn."
+      "prompt": "The masked areas are thin strands of black hair lying across her face. Remove them completely and paint what is underneath, continuing exactly what is right next to each masked area: smooth warm skin, her eyebrows (same thickness, angle and colour, unbroken), her eyelid creases and her lash lines. No hair, no dark lines and no new details inside the masked areas. Her eyes are closed."
     }
   ]
 }
