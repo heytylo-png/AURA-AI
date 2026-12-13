@@ -4,7 +4,7 @@ Parameters, not patches. Each face part is a transparent layer (tools/face_cut.p
 named parameters; apertures (the eye openings, the open mouth) are rebuilt from curves every frame and clip what
 sits inside them. Blinking, talking, gaze and expressions each drive parameters and combine:
 
-  eye_open_r/l  0..1   expression openness x blink (multiplied)     eye_smile_r/l  0..1  lower lid lift
+  eye_open_r/l  0..1   expression openness x blink (multiplied); the closed end is the approved blink's lid line     eye_smile_r/l  0..1  lower lid lift
   gaze_x, gaze_y -1..1 iris, pupil and highlight inside the aperture (highlight moves less)
   brow_raise_r/l -1..1 whole brow up/down    brow_inner_r/l -1..1 inner end    brow_angle_r/l -1..1 outer end
   mouth_open 0..1  (talk flap or voice adds to the expression's)    mouth_width 0.5..1.2
@@ -44,6 +44,7 @@ HIGHLIGHT_SHARE = 0.55
 BROW_PX = {"raise": 5.0, "inner": 4.5, "angle": 3.5}
 SMILE_LIFT = 0.42               # eye smile: share of the eye height the lower lid rises in the middle
 CLOSED_AT = 0.12                # closed lid line: this share of the eye height above the lower lid
+CLOSE_BLEND = 0.12              # below this openness the open lid fades into the approved closed lid line
 MOUTH_FORM_PX = 3.6             # corner lift at full smile
 MOUTH_CORNER_PX = 4.5           # one corner, at full value
 # talking mouth states -> (mouth_open, mouth_width), and how fast the mouth follows (seconds)
@@ -144,7 +145,8 @@ class Puppet:
             inside = (self.cols >= e["x0"]) & (self.cols < e["x0"] + n)
             # the opening closes completely with the lid (the lid line sits on top of what is left)
             ctop = np.minimum(top + (1 - o) * (CLOSED_AT * hgt + 2.0), bot)
-            clip = self._between(self.gy, self._curve(e["x0"], ctop, fade=0.01), botc) * inside[None, :]
+            open_amt = np.clip(self._curve(e["x0"], bot - ctop, fade=0.01), 0, 1)      # 0 where the lids have met
+            clip = self._between(self.gy, self._curve(e["x0"], ctop, fade=0.01), botc) * (inside * open_amt)[None, :]
             # eye white, then iris, pupil and highlight following the gaze, all inside the aperture
             put_layer_c = lambda name, dx, dy: put(*self._remap(*self.parts[name], self.gx - dx, self.gy - dy), clip=clip)
             put_layer_c(f"eye_white_{s}", 0.0, 0.0)
@@ -152,9 +154,20 @@ class Puppet:
             put_layer_c(f"iris_{s}", gx, gy)
             put_layer_c(f"pupil_{s}", gx, gy)
             put_layer_c(f"highlight_{s}", gx * HIGHLIGHT_SHARE, gy * HIGHLIGHT_SHARE)
-            # lids ride on their curves
+            # lids ride on their curves; near closing the open lid hands over to the approved closed lid line
             put(*self._shift(f"lid_lower_{s}", self._curve(e["x0"], bot - bot0)))
-            put(*self._shift(f"lid_upper_{s}", self._curve(e["x0"], top - top0, fade=12.0)))
+            wc = float(smooth((CLOSE_BLEND - o) / CLOSE_BLEND)) if f"lid_closed_{s}" in self.parts else 0.0
+            pm, a = self._shift(f"lid_upper_{s}", self._curve(e["x0"], top - top0, fade=12.0))
+            # the wing beyond the eye's corners stays, as in the approved closed blink; over the eye it hands over
+            if s == "r":     # her right eye: its outer corner is on the viewer's left
+                span = np.clip((self.cols - e["x0"] + 2) / 4.0, 0, 1)
+            else:
+                span = np.clip((e["x0"] + n + 2 - self.cols) / 4.0, 0, 1)
+            keep = 1 - wc * span
+            put(pm * keep[None, :, None], a * keep[None, :])
+            if wc > 0.001:
+                pm, a = self._shift(f"lid_closed_{s}", self._curve(e["x0"], bot - bot0, fade=8.0))
+                put(pm * wc, a * wc)
 
         for s in ("r", "l"):
             b = self.geo["brows"][s]
