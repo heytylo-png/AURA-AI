@@ -1,0 +1,482 @@
+"""Phase B: cut an outfit's approved face into puppet parts (no paid jobs; hidden areas get LOCAL placeholder fills).
+
+    python3 tools/face_cut.py cardigan
+
+Reads the outfit's face layer (outfits/<outfit>/under.png: the master with the hair pieces lifted off) and writes
+outfits/<outfit>/face/*.png (full canvas, RGBA) plus rig/face_rigs/<outfit>.json (the geometry the puppet needs:
+eye apertures as upper/lower curves, iris circles, brow lines, the mouth line and the open-mouth source).
+
+Parts (each the master's own pixels; nothing redrawn, nothing made symmetric):
+  base.png            the face layer with every moving feature and the residual hair outlines removed
+                      (PLACEHOLDER fill: OpenCV inpainting; the approved paid tight-mask fills replace it)
+  ear_r/l             ears (also left in the base for now; the base under them is a Phase C fill)
+  blush_r/l           optional soft tint, opacity 0 by default
+  eye_white_r/l       the eye white, completed behind the iris (placeholder fill)
+  iris_r/l            iris with its dark rim, completed as a circle (placeholder fill under the lid)
+  pupil_r/l, highlight_r/l
+  lid_upper_r/l       upper lid line, lashes and wing      lid_lower_r/l  lower lid line
+  brow_r/l            the brow stroke only (hair strands crossing it excluded)
+  mouth_upper, mouth_lower       the closed mouth's contours
+  mouth_interior, mouth_teeth, mouth_tongue, mouth_rim   from the approved "wide" talking shape
+The nose stays in the base (fixed in Phase B).
+
+Exactness: line parts are un-mixed against everything drawn below them at rest, so the rest pose rebuilds the
+original face; tools/puppet.py --rest-check measures it.
+"""
+import json
+import os
+import sys
+
+import cv2
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+# Rough brow and mouth lines per outfit (her right = viewer's left), refined from the pixels by refine_line.
+FEATURES = {
+    "painter_coat": {
+        "brow_her_r": [(492, 279), (455, 272), (417, 267)],
+        "brow_her_l": [(540, 277), (577, 263), (613, 254)],
+        "mouth": [(514, 391), (529, 389), (544, 390)],
+    },
+    "cardigan": {
+        "brow_her_r": [(500, 258), (456, 252), (412, 248)],
+        "brow_her_l": [(535, 262), (577, 250), (619, 242)],
+        "mouth": [(513, 365), (527, 363), (540, 363)],
+    },
+}
+
+
+def refine_line(body, points, reach=6):
+    """A brow's centre line: darkness-weighted centre of each column within reach of the rough line, smoothed
+    (quadratic), sampled every 4 px."""
+    pts = np.array(points, float)
+    order = np.argsort(pts[:, 0])
+    lum_ = body[..., :3] @ np.array([0.3, 0.59, 0.11])
+    xs, ys = [], []
+    for x in range(int(pts[:, 0].min()), int(pts[:, 0].max()) + 1):
+        y0 = np.interp(x, pts[order, 0], pts[order, 1])
+        lo, hi = int(round(y0 - reach)), int(round(y0 + reach)) + 1
+        w = np.clip(150 - lum_[lo:hi, x], 0, None) * (body[lo:hi, x, 3] > 200)
+        if w.sum() > 30:
+            xs.append(x)
+            ys.append(lo + (w * np.arange(hi - lo)).sum() / w.sum())
+    c = np.polyfit(xs, ys, 2)
+    first, last = pts[0, 0], pts[-1, 0]
+    return [(float(x), float(np.polyval(c, x))) for x in np.linspace(first, last, max(3, int(abs(last - first) / 4)))]
+
+# Per outfit: rough boxes only (the masks come from the pixels inside them).
+CFG = {
+    "cardigan": {
+        "face": "outfits/cardigan/under.png",
+        "eyes": {"r": (400, 255, 502, 322), "l": (542, 244, 630, 312)},     # her right eye is on the viewer's left
+        "mouth_box": (498, 350, 556, 376),
+        "nose_box": (508, 300, 532, 336),
+        "ears": {"r": (404, 300, 30, 46), "l": (628, 292, 28, 46)},        # ellipse centre and radii
+        "blush": {"r": (458, 330, 26, 11), "l": (590, 322, 26, 11)},
+        "open_shape": "outfits/cardigan/face_mouth_wide.png",
+        "skin": (238, 170, 136),
+        "head_box": (380, 150, 680, 440),
+    },
+}
+
+
+def smooth01(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
+
+
+def lum(rgb):
+    return rgb[..., :3] @ np.array([0.3, 0.59, 0.11])
+
+
+def save(outfit, name, rgb, a):
+    out = np.zeros(rgb.shape[:2] + (4,), np.uint8)
+    out[..., :3] = np.clip(np.rint(rgb), 0, 255)
+    out[..., 3] = np.clip(np.rint(a * 255), 0, 255)
+    out[out[..., 3] == 0] = 0
+    d = os.path.join(ROOT, "outfits", outfit, "face")
+    os.makedirs(d, exist_ok=True)
+    Image.fromarray(out, "RGBA").save(os.path.join(d, f"{name}.png"))
+    return f"outfits/{outfit}/face/{name}.png"
+
+
+def inpaint(rgb, mask, r=4):
+    return cv2.inpaint(np.clip(rgb, 0, 255).astype(np.uint8), mask.astype(np.uint8), r, cv2.INPAINT_TELEA).astype(np.float32)
+
+
+def unmix(orig, below, ink_lum=18.0, core=None):
+    """Alpha and colour for a dark line drawn over `below` that gives exactly `orig` where it can."""
+    lo, lb = lum(orig), lum(below)
+    a = np.clip((lb - lo) / np.maximum(lb - ink_lum, 1.0), 0, 1)
+    if core is not None:
+        a = np.where(core, np.maximum(a, 0.0), 0.0)
+    a = np.where(a > 0.02, a, 0.0)
+    col = np.where(a[..., None] > 0, (orig - (1 - a[..., None]) * below) / np.maximum(a[..., None], 1e-3), 0)
+    return np.clip(col, 0, 255), a
+
+
+def curves_of(mask, x0, x1):
+    """Top and bottom of a mask per column (NaN where empty), smoothed a little."""
+    top = np.full(x1 - x0, np.nan)
+    bot = np.full(x1 - x0, np.nan)
+    for i, x in enumerate(range(x0, x1)):
+        ys = np.nonzero(mask[:, x])[0]
+        if len(ys):
+            top[i], bot[i] = ys.min(), ys.max()
+    return top, bot
+
+
+def cut(outfit):
+    c = CFG[outfit]
+    src = np.array(Image.open(os.path.join(ROOT, c["face"])).convert("RGBA")).astype(np.float32)
+    H, W = src.shape[:2]
+    rgb = src[..., :3].copy()
+    L = lum(rgb)
+    hsv = cv2.cvtColor(np.clip(rgb, 0, 255).astype(np.uint8), cv2.COLOR_RGB2HSV).astype(np.float32)
+    hue, sat = hsv[..., 0], hsv[..., 1] / 255
+    zero = np.zeros((H, W), bool)
+    skinlike = (L > 150) & (sat > 0.18) & (sat < 0.55) & (hue < 25)
+    geo = {"outfit": outfit, "canvas": [W, H], "eyes": {}, "brows": {}, "mouth": {}}
+    parts = {}
+    remove = zero.copy()            # everything taken out of the base
+
+    # ---------- eyes ----------
+    eye_parts = {}
+    for side, (x0, y0, x1, y1) in c["eyes"].items():
+        box = zero.copy()
+        box[y0:y1, x0:x1] = True
+        white = box & (L > 140) & (sat < 0.24)
+        iris = box & (sat > 0.5) & (hue >= 5) & (hue <= 25) & (L > 40)
+        n, cc, st, _ = cv2.connectedComponentsWithStats(iris.astype(np.uint8))
+        k = 1 + int(np.argmax(st[1:, 4]))
+        core = cc == k
+        # the iris as an ellipse fitted to its saturated core plus its dark rim (anime irises are taller than wide)
+        rimmed = cv2.dilate(core.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        rimmed |= box & (L < 120) & (cv2.dilate(core.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0) & (sat > 0.35)
+        cs_i, _ = cv2.findContours(rimmed.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        (ix, iy), (ew, eh), eang = cv2.fitEllipse(max(cs_i, key=cv2.contourArea))
+        yy, xx = np.mgrid[0:H, 0:W]
+        circle = cv2.ellipse(np.zeros((H, W), np.uint8), (int(round(ix)), int(round(iy))),
+                             (int(round(ew / 2)), int(round(eh / 2))), eang, 0, 360, 1, -1) > 0
+        circle &= ~(white & ~(cv2.erode(circle.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0))
+        ir = float(max(ew, eh) / 2)
+        # the aperture: white and iris pixels joined, holes filled, the largest piece
+        shade = box & (L > 105) & (sat < 0.34) & ~skinlike     # shaded white near the lids and the iris
+        ap = (white | shade | (circle & (L < 250))) & box
+        ap = cv2.morphologyEx(ap.astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+        n, cc, st, _ = cv2.connectedComponentsWithStats(ap)
+        ap = cc == 1 + int(np.argmax(st[1:, 4]))
+        cs, _ = cv2.findContours(ap.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        hull = cv2.convexHull(max(cs, key=cv2.contourArea))
+        ap = cv2.fillPoly(np.zeros((H, W), np.uint8), [hull], 1) > 0
+        ap &= (L > 60) | circle            # the hull's dark edge pixels belong to the lid lines
+        ys, xs = np.nonzero(ap)
+        ax0, ax1 = int(xs.min()), int(xs.max()) + 1
+        top, bot = curves_of(ap, ax0, ax1)
+        irisL = ap & circle
+        pupil = irisL & (L < 62) & ((xx - ix) ** 2 + (yy - iy) ** 2 <= (0.62 * ir) ** 2)
+        pupil = cv2.morphologyEx(pupil.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)) > 0
+        hl = irisL & (L > 225) & (sat < 0.3) & (cv2.erode(circle.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
+        hl = cv2.dilate(hl.astype(np.uint8), np.ones((2, 2), np.uint8)).astype(bool) & irisL
+        # lids: the dark lines hugging the aperture (the largest dark piece above it is the lash line with its wing)
+        band = cv2.dilate(ap.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (31, 23))) > 0
+        dark = band & ~ap & (L < 150) & box
+        upper_zone = yy < np.interp(xx, np.arange(ax0, ax1), np.nan_to_num((top + bot) / 2, nan=np.nanmean((top + bot) / 2)))
+        up = dark & upper_zone
+        n, cc, st, _ = cv2.connectedComponentsWithStats((up & (L < 90)).astype(np.uint8))
+        k = 1 + int(np.argmax(st[1:, 4]))
+        lash_core = cc == k
+        # the whole lash line with its wing and inner corner: dark pixels joined to the core, inside an ellipse
+        # around the aperture and no higher than 10 px over its top (so neither the brow nor hair can join)
+        acx, acy = (ax0 + ax1) / 2, (np.nanmin(top) + np.nanmax(bot)) / 2
+        zone = cv2.ellipse(np.zeros((H, W), np.uint8), (int(acx), int(acy)),
+                           (int((ax1 - ax0) / 2 + 18), int((np.nanmax(bot) - np.nanmin(top)) / 2 + 9)), 0, 0, 360, 1, -1) > 0
+        top_ext = np.interp(xx, np.arange(ax0, ax1), np.nan_to_num(top, nan=np.nanmin(top)))
+        zone &= yy >= top_ext - 13
+        dk = zone & (L < 115) & ~ap & upper_zone
+        n, cc2, st2, _ = cv2.connectedComponentsWithStats(dk.astype(np.uint8))
+        ids = np.unique(cc2[lash_core & dk])
+        lash = np.isin(cc2, ids[ids > 0])
+        # the inner corner's own dark pieces (not joined to the line) count too
+        near_ap = cv2.dilate(ap.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+        for i in range(1, n):
+            if st2[i, 4] >= 6 and i not in ids and (near_ap & (cc2 == i)).sum() >= 0.5 * st2[i, 4]:
+                lash |= cc2 == i
+        lash = (cv2.dilate(lash.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & zone & ~ap & (L < 135)
+        low = dark & ~upper_zone
+        lowc = cv2.dilate(ap.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+        lower = low & lowc & ~lash
+        geo["eyes"][side] = {"x0": ax0, "top": [round(float(v), 2) for v in top], "bottom": [round(float(v), 2) for v in bot],
+                             "iris": [round(float(ix), 2), round(float(iy), 2), round(float(ew) / 2, 2), round(float(eh) / 2, 2), round(float(eang), 1)]}
+        eye_parts[side] = dict(ap=ap, iris=irisL, circle=circle, pupil=pupil, hl=hl, lash=lash, lower=lower, box=box)
+        remove |= cv2.dilate((ap | lash | lower).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+
+    # ---------- brows ----------
+    brow_masks, brow_rgb, brow_a = {}, {}, {}
+    for side, feat in (("r", "brow_her_r"), ("l", "brow_her_l")):
+        pts = np.array(refine_line(src, FEATURES[outfit][feat]))
+        xs_ = pts[:, 0]
+        order = np.argsort(xs_)
+        bx0, bx1 = int(np.floor(xs_.min())) - 2, int(np.ceil(xs_.max())) + 3
+        top = np.full(bx1 - bx0, np.nan)
+        bot = np.full(bx1 - bx0, np.nan)
+        for i, x in enumerate(range(bx0, bx1)):
+            yc = float(np.interp(x, xs_[order], pts[order, 1]))
+            col = L[int(yc) - 9:int(yc) + 10, x]
+            d = np.nonzero(col < 120)[0]
+            if len(d):
+                # the run of dark pixels through the centre line only
+                ci = 9
+                run = d[np.abs(d - ci).argmin()]
+                a = b = run
+                while a - 1 in d:
+                    a -= 1
+                while b + 1 in d:
+                    b += 1
+                top[i], bot[i] = int(yc) - 9 + a, int(yc) - 9 + b
+        th = bot - top
+        cen = (top + bot) / 2
+        idx = np.arange(len(th))
+        xcol = bx0 + idx
+        # the brow's own line: a quadratic fitted to the dark runs, refitted without the runs far from it
+        ok = ~np.isnan(th) & (th <= 7)
+        for _ in range(4):
+            co = np.polyfit(xcol[ok], cen[ok], 2)
+            res = np.abs(np.polyval(co, xcol) - cen)
+            ok = ~np.isnan(th) & (th <= 7) & (res < 2.0)
+        mid = np.polyval(co, xcol)
+        med = float(np.percentile(th[ok], 70))
+        bad = ~ok
+        t = np.clip((xcol - pts[0, 0]) / (pts[-1, 0] - pts[0, 0]), 0, 1)       # 0 inner end, 1 outer end
+        half = med / 2 * (1 - 0.45 * smooth01((t - 0.7) / 0.3)) * (0.75 + 0.25 * smooth01(t / 0.12))
+        m = zero.copy()
+        for i, x in enumerate(range(bx0, bx1)):
+            y_a, y_b = int(np.floor(mid[i] - half[i] - 1)), int(np.ceil(mid[i] + half[i] + 1))
+            m[y_a:y_b + 1, x] = True
+        # the brow as one continuous stroke at its own height and thickness; where a strand crossed it, its colour is
+        # carried in from the brow on either side
+        prof = np.zeros((H, W), np.float32)
+        for i, x in enumerate(range(bx0, bx1)):
+            yc = np.arange(H, dtype=np.float32)
+            prof[:, x] = np.clip(half[i] + 0.8 - np.abs(yc - mid[i]), 0, 1)
+        bad_cols = np.zeros((H, W), bool)
+        bad_cols[:, bx0:bx1] = bad[None, :]
+        known = m & (L < 150) & ~bad_cols
+        ink = np.median(rgb[m & (L < 90)], axis=0)
+        brow_rgb[side] = np.where(known[..., None], rgb, ink)
+        print(f"  brow {side}: {int(bad.sum())} of {len(bad)} columns crossed by strands or blobs; ink {ink.round()}")
+        brow_a[side] = prof * m
+        brow_masks[side] = m
+        geo["brows"][side] = {"x0": bx0, "mid": [round(float(v), 2) for v in mid], "crossed": [bool(v) for v in (np.nan_to_num(th, nan=0) > 7)],
+                              "inner_x": float(pts[0, 0]), "outer_x": float(pts[-1, 0])}
+        remove |= cv2.dilate(m.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+
+    # ---------- mouth ----------
+    mx0, my0, mx1, my1 = c["mouth_box"]
+    mbox = zero.copy()
+    mbox[my0:my1, mx0:mx1] = True
+    skin_ref = np.median(rgb[mbox & skinlike], axis=0)
+    dev = np.abs(rgb - skin_ref).max(-1)
+    mline = mbox & (L < lum(skin_ref) - 22)
+    n, cc, st, _ = cv2.connectedComponentsWithStats(mline.astype(np.uint8))
+    keep = [i for i in range(1, n) if st[i, 4] >= 6]
+    mline = np.isin(cc, keep)
+    ys, xs = np.nonzero(mline)
+    m_top, m_bot = curves_of(mline, int(xs.min()), int(xs.max()) + 1)
+    mx_a, mx_b = int(xs.min()), int(xs.max()) + 1
+    mid_line = (m_top + m_bot) / 2
+    ok = ~np.isnan(mid_line)
+    mid_line = np.interp(np.arange(len(mid_line)), np.nonzero(ok)[0], mid_line[ok])
+    upper = cv2.dilate(mline.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    upper &= mbox & (dev > 10)
+    below_line = zero.copy()
+    for i, x in enumerate(range(mx_a, mx_b)):
+        below_line[int(mid_line[i]) + 3:int(mid_line[i]) + 9, x] = True
+    lower = below_line & mbox & (dev > 6) & ~upper
+    geo["mouth"] = {"x0": mx_a, "line": [round(float(v), 2) for v in mid_line], "cx": (mx_a + mx_b) / 2,
+                    "width": mx_b - mx_a}
+    remove |= cv2.dilate((upper | lower).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+
+    # ---------- residual hair outlines inside the face ----------
+    eyes_big_s = zero.copy()
+    for (ex0, ey0, ex1, ey1) in c["eyes"].values():
+        eyes_big_s[ey0 - 30:ey1 + 6, ex0 - 16:ex1 + 16] = True
+    hb = zero.copy()
+    hx0, hy0, hx1, hy1 = c["head_box"]
+    hb[hy0:hy1, hx0:hx1] = True
+    face = cv2.morphologyEx((skinlike & hb).astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (31, 31)))
+    cs, _ = cv2.findContours(face, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    face = cv2.drawContours(np.zeros((H, W), np.uint8), [max(cs, key=cv2.contourArea)], -1, 1, -1)
+    face = cv2.erode(face, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13))) > 0
+    nx0, ny0, nx1, ny1 = c["nose_box"]
+    nose = zero.copy()
+    nose[ny0:ny1, nx0:nx1] = True
+    ears = zero.copy()
+    for side, (ex, ey, ea, eb) in c["ears"].items():
+        e = cv2.ellipse(np.zeros((H, W), np.uint8), (ex, ey), (ea, eb), 0, 0, 360, 1, -1) > 0
+        ears |= e
+    # strand outlines are thin (1-3 px) light or dark lines: what a 7 px opening/closing takes away
+    k7 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    g = np.clip(rgb, 0, 255).astype(np.uint8)
+    thin = np.maximum(cv2.morphologyEx(g, cv2.MORPH_TOPHAT, k7).max(-1), cv2.morphologyEx(g, cv2.MORPH_BLACKHAT, k7).max(-1))
+    stray = face & ~nose & ~ears & ~remove & (thin > 10)
+    stray = cv2.dilate(stray.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    # the brow ends' rough fill (hair-coloured blobs) left in the face layer under the hair pieces
+    blobs = zero.copy()
+    for side, m in brow_masks.items():
+        zone = cv2.dilate(m.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (41, 21))) > 0
+        blobs |= zone & (L < 120) & ~m & ~cv2.dilate(sum(eye_parts[s]["lash"] for s in eye_parts).astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+    # blobs only where the hair pieces cover them at rest (visible parts are part of how she looks now)
+    pose = json.load(open(os.path.join(ROOT, "rig", "poses", f"{outfit}_front.json")))
+    cover = np.zeros((H, W), np.float32)
+    for l in pose["layers"]:
+        if l["id"].startswith("hair_"):
+            cover = np.maximum(cover, np.array(Image.open(os.path.join(ROOT, l["file"])).convert("RGBA"))[..., 3] / 255.0)
+    blobs &= cv2.erode((cover > 0.9).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    hair_like = stray | blobs
+    # hair strands baked into the face layer that show at rest (dark strands and their light outlines): lifted into
+    # their own layer drawn over the face parts, so the brows and lids are clean and the look at rest is unchanged
+    feats = zero.copy()
+    for p_ in eye_parts.values():
+        feats |= p_["ap"] | p_["lash"] | p_["lower"]
+    feats |= upper | lower | nose | ears
+    core_b = zero.copy()
+    for side_, b_ in geo["brows"].items():
+        mid_ = np.array(b_["mid"])
+        for i_, x_ in enumerate(range(b_["x0"], b_["x0"] + len(mid_))):
+            if b_["crossed"][i_]:
+                continue                       # a strand crosses here: it stays over the brow, as at rest
+            core_b[int(round(mid_[i_])) - 1:int(round(mid_[i_])) + 2, x_] = True
+    strands = hb & (face | eyes_big_s) & ~feats & ~core_b & (((L < 125) & (sat < 0.5)) | stray)
+    strands &= ~(cv2.erode((cover > 0.9).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)    # hidden: just fill
+    n_, cc_, st_, _ = cv2.connectedComponentsWithStats(strands.astype(np.uint8))
+    strands = np.isin(cc_, [i for i in range(1, n_) if st_[i, 4] >= 4])
+    strands = (cv2.dilate(strands.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & hb & ~feats & ~core_b
+
+    # ---------- base: placeholder fill ----------
+    fill = remove | hair_like | strands
+    # skin only feeds the fill: every non-skin pixel of the head is masked while inpainting, and only `fill` is kept
+    eyes_big = zero.copy()
+    for (x0, y0, x1, y1) in c["eyes"].values():
+        eyes_big[y0 - 8:y1 + 6, x0 - 16:x1 + 16] = True
+    feed = fill | (hb & (face | eyes_big) & ~skinlike & ~nose & ~ears)
+    base = np.where(fill[..., None], inpaint(rgb, feed, 7), rgb)
+    base_a = src[..., 3] / 255
+    parts["base"] = (base, base_a)
+
+    # ---------- parts, drawn in order, each un-mixed against what is under it at rest ----------
+    below = base.copy()
+    order = []
+
+    def over(name, col, a):
+        nonlocal below
+        parts[name] = (col, a)
+        order.append(name)
+        below = col * a[..., None] + below * (1 - a[..., None])
+
+    for side, (ex, ey, ea, eb) in c["ears"].items():
+        e = cv2.ellipse(np.zeros((H, W), np.uint8), (ex, ey), (ea, eb), 0, 0, 360, 1, -1) > 0
+        e &= (L > 90) & (base_a > 0.5) & ~skinlike | (e & skinlike)
+        over(f"ear_{side}", rgb, e.astype(np.float32))
+    for side, (bx, by, ba, bb) in c["blush"].items():
+        g = np.exp(-(((np.mgrid[0:H, 0:W][1] - bx) / ba) ** 2 + ((np.mgrid[0:H, 0:W][0] - by) / bb) ** 2) * 1.6)
+        col = np.broadcast_to(np.array([236.0, 120.0, 122.0]), (H, W, 3)).copy()
+        parts[f"blush_{side}"] = (col, (0.45 * g).astype(np.float32))      # drawn at the blush parameter (0 = off)
+    for side, p in eye_parts.items():
+        ap = p["ap"]
+        # eye white completed behind the iris (placeholder) and a little past the aperture for the lids to move over
+        wfill = p["circle"] & ap | p["pupil"] | p["hl"]
+        wrgb = inpaint(np.where(ap[..., None], rgb, 255), (wfill | ~ap) & (cv2.dilate(ap.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0), 6)
+        over(f"eye_white_{side}", wrgb, ap.astype(np.float32))
+        # iris completed as a circle, pupil and highlight lifted off it
+        ir_rgb = inpaint(rgb, (p["circle"] & ~p["iris"]) | p["pupil"] | p["hl"], 3)
+        ir_rgb = np.where(p["iris"][..., None] & ~(p["pupil"] | p["hl"])[..., None], rgb, ir_rgb)
+        # eye-white pixels at the ellipse's edge stay with the eye white (so no white rides along when she looks around)
+        edge_white = p["circle"] & ~(cv2.erode(p["circle"].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & \
+            (L > 185) & (sat < 0.28) & ~p["hl"]
+        parts[f"iris_{side}"] = (ir_rgb, (p["circle"] & ~edge_white).astype(np.float32))
+        order.append(f"iris_{side}")
+        below = np.where(p["iris"][..., None], rgb, below)
+        pup_a = p["pupil"].astype(np.float32)
+        parts[f"pupil_{side}"] = (rgb, pup_a)
+        order.append(f"pupil_{side}")
+        hl_col, hl_a = rgb, p["hl"].astype(np.float32)
+        parts[f"highlight_{side}"] = (hl_col, hl_a)
+        order.append(f"highlight_{side}")
+        # lids are un-mixed against the skin they will move over (not the eye white), so no white rides along
+        col, a = unmix(rgb, base, core=p["lower"])
+        over(f"lid_lower_{side}", col, a)
+        col, a = unmix(rgb, base, core=p["lash"])
+        over(f"lid_upper_{side}", col, a)
+    for side, m in brow_masks.items():
+        # where the brow shows clean (no strand across it) it is un-mixed exactly; across a strand, the carried stroke
+        # a smooth stroke (the brow's own line, thickness and taper); its colour is the original brow's where the
+        # brow shows clean, its ink where a strand or blob crossed it
+        ucol, ua = unmix(rgb, below, core=m)
+        clean = (L < 120) & m & (ua > 0.5)
+        col = np.where(clean[..., None], ucol, brow_rgb[side])
+        line_px = m & (L < 100) & (brow_a[side] > 0.9)
+        col = np.where(clean[..., None], col, np.median(rgb[line_px], axis=0))
+        a = brow_a[side]
+        over(f"brow_{side}", col, a)
+    col, a = unmix(rgb, below, core=lower)
+    # the lower lip is lighter than the skin in places: keep those pixels exactly
+    lighter = lower & (L > lum(below) + 2)
+    col = np.where(lighter[..., None], rgb, col)
+    a = np.where(lighter, 1.0, a)
+    over("mouth_lower", col, a)
+    col, a = unmix(rgb, below, core=upper)
+    over("mouth_upper", col, a)
+    over("hair_strands", rgb, strands.astype(np.float32))
+
+    # ---------- the open-mouth source (approved "wide" shape) ----------
+    shp = np.array(Image.open(os.path.join(ROOT, c["open_shape"])).convert("RGBA")).astype(np.float32)
+    sa = shp[..., 3] / 255
+    srgb = shp[..., :3]
+    sl = lum(srgb)
+    shsv = cv2.cvtColor(np.clip(srgb, 0, 255).astype(np.uint8), cv2.COLOR_RGB2HSV).astype(np.float32)
+    sdev = np.abs(srgb - skin_ref).max(-1)
+    hole = (sa > 0.5) & (sdev > 30)
+    hole = cv2.morphologyEx(hole.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8)) > 0
+    n, cc, st, _ = cv2.connectedComponentsWithStats(hole.astype(np.uint8))
+    hole = cc == 1 + int(np.argmax(st[1:, 4]))
+    cs, _ = cv2.findContours(hole.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    hole = cv2.drawContours(np.zeros((H, W), np.uint8), cs, -1, 1, -1) > 0
+    ys, xs = np.nonzero(hole)
+    rim = hole & ~(cv2.erode(hole.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) | (hole & (sl < 70))
+    inner = hole & ~rim
+    teeth = inner & (sl > 185) & (shsv[..., 1] < 70)
+    tongue = inner & (shsv[..., 1] > 90) & (sl > 105) & ~teeth
+    tongue &= np.mgrid[0:H, 0:W][0] > ys.mean()
+    interior = inner & ~teeth & ~tongue
+    for name, m in (("mouth_interior", interior | teeth | tongue), ("mouth_tongue", tongue), ("mouth_teeth", teeth),
+                    ("mouth_rim", rim)):
+        parts[name] = (srgb, m.astype(np.float32))
+    s_top, s_bot = curves_of(hole, int(xs.min()), int(xs.max()) + 1)
+    geo["mouth"]["open_source"] = {"x0": int(xs.min()), "top": [round(float(v), 2) for v in s_top],
+                                   "bottom": [round(float(v), 2) for v in s_bot]}
+
+    files = {name: save(outfit, name, col, a) for name, (col, a) in parts.items()}
+    # a review sheet of the masks
+    geo["files"] = files
+    geo["draw_order"] = ["ear_r", "ear_l", "blush_r", "blush_l"] + [f"{p}_{s}" for s in ("r", "l") for p in
+                         ("eye_white", "iris", "pupil", "highlight", "lid_lower", "lid_upper")] + \
+                        ["brow_r", "brow_l", "mouth_interior", "mouth_tongue", "mouth_teeth", "mouth_rim", "mouth_lower", "mouth_upper", "hair_strands"]
+    geo["placeholder_fills"] = {"base": int(fill.sum()), "hair_outlines_removed": int(hair_like.sum())}
+    os.makedirs(os.path.join(ROOT, "rig", "face_rigs"), exist_ok=True)
+    with open(os.path.join(ROOT, "rig", "face_rigs", f"{outfit}.json"), "w") as f:
+        json.dump(geo, f, indent=1)
+    masks = {"brow": sum(brow_masks.values()) > 0, "remove": remove, "hair_outlines": hair_like}
+    for s, p in eye_parts.items():
+        for k in ("ap", "iris", "pupil", "hl", "lash", "lower"):
+            masks[f"{k}_{s}"] = p[k]
+    masks["mouth_upper"], masks["mouth_lower"] = upper, lower
+    np.savez_compressed("/tmp/face_masks_%s.npz" % outfit, **{k: v.astype(bool) for k, v in masks.items()})
+    print(f"{outfit}: {len(files)} parts; placeholder fill {int(fill.sum())} px (hair outlines {int(hair_like.sum())} px)")
+
+
+if __name__ == "__main__":
+    cut(sys.argv[1] if len(sys.argv) > 1 else "cardigan")
