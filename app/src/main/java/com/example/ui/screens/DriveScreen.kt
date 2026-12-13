@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -225,16 +226,16 @@ fun DriveScreen(viewModel: AuraViewModel) {
                 color = Color(0xFF9A9A9A), fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp)
             )
             if (talk) {
-                // Star herself, in the outfit she picked; a small ring under her shows listening/speaking.
-                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f, fill = false)) {
+                // Star herself, in the outfit she picked, as large as the space between the title and the buttons
+                // allows and pinned to its top: the status lines sit over her legs, so changing text never moves her.
+                Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp)) {
                     val utterance by viewModel.voiceManager.utterance.collectAsState()
                     com.example.rig.StarRig(
                         outfit = wardrobe.outfit.key,
                         utterance = utterance,
                         contentDescription = "${identity.name} in the ${wardrobe.outfit.title.lowercase()}",
                         modifier = Modifier
-                            .weight(1f, fill = false)
-                            .heightIn(max = 420.dp)
+                            .align(Alignment.TopCenter)
                             // Interrupting: tap her while she speaks, she stops and listens to you.
                             .clickable(
                                 enabled = voiceState == VoiceState.SPEAKING,
@@ -242,19 +243,27 @@ fun DriveScreen(viewModel: AuraViewModel) {
                             ) { viewModel.stopVoice() }
                             .testTag("talk_star")
                     )
-                    Spacer(Modifier.height(12.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(14.dp).scale(scale).clip(CircleShape).background(ring))
-                        Spacer(Modifier.width(10.dp))
-                        Text(status, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("drive_status"))
-                    }
-                    val hint = when {
-                        voiceState == VoiceState.SPEAKING -> "Tap her to interrupt"
-                        else -> com.example.ai.MoodPrompt.current(keptMood, System.currentTimeMillis())
-                            ?.let { "She's feeling ${it.feeling.key}" }
-                    }
-                    if (hint != null) {
-                        Text(hint, color = Color(0xFF9A9A9A), fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp).testTag("talk_hint"))
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(120.dp)
+                            .background(Brush.verticalGradient(0f to Color.Transparent, 0.5f to Color(0xD91A1A1C), 1f to Color(0xFF1A1A1C)))
+                    )
+                    // A small ring shows listening/speaking.
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(14.dp).scale(scale).clip(CircleShape).background(ring))
+                            Spacer(Modifier.width(10.dp))
+                            Text(status, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("drive_status"))
+                        }
+                        val hint = when {
+                            voiceState == VoiceState.SPEAKING -> "Tap her to interrupt"
+                            else -> com.example.ai.MoodPrompt.current(keptMood, System.currentTimeMillis())
+                                ?.let { "She's feeling ${it.feeling.key}" }
+                        }
+                        // the line is always there (blank when there's nothing to say), so the status never jumps
+                        Text(hint ?: "", color = Color(0xFF9A9A9A), fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp).testTag("talk_hint"))
                     }
                 }
             } else {

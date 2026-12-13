@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +39,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
@@ -124,23 +127,36 @@ fun StarHomeScreen(viewModel: AuraViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .auraBackground()
-            .testTag("star_home"),
-        contentAlignment = Alignment.Center
+            .testTag("star_home")
     ) {
+        // Her adult form, in the outfit she chose (Starai's closet): the whole figure as large as the screen
+        // allows, pinned to the top. Nothing below changes her size or place, so replies never move her.
+        com.example.rig.StarRig(
+            outfit = wardrobe.outfit.key,
+            utterance = utterance,
+            contentDescription = "$name in the ${wardrobe.outfit.title.lowercase()}",
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 8.dp)
+                .testTag("star_home_body")
+        )
+        // Her name, what you said, her reply and the buttons sit over her legs, on a fade into the background.
+        val bg = MaterialTheme.colorScheme.background
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .fillMaxHeight(0.42f)
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to bg.copy(alpha = 0.85f), 1f to bg))
+        )
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Her adult form, in the outfit she chose (Starai's closet). Tall full-body art, so it's sized by height.
-            com.example.rig.StarRig(
-                outfit = wardrobe.outfit.key,
-                utterance = utterance,
-                contentDescription = "$name in the ${wardrobe.outfit.title.lowercase()}",
-                modifier = Modifier
-                    .height(if (sentAt == null) 420.dp else 280.dp)
-                    .testTag("star_home_body")
-            )
-            Spacer(Modifier.height(12.dp))
             Text(
                 text = name,
                 style = MaterialTheme.typography.headlineSmall,
@@ -157,7 +173,11 @@ fun StarHomeScreen(viewModel: AuraViewModel) {
                     fontStyle = FontStyle.Italic,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("star_home_heard")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .testTag("star_home_heard")
                 )
             }
 
@@ -167,7 +187,7 @@ fun StarHomeScreen(viewModel: AuraViewModel) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 260.dp)
+                        .heightIn(max = 200.dp)
                         .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(18.dp))
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 12.dp)
@@ -181,7 +201,7 @@ fun StarHomeScreen(viewModel: AuraViewModel) {
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val (label, icon) = when (voiceState) {
                     VoiceState.LISTENING -> "Listening… tap to stop" to Icons.Default.Stop
