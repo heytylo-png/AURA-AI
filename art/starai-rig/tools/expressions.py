@@ -55,7 +55,9 @@ def skeptical_lower(t):         # her right brow: a slight frown at the inner en
 
 
 def smirk(t):                   # the viewer's-right corner (her left) curls up; the rest stays
-    return 7.0 * np.clip((t - 0.35) / 0.65, 0, 1) ** 1.4
+    # a clear one-sided upward hook at that corner; the other corner settles a touch lower
+    u = np.clip((t - 0.5) / 0.5, 0, 1)
+    return 8.5 * u ** 2.0 - 0.9 * np.exp(-((t - 0.45) / 0.18) ** 2) - 0.6 * np.clip(1 - t / 0.25, 0, 1)
 
 
 def soft_smile(t):              # both corners up a little, the middle barely moves
@@ -255,7 +257,44 @@ def make(outfit):
         made[name] = {"file": f, "channel": channel, "box": [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1],
                       "max_shift_px": round(float(np.abs(D).max()), 2)}
         print(f"{outfit} {name}: {f} box {made[name]['box']} max shift {made[name]['max_shift_px']} px")
+        if channel == "mouth_expr":
+            talk_variants(outfit, pose, body, name, D)
     return made
+
+
+TALK_SHAPES = ("small", "open", "oo", "wide")
+TALK_CURL = 0.8          # a talking mouth keeps most of the expression's curl
+
+
+def talk_variants(outfit, pose, body, name, D):
+    """Each talking mouth shape with the expression's curl: her body with that shape on it, warped by the same field
+    as the resting mouth (a little less), as a patch that also covers everything the resting-mouth layer covers, so
+    neither the plain shape nor the neutral lips show beside it. outfits/<outfit>/talk_<shape>_<name>.png."""
+    H, W = body.shape[:2]
+    D = D * TALK_CURL
+    mapx = np.tile(np.arange(W, dtype=np.float32), (H, 1))
+    mapy = (np.arange(H, dtype=np.float32)[:, None] + D).astype(np.float32)
+    full_region = np.abs(D / TALK_CURL) > 0.02
+    for shape in TALK_SHAPES:
+        spec = next(l for l in pose["layers"] if l.get("state") == ["mouth", shape])
+        L = np.array(Image.open(os.path.join(ROOT, spec["file"])).convert("RGBA")).astype(np.float32)
+        la = L[..., 3:] / 255
+        comp = body.copy()
+        comp[..., :3] = L[..., :3] * la + body[..., :3] * (1 - la)
+        pm = comp.copy()
+        pm[..., :3] *= pm[..., 3:] / 255
+        warped = np.clip(cv2.remap(pm, mapx, mapy, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), 0, 255)
+        a = warped[..., 3:4]
+        rgb = np.where(a > 0, warped[..., :3] * 255 / np.maximum(a, 1e-3), 0)
+        region = full_region | (cv2.dilate((la[..., 0] > 0.01).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
+        region = cv2.dilate(region.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        out = np.zeros((H, W, 4), np.uint8)
+        out[..., :3] = np.clip(np.rint(rgb), 0, 255).astype(np.uint8)
+        out[..., 3] = np.where(region, np.clip(np.rint(a[..., 0]), 0, 255), 0).astype(np.uint8)
+        out[~region] = 0
+        f = f"outfits/{outfit}/talk_{shape}_{name}.png"
+        Image.fromarray(out, "RGBA").save(os.path.join(ROOT, f))
+    print(f"{outfit} {name}: talking variants {', '.join(TALK_SHAPES)} (curl x{TALK_CURL})")
 
 
 def closeups(outfit, made):
@@ -370,6 +409,13 @@ def finish_patches():
             pts = np.array(refine_line(body, FEATURES[outfit][feat]))
             inner = pts[: max(2, int(len(pts) * 0.62))]
             cv2.polylines(band, [np.rint(inner).astype(np.int32)], False, 1, 11)
+        # inside that band only a thin core on the brow's own line may be painted over; a hair strand crossing
+        # the band beside it keeps its colour (an edit painted skin over one at the inner end of a brow)
+        core = np.zeros(lum.shape, np.uint8)
+        for feat in ("brow_her_r", "brow_her_l"):
+            pts = np.array(refine_line(body, FEATURES[outfit][feat]))
+            cv2.polylines(core, [np.rint(pts).astype(np.int32)], False, 1, 5)
+        hair_in_band = (band > 0) & (core == 0) & (lum < 115)
         hair &= band == 0
         near_lid = cv2.dilate(chg.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
         for kind, (stem, no_hair, no_lid) in PATCHES.items():
@@ -386,11 +432,17 @@ def finish_patches():
             keep = np.ones(chg.shape, bool)
             if no_hair:
                 rl = raw[..., :3] @ np.array([0.3, 0.59, 0.11])
-                over = (hair & (rl > lum + 12)).astype(np.uint8)
+                over = ((hair & (rl > lum + 12)) | (hair_in_band & (rl > lum + 30))).astype(np.uint8)
                 keep &= ~(cv2.dilate(over, np.ones((3, 3), np.uint8)) > 0)
+            if no_hair:
+                # no pinholes or one-pixel slivers along the trim (they read as a stepped, dashed brow edge)
+                k = keep.astype(np.uint8)
+                k = cv2.morphologyEx(k, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+                k = cv2.morphologyEx(k, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+                keep = k > 0
             if no_lid:
                 keep &= ~near_lid
-            a = raw[..., 3] / 255 * cv2.GaussianBlur(keep.astype(np.float32), (0, 0), 0.8)
+            a = raw[..., 3] / 255 * cv2.GaussianBlur(keep.astype(np.float32), (0, 0), 1.1 if no_hair else 0.8)
             out = np.zeros(raw.shape, np.uint8)
             out[..., :3] = np.clip(np.rint(raw[..., :3]), 0, 255).astype(np.uint8)
             out[..., 3] = np.clip(np.rint(a * 255), 0, 255).astype(np.uint8)

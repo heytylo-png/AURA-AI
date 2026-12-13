@@ -18,7 +18,7 @@ import kotlin.random.Random
  * golden_<outfit>.json holds render_rig.py's preview motion (fixed schedules, no randomness) per frame at 30 fps:
  * every hair, accessory and cloth spring, the torso and the head. The engine replays the same cases and must
  * land on the same numbers. The rest checks what can't be replayed (live randomness): ranges, reduced motion,
- * preset and level switching without jumps, blinks waiting while she talks, and the voice-driven mouth.
+ * preset and level switching without jumps, blinks carrying on while she talks, and the voice-driven mouth.
  */
 @RunWith(RobolectricTestRunner::class)
 class RigEngineTest {
@@ -174,7 +174,7 @@ class RigEngineTest {
     }
 
     @Test
-    fun blinksKeepTheirRhythmAndWaitWhileSheSpeaks() {
+    fun blinksKeepTheirRhythmAndCarryOnWhileSheSpeaks() {
         val e = RigEngine(shared, RigAssets.pose(assets, "cardigan"), rng = Random(5))
         var blinks = 0
         var prev = "open"
@@ -191,11 +191,12 @@ class RigEngineTest {
         assertTrue("blinks a minute $perMinute", perMinute in 10.0..20.0)
         assertTrue("fully closed for 60 ms", abs(longestClosed * e.dt - 0.06) < 0.01)
 
-        // while she talks (and a moment after) no blink starts; then one soon after she finishes
+        // blinking and talking are independent (owner, Phase 2 stage 2): she keeps blinking while she talks
         val s = RigEngine(shared, RigAssets.pose(assets, "cardigan"), rng = Random(9))
         s.advanceTo(3.0, ALL)
         val start = s.time
-        val length = s.speak("Hello! I painted the whole wall blue today, and it looks amazing. Want to see?")
+        val line = "Hello! I painted the whole wall blue today, and it looks amazing. Want to see? "
+        val length = s.speak(line.repeat(4))
         var blinkStarts = mutableListOf<Double>()
         prev = s.eyeState
         val mouths = HashSet<String>()
@@ -205,8 +206,9 @@ class RigEngineTest {
             prev = s.eyeState
             mouths.add(s.mouthState)
         }
-        assertTrue("talks for a while: $length", length > 3)
-        assertTrue("no blink starts while speaking: $blinkStarts", blinkStarts.none { it > start - 0.3 + 0.01 && it < start + length + 0.39 })
+        assertTrue("talks for a while: $length", length > 12)
+        val during = blinkStarts.count { it > start && it < start + length }
+        assertTrue("blinks while speaking: $blinkStarts over ${start}..${start + length}", during >= 2)
         assertTrue("mouth shapes $mouths", mouths.containsAll(listOf("small", "open", "closed")))
         assertTrue(mouths.all { it in setOf("closed", "small", "open", "oo", "wide") })
         assertEquals("closed", s.mouthState)

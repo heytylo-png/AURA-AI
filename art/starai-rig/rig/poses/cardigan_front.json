@@ -279,6 +279,118 @@
       "label": "Talking mouth: wide (the coat's approved shape on her lips, tools/mouth_shapes.py cardigan)"
     },
     {
+      "id": "mouth_small_smirk",
+      "file": "outfits/cardigan/talk_small_smirk.png",
+      "parent": "head",
+      "state": [
+        "mouth",
+        "small"
+      ],
+      "tone": [
+        "mouth_expr",
+        "smirk"
+      ],
+      "label": "Talking mouth small with the smirk's curl (tools/expressions.py talk_variants): drawn at the smirk's weight over the plain shape"
+    },
+    {
+      "id": "mouth_open_smirk",
+      "file": "outfits/cardigan/talk_open_smirk.png",
+      "parent": "head",
+      "state": [
+        "mouth",
+        "open"
+      ],
+      "tone": [
+        "mouth_expr",
+        "smirk"
+      ],
+      "label": "Talking mouth open with the smirk's curl (tools/expressions.py talk_variants): drawn at the smirk's weight over the plain shape"
+    },
+    {
+      "id": "mouth_oo_smirk",
+      "file": "outfits/cardigan/talk_oo_smirk.png",
+      "parent": "head",
+      "state": [
+        "mouth",
+        "oo"
+      ],
+      "tone": [
+        "mouth_expr",
+        "smirk"
+      ],
+      "label": "Talking mouth oo with the smirk's curl (tools/expressions.py talk_variants): drawn at the smirk's weight over the plain shape"
+    },
+    {
+      "id": "mouth_wide_smirk",
+      "file": "outfits/cardigan/talk_wide_smirk.png",
+      "parent": "head",
+      "state": [
+        "mouth",
+        "wide"
+      ],
+      "tone": [
+        "mouth_expr",
+        "smirk"
+      ],
+      "label": "Talking mouth wide with the smirk's curl (tools/expressions.py talk_variants): drawn at the smirk's weight over the plain shape"
+    },
+    {
+      "id": "mouth_small_soft_smile",
+      "file": "outfits/cardigan/talk_small_soft_smile.png",
+      "parent": "head",
+      "state": [
+        "mouth",
+        "small"
+      ],
+      "tone": [
+        "mouth_expr",
+        "soft_smile"
+      ],
+      "label": "Talking mouth small with the soft smile's curl (tools/expressions.py talk_variants): drawn at the soft smile's weight over the plain shape"
+    },
+    {
+      "id": "mouth_open_soft_smile",
+      "file": "outfits/cardigan/talk_open_soft_smile.png",
+      "parent": "head",
+      "state": [
+        "mouth",
+        "open"
+      ],
+      "tone": [
+        "mouth_expr",
+        "soft_smile"
+      ],
+      "label": "Talking mouth open with the soft smile's curl (tools/expressions.py talk_variants): drawn at the soft smile's weight over the plain shape"
+    },
+    {
+      "id": "mouth_oo_soft_smile",
+      "file": "outfits/cardigan/talk_oo_soft_smile.png",
+      "parent": "head",
+      "state": [
+        "mouth",
+        "oo"
+      ],
+      "tone": [
+        "mouth_expr",
+        "soft_smile"
+      ],
+      "label": "Talking mouth oo with the soft smile's curl (tools/expressions.py talk_variants): drawn at the soft smile's weight over the plain shape"
+    },
+    {
+      "id": "mouth_wide_soft_smile",
+      "file": "outfits/cardigan/talk_wide_soft_smile.png",
+      "parent": "head",
+      "state": [
+        "mouth",
+        "wide"
+      ],
+      "tone": [
+        "mouth_expr",
+        "soft_smile"
+      ],
+      "label": "Talking mouth wide with the soft smile's curl (tools/expressions.py talk_variants): drawn at the soft smile's weight over the plain shape"
+    },
+    {
       "id": "hair_side_tuft_r",
       "file": "outfits/cardigan/hair_side_tuft_r.png",
       "parent": "head",

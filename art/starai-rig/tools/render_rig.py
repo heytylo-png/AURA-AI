@@ -45,7 +45,7 @@ Usage (repo root):
       [--no-body]                                    hair only, body still, no blinking (the approved hair motion)
       [--view head|upper|full|face] [--bg light|dark|grey|both] [--seconds 10] [--fps 30] [--rest-check]
       [--blink-at 0.35,6.89]                         blinks at these times instead of the random schedule
-      [--say "I'm fine. Your move." --say-at 1.0]    she speaks a line (mouth by syllable; blinks wait)
+      [--say "I'm fine. Your move." --say-at 1.0]    she speaks a line (mouth by syllable; blinks carry on unless talk.json says otherwise)
       [--mouth-track track.json]                     drive the mouth from [[seconds, state], ...]
 """
 import argparse
@@ -629,6 +629,12 @@ def render_layers(layers, angles, motion, i, rig_body, states=None, expr=None):
             seq = states.get(group) if states is not None else None
             if seq is None or seq[i] != name:       # no track for this group (e.g. not speaking): rest state
                 continue
+            if "tone" in L.spec:                    # a talking shape with an expression's curl, at its weight
+                ch, tn = L.spec["tone"]
+                wts = expr.get(("tone", ch, tn)) if expr is not None else None
+                weight = float(wts[i]) if wts is not None else 0.0
+                if weight <= 0.002:
+                    continue
         main, tip = angles.get(L.spec.get("follows", L.spec["id"]), (None, None))
         carry = None
         if "hangs_from" in L.spec:                 # carried by what it hangs from (a tassel on the satchel)
@@ -672,6 +678,8 @@ def expression_weights(spec, timeline, n_frames, fps, speaking=None, motion="ful
                     vals[target] += kk
             for n in names:
                 w[n][k] = vals[n]
+        for n in names:                             # before any hiding: what talking shapes take their curl from
+            out[("tone", ch, n)] = w[n].copy()
         if speaking and ch in spec.get("talk_hides", []):
             a, b = speaking
             fi, fo = spec["talk_fade_seconds"], spec["release_seconds"]
