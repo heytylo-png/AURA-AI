@@ -99,6 +99,17 @@
       "label": "Bow knot: anchored to the collar (moves only with the torso), on top of the loops and tails."
     },
     {
+      "id": "expr_eyes_soft",
+      "file": "outfits/painter_coat/expr_eyes_expr_soft.png",
+      "parent": "head",
+      "state": [
+        "eyes_expr",
+        "soft"
+      ],
+      "expression": true,
+      "label": "Expression soft smile: softer upper lids, slightly lifted lower lids (tight-mask edit); under the blink lids, so a blink still closes over it"
+    },
+    {
       "id": "eyes_closing",
       "file": "parts/face_blink_closing.png",
       "parent": "head",
@@ -138,6 +149,17 @@
       ],
       "expression": true,
       "label": "Expression skeptical: her left brow raised (tight-mask edit of her hair-free face, tools/expression_jobs.json); after the blink lids, under the hair"
+    },
+    {
+      "id": "expr_brows_soft",
+      "file": "outfits/painter_coat/expr_brows_soft.png",
+      "parent": "head",
+      "state": [
+        "brows",
+        "soft"
+      ],
+      "expression": true,
+      "label": "Expression soft smile: both brows relaxed (tight-mask edit of her hair-free face, tools/expression_jobs.json); after the blink lids, under the hair"
     },
     {
       "id": "expr_mouth_smirk",

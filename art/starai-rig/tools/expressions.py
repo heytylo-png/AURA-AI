@@ -55,19 +55,19 @@ def skeptical_lower(t):         # her right brow: a slight frown at the inner en
 
 
 def smirk(t):                   # the viewer's-right corner (her left) curls up; the rest stays
-    return 5.0 * np.clip((t - 0.4) / 0.6, 0, 1) ** 1.5
+    return 7.0 * np.clip((t - 0.35) / 0.65, 0, 1) ** 1.4
 
 
 def soft_smile(t):              # both corners up a little, the middle barely moves
-    return 4.5 * np.abs(2 * np.clip(t, 0, 1) - 1) ** 1.6 - 0.6
+    return 5.5 * np.abs(2 * np.clip(t, 0, 1) - 1) ** 1.5 - 0.7
 
 
 EXPRESSIONS = {
     # name: (channel, [(feature, lift, up_falloff, down_falloff, half_thickness)])
     # (the skeptical brow is a cloud edit, finished by finish_brows(); moving her brow procedurally left her
     # brows thin and smudged)
-    "smirk": ("mouth_expr", [("mouth", smirk, 7, 7, 1.5)]),
-    "soft_smile": ("mouth_expr", [("mouth", soft_smile, 7, 7, 1.5)]),
+    "smirk": ("mouth_expr", [("mouth", smirk, 10, 9, 1.5)]),
+    "soft_smile": ("mouth_expr", [("mouth", soft_smile, 10, 9, 1.5)]),
 }
 END_FADE = 7.0       # px beyond a feature's ends over which the warp fades out
 
@@ -305,33 +305,131 @@ def closeups(outfit, made):
     print("wrote", out)
 
 
-def finish_brows():
-    """The cloud's raised brow (outfits/<outfit>/expr_brows_skeptical_raw.png) made into the expression layer:
-    never over her side hair (where the edit painted skin over hair), never on or near anything a blink changes,
-    and only where it actually differs from her face."""
-    made = {}
+PATCHES = {   # cloud patch -> (expression layer file stem, trim off side hair, keep clear of blink pixels)
+    "brow_skeptical": ("expr_brows_skeptical", True, True),
+    "brows_soft": ("expr_brows_soft", True, True),
+}
+
+
+def soft_eyes(outfit, upper=0.10, lower=0.22):
+    """Warm, smiling eyes from her own eye art: each eye drawn a little shorter, the upper lid coming down by
+    `upper` and the lower lid up by `lower` of the eye's half height (a smile lifts the lower lid most). A warp of
+    her own pixels, so her liner, lashes and irises are exactly hers. Fades to no movement at the eye's edges."""
+    pose = json.load(open(os.path.join(ROOT, "rig", "poses", f"{outfit}_front.json")))
+    body = np.array(Image.open(os.path.join(ROOT, pose["layers"][0]["file"])).convert("RGBA")).astype(np.float32)
+    H, W = body.shape[:2]
+    chg = lid_changes(pose, body).astype(np.uint8)
+    n, lab, stats, cent = cv2.connectedComponentsWithStats(cv2.dilate(chg, np.ones((7, 7), np.uint8)))
+    eyes = sorted(range(1, n), key=lambda i: -stats[i, cv2.CC_STAT_AREA])[:2]
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    D = np.zeros((H, W), np.float32)
+    win = np.zeros((H, W), np.float32)
+    for i in eyes:
+        x0, y0, w, h = stats[i, :4]
+        cx, cy, ax, hy = x0 + w / 2, y0 + h * 0.55, w / 2, h / 2
+        wx = np.exp(-(np.abs(xx - cx) / (ax * 0.85)) ** 4)
+        v = (yy - cy) / hy                                  # -1 at the upper lid, +1 at the lower lid
+        k = np.where(v < 0, upper, lower)
+        wy = np.exp(-(np.abs(v) / 1.35) ** 6)               # whole eye moves, fading out just past the lids
+        # sample from farther out: content moves toward the centre line
+        D += (yy - cy) * k * wx * wy
+        win = np.maximum(win, wx * np.exp(-(np.abs(v) / 1.6) ** 6))
+    mapx = xx
+    mapy = yy + D
+    pm = body.copy()
+    pm[..., :3] *= pm[..., 3:] / 255
+    warped = np.clip(cv2.remap(pm, mapx, mapy, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE), 0, 255)
+    a = warped[..., 3:4]
+    rgb = np.where(a > 0, warped[..., :3] * 255 / np.maximum(a, 1e-3), 0)
+    region = (np.abs(D) > 0.05) & (win > 0.02)
+    out = np.zeros((H, W, 4), np.uint8)
+    out[..., :3] = np.clip(np.rint(rgb), 0, 255).astype(np.uint8)
+    out[..., 3] = np.where(region, np.clip(np.rint(a[..., 0] * np.clip(win * 1.5, 0, 1)), 0, 255), 0).astype(np.uint8)
+    out[out[..., 3] == 0] = 0
+    f = f"outfits/{outfit}/expr_eyes_expr_soft.png"
+    Image.fromarray(out, "RGBA").save(os.path.join(ROOT, f))
+    ys, xs = np.nonzero(out[..., 3])
+    print(f"{outfit} soft eyes: {f} box {[int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]} max shift {np.abs(D).max():.1f} px")
+
+
+def finish_patches():
+    """The cloud patches (outfits/<outfit>/expr_<kind>_raw.png) made into expression layers: brows never over her
+    side hair (where an edit painted skin over hair) and never on or near anything a blink changes."""
     for outfit in FEATURES:
         pose = json.load(open(os.path.join(ROOT, "rig", "poses", f"{outfit}_front.json")))
         body = np.array(Image.open(os.path.join(ROOT, pose["layers"][0]["file"])).convert("RGBA")).astype(np.float32)
-        raw = np.array(Image.open(os.path.join(ROOT, f"outfits/{outfit}/expr_brows_skeptical_raw.png")).convert("RGBA")).astype(np.float32)
         chg = lid_changes(pose, body)
         lum = body[..., :3] @ np.array([0.3, 0.59, 0.11])
         hair = cv2.blur((lum < 95).astype(np.float32), (11, 11)) > 0.6
         hair = cv2.dilate(hair.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
-        keep = ~hair & ~(cv2.dilate(chg.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
-        a = raw[..., 3] / 255 * cv2.GaussianBlur(keep.astype(np.float32), (0, 0), 0.8)
-        diff = np.abs(raw[..., :3] - body[..., :3]).max(-1) > 2
-        a = np.where(diff | (a < 0.999), a, a)
-        out = np.zeros(raw.shape, np.uint8)
-        out[..., :3] = np.clip(np.rint(raw[..., :3]), 0, 255).astype(np.uint8)
-        out[..., 3] = np.clip(np.rint(a * 255), 0, 255).astype(np.uint8)
-        out[out[..., 3] == 0] = 0
-        f = f"outfits/{outfit}/expr_brows_skeptical.png"
-        Image.fromarray(out, "RGBA").save(os.path.join(ROOT, f))
-        ys, xs = np.nonzero(out[..., 3])
-        made["skeptical"] = {"file": f, "channel": "brows", "box": [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]}
-        print(f"{outfit} skeptical: {f} box {made['skeptical']['box']}")
-    return made
+        # her brows are as dark as her hair: along the inner part of each brow (where the expressions move it) the
+        # band is never trimmed, or the neutral brow shows through. Toward the tail the brow runs under hair
+        # strands, and there an edit may only add darker art, never paint skin over what is dark.
+        band = np.zeros(lum.shape, np.uint8)
+        for feat in ("brow_her_r", "brow_her_l"):
+            pts = np.array(refine_line(body, FEATURES[outfit][feat]))
+            inner = pts[: max(2, int(len(pts) * 0.62))]
+            cv2.polylines(band, [np.rint(inner).astype(np.int32)], False, 1, 11)
+        hair &= band == 0
+        near_lid = cv2.dilate(chg.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+        for kind, (stem, no_hair, no_lid) in PATCHES.items():
+            rawf = os.path.join(ROOT, f"outfits/{outfit}/expr_{kind}_raw.png")
+            if not os.path.exists(rawf):
+                continue
+            raw = np.array(Image.open(rawf).convert("RGBA")).astype(np.float32)
+            if kind == "eyes_soft":
+                # keep the edit's lids and lines, but not the shadow it added under her eyes: where both her face
+                # and the edit are plain skin, her own skin shows
+                rl = raw[..., :3] @ np.array([0.3, 0.59, 0.11])
+                skin = cv2.GaussianBlur(((lum > 150) & (rl > 115)).astype(np.float32), (0, 0), 1.0)[..., None]
+                raw[..., :3] = raw[..., :3] * (1 - skin) + body[..., :3] * skin
+            keep = np.ones(chg.shape, bool)
+            if no_hair:
+                rl = raw[..., :3] @ np.array([0.3, 0.59, 0.11])
+                over = (hair & (rl > lum + 12)).astype(np.uint8)
+                keep &= ~(cv2.dilate(over, np.ones((3, 3), np.uint8)) > 0)
+            if no_lid:
+                keep &= ~near_lid
+            a = raw[..., 3] / 255 * cv2.GaussianBlur(keep.astype(np.float32), (0, 0), 0.8)
+            out = np.zeros(raw.shape, np.uint8)
+            out[..., :3] = np.clip(np.rint(raw[..., :3]), 0, 255).astype(np.uint8)
+            out[..., 3] = np.clip(np.rint(a * 255), 0, 255).astype(np.uint8)
+            out[out[..., 3] == 0] = 0
+            f = f"outfits/{outfit}/{stem}.png"
+            Image.fromarray(out, "RGBA").save(os.path.join(ROOT, f))
+            ys, xs = np.nonzero(out[..., 3])
+            print(f"{outfit} {kind}: {f} box {[int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]}")
+
+
+def trim_lids():
+    """The blink lids, kept only where they change her face (alpha 0 where a lid pixel already equals the face under
+    it). Over her neutral face a blink looks exactly as before (checked: max difference printed, must be <= 2); over
+    an expression the unchanged parts of the eye no longer snap back to neutral mid-blink."""
+    for outfit in FEATURES:
+        pose = json.load(open(os.path.join(ROOT, "rig", "poses", f"{outfit}_front.json")))
+        body = np.array(Image.open(os.path.join(ROOT, pose["layers"][0]["file"])).convert("RGBA")).astype(np.float32)
+        for l in pose["layers"]:
+            if l.get("state", [None])[0] != "eyes":
+                continue
+            f = os.path.join(ROOT, l["file"])
+            L = np.array(Image.open(f).convert("RGBA")).astype(np.float32)
+            a = L[..., 3:] / 255
+            before = L[..., :3] * a + body[..., :3] * (1 - a)
+            changed = np.abs(before - body[..., :3]).max(-1) > 1.0
+            keep = cv2.dilate(changed.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(np.float32)
+            keep = np.maximum(keep, cv2.GaussianBlur(keep, (0, 0), 0.7))
+            L2 = L.copy()
+            L2[..., 3] = L[..., 3] * np.clip(keep, 0, 1)
+            a2 = L2[..., 3:] / 255
+            after = L2[..., :3] * a2 + body[..., :3] * (1 - a2)
+            d = np.abs(after - before).max()
+            if d > 2.0:
+                sys.exit(f"trim_lids: {l['id']} would change by {d:.2f}")
+            out = np.clip(np.rint(L2), 0, 255).astype(np.uint8)
+            out[out[..., 3] == 0] = 0
+            Image.fromarray(out, "RGBA").save(f)
+            print(f"{outfit} {l['id']}: kept {int((L2[..., 3] > 0).sum())} of {int((L[..., 3] > 0).sum())} px; "
+                  f"over her neutral face it changes by at most {d:.2f}/255")
 
 
 def masks():
@@ -380,9 +478,11 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["masks"]:
         masks()
         sys.exit()
+    if sys.argv[1:] == ["trim_lids"]:
+        trim_lids()
+        sys.exit()
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    finish_brows()
+    finish_patches()
     for o in FEATURES:
-        made = make(o)
-        made["skeptical"] = {"file": f"outfits/{o}/expr_brows_skeptical.png", "channel": "brows"}
-        closeups(o, {k: made[k] for k in ("skeptical", "smirk", "soft_smile")})
+        make(o)
+        soft_eyes(o)

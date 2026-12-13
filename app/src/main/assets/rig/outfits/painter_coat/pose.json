@@ -150,6 +150,22 @@
    "margin": 8
   },
   {
+   "id": "expr_eyes_soft",
+   "parent": "head",
+   "state": [
+    "eyes_expr",
+    "soft"
+   ],
+   "file": "expr_eyes_soft.webp",
+   "box": [
+    406,
+    253,
+    635,
+    356
+   ],
+   "margin": 8
+  },
+  {
    "id": "eyes_closing",
    "parent": "head",
    "state": [
@@ -206,10 +222,26 @@
    ],
    "file": "expr_brows_skeptical.webp",
    "box": [
-    551,
-    232,
+    543,
+    224,
     625,
-    283
+    287
+   ],
+   "margin": 8
+  },
+  {
+   "id": "expr_brows_soft",
+   "parent": "head",
+   "state": [
+    "brows",
+    "soft"
+   ],
+   "file": "expr_brows_soft.webp",
+   "box": [
+    408,
+    236,
+    623,
+    292
    ],
    "margin": 8
   },
@@ -222,10 +254,10 @@
    ],
    "file": "expr_mouth_smirk.webp",
    "box": [
-    525,
-    380,
+    523,
+    377,
     553,
-    401
+    403
    ],
    "margin": 8
   },
@@ -239,9 +271,9 @@
    "file": "expr_mouth_soft_smile.webp",
    "box": [
     506,
-    380,
+    377,
     553,
-    402
+    404
    ],
    "margin": 8
   },
