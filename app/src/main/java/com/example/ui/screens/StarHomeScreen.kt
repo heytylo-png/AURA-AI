@@ -173,7 +173,11 @@ fun StarHomeScreen(viewModel: AuraViewModel) {
                     fontStyle = FontStyle.Italic,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("star_home_heard")
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .testTag("star_home_heard")
                 )
             }
 
@@ -184,7 +188,7 @@ fun StarHomeScreen(viewModel: AuraViewModel) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 200.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f), RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(18.dp))
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                         .testTag("star_home_reply")
