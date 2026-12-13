@@ -1,0 +1,36 @@
+{
+  "about": "Phase 2 stage 2: a skeptical raised brow for each outfit, painted on her hair-free face (the body layer the hair moves over) with a tight mask (tools/expressions.py masks). The result is a patch layer (transparent outside the mask).",
+  "source": "outfits/painter_coat/under_hair.png",
+  "crop": [
+    440,
+    140,
+    700,
+    400
+  ],
+  "preview_box": [
+    440,
+    140,
+    700,
+    400
+  ],
+  "regions": {},
+  "grow": 5,
+  "feather": 2,
+  "style": "This is Starai, an anime illustration with warm amber-gold eyes. This picture is her face with her hair removed (her hair is a separate layer drawn on top later), so faint leftover strand outlines on the skin are expected. Repaint only the transparent (masked) area. Keep the exact same art style, line weight, colours and lighting as the rest of the picture so the change blends in invisibly. Do not change anything outside the mask.",
+  "jobs": [
+    {
+      "piece": "painter_coat_brow_skeptical",
+      "source": "outfits/painter_coat/under_hair.png",
+      "mask_file": "tools/masks/painter_coat_brow_skeptical.png",
+      "out": "outfits/painter_coat/expr_brows_skeptical_raw.png",
+      "prompt": "Skeptical look: her left eyebrow (the one on the RIGHT side of the picture) is raised. Redraw that one eyebrow as the same thin, crisp, dark anime eyebrow with the same thickness and taper, continuing smoothly from the part of the eyebrow outside the mask, but lifted into a higher arch: its outer half rises clearly, by about twice the eyebrow's own thickness, and its tail ends higher than now. Where the eyebrow used to be, paint plain smooth skin matching the forehead around it. Do not draw hair, strands or extra lines in the masked area. Do not touch the eye or eyelid."
+    },
+    {
+      "piece": "cardigan_brow_skeptical",
+      "source": "outfits/cardigan/under.png",
+      "mask_file": "tools/masks/cardigan_brow_skeptical.png",
+      "out": "outfits/cardigan/expr_brows_skeptical_raw.png",
+      "prompt": "Skeptical look: her left eyebrow (the one on the RIGHT side of the picture) is raised. Redraw that one eyebrow as the same thin, crisp, dark anime eyebrow with the same thickness and taper, continuing smoothly from the part of the eyebrow outside the mask, but lifted into a higher arch: its outer half rises clearly, by about twice the eyebrow's own thickness, and its tail ends higher than now. Where the eyebrow used to be, paint plain smooth skin matching the forehead around it. Do not draw hair, strands or extra lines in the masked area. Do not touch the eye or eyelid."
+    }
+  ]
+}
