@@ -1,0 +1,34 @@
+{
+ "about": "Phase B puppet face, cardigan: the paid reconstruction fills the owner approved (2026-12-13, max $0.50 with retries). Tight masks from tools/face_cut.py; only the masked areas are kept.",
+ "source": "outfits/cardigan/face/base.png",
+ "crop": [380, 175, 660, 455],
+ "preview_box": [380, 175, 660, 455],
+ "regions": {},
+ "grow": 5,
+ "feather": 1,
+ "style": "This is Starai, an anime illustration: warm tan skin, black hair, warm amber-gold eyes. Repaint only the transparent (masked) area. Keep the exact same art style, colours, soft shading and lighting as the rest of the picture so the change blends in invisibly. Do not change anything outside the mask.",
+ "jobs": [
+  {
+   "piece": "cardigan_fill_skin",
+   "mask_file": "tools/masks/cardigan_fill_skin.png",
+   "out": "outfits/cardigan/face/fill_skin_raw.png",
+   "full_canvas": true,
+   "prompt": "Paint plain, smooth, clean skin in every masked area: forehead, brow area, between the brows, cheeks, around the mouth. There must be NO eyebrows, NO hair strands, NO hair outlines, NO lines of any kind in the masked areas, only skin with the same gentle shading as the skin around it. Do not draw eyebrows."
+  },
+  {
+   "piece": "cardigan_fill_sockets",
+   "mask_file": "tools/masks/cardigan_fill_sockets.png",
+   "out": "outfits/cardigan/face/fill_sockets_raw.png",
+   "full_canvas": true,
+   "prompt": "The masked areas are her two eye regions. Paint them as bare eyelid skin only: smooth warm tan skin with a soft, slightly darker shadow in the middle like a closed eyelid seen from the front. There must be NO eyes, NO eye whites, NO irises, NO eyelashes, NO eyeliner, NO lid lines and NO eyebrows: only skin. This skin will sit under separate eyelid and lash layers."
+  },
+  {
+   "piece": "cardigan_fill_whites",
+   "source": "outfits/cardigan/under.png",
+   "mask_file": "tools/masks/cardigan_fill_whites.png",
+   "out": "outfits/cardigan/face/fill_whites_raw.png",
+   "full_canvas": true,
+   "prompt": "The masked ovals are where her irises were. Fill each masked oval with ONLY the white of the eye (sclera), continuing the eye white around it: pale warm grey-white, a little shadowed toward the top under the upper eyelid, exactly like the visible eye white next to it. There must be NO iris, NO pupil, NO amber or brown colour, NO highlight sparkle and NO lines inside the masked ovals."
+  }
+ ]
+}
