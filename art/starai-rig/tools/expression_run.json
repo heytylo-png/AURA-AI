@@ -4,13 +4,33 @@
   "pieces": [
     {
       "piece": "painter_coat_brow_skeptical",
-      "file": "outfits/painter_coat/expr_brows_skeptical_raw.png",
+      "file": "outfits/painter_coat/expr_brow_skeptical_raw.png",
       "regions": "tools/masks/painter_coat_brow_skeptical.png"
     },
     {
+      "piece": "painter_coat_brows_soft",
+      "file": "outfits/painter_coat/expr_brows_soft_raw.png",
+      "regions": "tools/masks/painter_coat_brows_soft.png"
+    },
+    {
+      "piece": "painter_coat_eyes_soft",
+      "file": "outfits/painter_coat/expr_eyes_soft_raw.png",
+      "regions": "tools/masks/painter_coat_eyes_soft.png"
+    },
+    {
       "piece": "cardigan_brow_skeptical",
-      "file": "outfits/cardigan/expr_brows_skeptical_raw.png",
+      "file": "outfits/cardigan/expr_brow_skeptical_raw.png",
       "regions": "tools/masks/cardigan_brow_skeptical.png"
+    },
+    {
+      "piece": "cardigan_brows_soft",
+      "file": "outfits/cardigan/expr_brows_soft_raw.png",
+      "regions": "tools/masks/cardigan_brows_soft.png"
+    },
+    {
+      "piece": "cardigan_eyes_soft",
+      "file": "outfits/cardigan/expr_eyes_soft_raw.png",
+      "regions": "tools/masks/cardigan_eyes_soft.png"
     }
   ],
   "errors": []
