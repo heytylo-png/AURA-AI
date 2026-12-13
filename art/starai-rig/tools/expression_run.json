@@ -1,0 +1,17 @@
+{
+  "model": "gpt-image-2",
+  "quality": "medium",
+  "pieces": [
+    {
+      "piece": "painter_coat_brow_skeptical",
+      "file": "outfits/painter_coat/expr_brows_skeptical_raw.png",
+      "regions": "tools/masks/painter_coat_brow_skeptical.png"
+    },
+    {
+      "piece": "cardigan_brow_skeptical",
+      "file": "outfits/cardigan/expr_brows_skeptical_raw.png",
+      "regions": "tools/masks/cardigan_brow_skeptical.png"
+    }
+  ],
+  "errors": []
+}
