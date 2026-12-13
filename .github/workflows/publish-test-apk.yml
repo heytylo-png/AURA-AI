@@ -1,0 +1,39 @@
+name: Publish test APK
+
+# Test branches only: puts the APK from a finished manual Android CI run (named in .github/test-apk-run)
+# at a fixed link that installs on the phone:
+#   https://github.com/heytylo-png/aura-ai/releases/download/test-build/aura-test.apk
+# Never runs on main or PRs.
+on:
+  push:
+    branches: ['test-build/**']
+    paths: ['.github/test-apk-run']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the APK from the named run
+        run: |
+          run="$(tr -dc '0-9' < .github/test-apk-run)"
+          gh run download "$run" --name aura-debug-apk --dir apk
+          apk="$(ls apk/*.apk | head -n 1)"
+          test -s "$apk"
+          mv "$apk" aura-test.apk
+      - name: Update the "test-build" release
+        run: |
+          notes="Test build from ${GITHUB_REF_NAME} ($(git rev-parse --short HEAD), $(date -u +'%Y-%m-%d %H:%M UTC')). Not main. Install aura-test.apk on the phone."
+          if ! gh release view test-build >/dev/null 2>&1; then
+            gh release create test-build --title "Test build (not main)" --notes "$notes" --prerelease --target "$GITHUB_SHA"
+          else
+            gh release edit test-build --notes "$notes"
+          fi
+          gh release upload test-build aura-test.apk --clobber
