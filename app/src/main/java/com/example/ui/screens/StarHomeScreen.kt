@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -46,6 +47,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.data.model.Sender
@@ -149,59 +151,13 @@ fun StarHomeScreen(viewModel: AuraViewModel) {
                 .fillMaxHeight(0.42f)
                 .background(Brush.verticalGradient(0f to Color.Transparent, 0.35f to bg.copy(alpha = 0.85f), 1f to bg))
         )
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        StarHomePanel(
+            name = name,
+            heard = heard,
+            showReply = sentAt != null && (reply != null || generating),
+            reply = reply,
+            modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp),
         ) {
-            Text(
-                text = name,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-
-            // What you said (live while listening).
-            if (heard.isNotBlank()) {
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = "“$heard”",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontStyle = FontStyle.Italic,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background, RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .testTag("star_home_heard")
-                )
-            }
-
-            // Her reply, in a bubble under her.
-            if (sentAt != null && (reply != null || generating)) {
-                Spacer(Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 200.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(18.dp))
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .testTag("star_home_reply")
-                ) {
-                    if (reply != null) {
-                        MarkdownText(text = reply, color = MaterialTheme.colorScheme.onSurface)
-                    } else {
-                        Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val (label, icon) = when (voiceState) {
                     VoiceState.LISTENING -> "Listening… tap to stop" to Icons.Default.Stop
@@ -236,5 +192,83 @@ fun StarHomeScreen(viewModel: AuraViewModel) {
                 modifier = Modifier.padding(top = 8.dp).testTag("star_home_hands_free")
             ) { Text("Talk hands-free") }
         }
+    }
+}
+
+/**
+ * The text and buttons over Star's legs. The buttons are measured first and always keep their place at the
+ * bottom; her name, what you said and her reply share whatever height is left, and a long reply scrolls in its
+ * bubble instead of pushing the buttons off the screen (on short screens or with large text it used to).
+ */
+@Composable
+internal fun StarHomePanel(
+    name: String,
+    heard: String,
+    showReply: Boolean,
+    reply: String?,
+    modifier: Modifier = Modifier,
+    controls: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().then(modifier),
+        verticalArrangement = Arrangement.Bottom,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Column(
+            // weighted, so it's measured after the buttons and gets only the room they leave
+            modifier = Modifier.weight(1f, fill = false).testTag("star_home_text"),
+            verticalArrangement = Arrangement.Bottom,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1
+            )
+
+            // What you said (live while listening).
+            if (heard.isNotBlank()) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = "“$heard”",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontStyle = FontStyle.Italic,
+                    textAlign = TextAlign.Center,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background, RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .testTag("star_home_heard")
+                )
+            }
+
+            // Her reply, in a bubble under her: at most 200 dp, less if the screen is short; it scrolls.
+            if (showReply) {
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .heightIn(max = 200.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(18.dp))
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .testTag("star_home_reply")
+                ) {
+                    if (reply != null) {
+                        MarkdownText(text = reply, color = MaterialTheme.colorScheme.onSurface)
+                    } else {
+                        Text("…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        controls()
     }
 }
