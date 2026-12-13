@@ -334,31 +334,51 @@ def finish_brows():
     return made
 
 
-def brow_masks():
-    """Tight masks for the cloud brow edit (tools/expression_jobs.json): a band around her left brow from a
-    quarter of the way out to just past its outer end, from well above the brow (where it will be lifted to) to
-    just below it (to clear where it was), never on or near anything a blink changes."""
+def masks():
+    """Tight masks for the cloud edits (tools/expression_jobs.json), per outfit:
+    brow_skeptical  her left brow: from near its inner end to past its outer end, from well above (where it is
+                    lifted to) down over its old lower edge, clear of anything a blink changes;
+    brows_soft      both brows, full length, a little above and below;
+    eyes_soft       both eyes: what the blinks change plus the lower lids (soft, smiling lids)."""
     for outfit in FEATURES:
         pose = json.load(open(os.path.join(ROOT, "rig", "poses", f"{outfit}_front.json")))
         body = np.array(Image.open(os.path.join(ROOT, pose["layers"][0]["file"])).convert("RGBA")).astype(np.float32)
         H, W = body.shape[:2]
         chg = lid_changes(pose, body)
-        line = np.array(refine_line(body, FEATURES[outfit]["brow_her_l"]))
-        xi, xo = line[0, 0], line[-1, 0]
+        near_lid = cv2.dilate(chg.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
         yy, xx = np.mgrid[0:H, 0:W].astype(float)
-        yc = np.interp(xx, line[:, 0], line[:, 1])
-        x_from = xi + 0.22 * (xo - xi)
-        band = (xx >= x_from) & (xx <= xo + 5) & (yy >= yc - 17) & (yy <= yc + 6)
-        band &= ~cv2.dilate(chg.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool)
-        out = os.path.join(ROOT, "tools", "masks", f"{outfit}_brow_skeptical.png")
-        Image.fromarray((band * 255).astype(np.uint8)).save(out)
-        ys, xs = np.nonzero(band)
-        print(outfit, "mask", xs.min(), ys.min(), xs.max(), ys.max(), int(band.sum()), "px")
+        out = {}
+        bands = []
+        for feat in ("brow_her_r", "brow_her_l"):
+            line = np.array(refine_line(body, FEATURES[outfit][feat]))
+            lo, hi = line[:, 0].min(), line[:, 0].max()
+            yc = np.interp(xx, np.sort(line[:, 0]), line[np.argsort(line[:, 0]), 1])
+            bands.append((feat, line, lo, hi, yc))
+        # skeptical: her left brow
+        feat, line, lo, hi, yc = bands[1]
+        xi, xo = line[0, 0], line[-1, 0]
+        x_from = xi + 0.12 * (xo - xi)
+        out["brow_skeptical"] = (xx >= x_from) & (xx <= xo + 5) & (yy >= yc - 24) & (yy <= yc + 7) & ~near_lid
+        # soft: both brows
+        soft = np.zeros((H, W), bool)
+        for feat, line, lo, hi, yc in bands:
+            soft |= (xx >= lo - 3) & (xx <= hi + 3) & (yy >= yc - 12) & (yy <= yc + 6)
+        out["brows_soft"] = soft & ~near_lid
+        # soft eyes: the blink area plus the lower lids
+        eyes = cv2.dilate(chg.astype(np.uint8), np.ones((5, 9), np.uint8)).astype(bool)
+        down = np.zeros_like(eyes)
+        down[6:] = eyes[:-6]
+        out["eyes_soft"] = (eyes | down) & ~out["brows_soft"]
+        for k, m in out.items():
+            f = os.path.join(ROOT, "tools", "masks", f"{outfit}_{k}.png")
+            Image.fromarray((m * 255).astype(np.uint8)).save(f)
+            ys, xs = np.nonzero(m)
+            print(outfit, k, xs.min(), ys.min(), xs.max(), ys.max(), int(m.sum()), "px")
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["masks"]:
-        brow_masks()
+        masks()
         sys.exit()
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     finish_brows()
