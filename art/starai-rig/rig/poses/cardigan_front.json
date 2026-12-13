@@ -184,6 +184,39 @@
       "label": "Blink: closed (lids painted on her open eyes, tools/blink_lids.py cardigan)"
     },
     {
+      "id": "expr_brows_skeptical",
+      "file": "outfits/cardigan/expr_brows_skeptical.png",
+      "parent": "head",
+      "state": [
+        "brows",
+        "skeptical"
+      ],
+      "expression": true,
+      "label": "Expression skeptical: her left brow raised (tight-mask edit of her hair-free face, tools/expression_jobs.json); after the blink lids, under the hair"
+    },
+    {
+      "id": "expr_mouth_smirk",
+      "file": "outfits/cardigan/expr_mouth_expr_smirk.png",
+      "parent": "head",
+      "state": [
+        "mouth_expr",
+        "smirk"
+      ],
+      "expression": true,
+      "label": "Expression smirk: her own lip line curled (tools/expressions.py); under the talking mouths, fades out while she talks"
+    },
+    {
+      "id": "expr_mouth_soft_smile",
+      "file": "outfits/cardigan/expr_mouth_expr_soft_smile.png",
+      "parent": "head",
+      "state": [
+        "mouth_expr",
+        "soft_smile"
+      ],
+      "expression": true,
+      "label": "Expression soft smile: her own lip line curled (tools/expressions.py); under the talking mouths, fades out while she talks"
+    },
+    {
       "id": "mouth_small",
       "file": "outfits/cardigan/face_mouth_small.png",
       "parent": "head",

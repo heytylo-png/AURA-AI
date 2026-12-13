@@ -198,6 +198,54 @@
    "margin": 8
   },
   {
+   "id": "expr_brows_skeptical",
+   "parent": "head",
+   "state": [
+    "brows",
+    "skeptical"
+   ],
+   "file": "expr_brows_skeptical.webp",
+   "box": [
+    551,
+    232,
+    625,
+    283
+   ],
+   "margin": 8
+  },
+  {
+   "id": "expr_mouth_smirk",
+   "parent": "head",
+   "state": [
+    "mouth_expr",
+    "smirk"
+   ],
+   "file": "expr_mouth_smirk.webp",
+   "box": [
+    525,
+    380,
+    553,
+    401
+   ],
+   "margin": 8
+  },
+  {
+   "id": "expr_mouth_soft_smile",
+   "parent": "head",
+   "state": [
+    "mouth_expr",
+    "soft_smile"
+   ],
+   "file": "expr_mouth_soft_smile.webp",
+   "box": [
+    506,
+    380,
+    553,
+    402
+   ],
+   "margin": 8
+  },
+  {
    "id": "mouth_small",
    "parent": "head",
    "state": [

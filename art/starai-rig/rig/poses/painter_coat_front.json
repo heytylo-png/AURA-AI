@@ -129,6 +129,39 @@
       "label": "Blink 04, closed: one crescent lash low in the opening. Painted on her open eyes by tools/blink_lids.py (adapted from the other Star app's approved lid painter); a patch over the open eyes, under the hair; brows not touched."
     },
     {
+      "id": "expr_brows_skeptical",
+      "file": "outfits/painter_coat/expr_brows_skeptical.png",
+      "parent": "head",
+      "state": [
+        "brows",
+        "skeptical"
+      ],
+      "expression": true,
+      "label": "Expression skeptical: her left brow raised (tight-mask edit of her hair-free face, tools/expression_jobs.json); after the blink lids, under the hair"
+    },
+    {
+      "id": "expr_mouth_smirk",
+      "file": "outfits/painter_coat/expr_mouth_expr_smirk.png",
+      "parent": "head",
+      "state": [
+        "mouth_expr",
+        "smirk"
+      ],
+      "expression": true,
+      "label": "Expression smirk: her own lip line curled (tools/expressions.py); under the talking mouths, fades out while she talks"
+    },
+    {
+      "id": "expr_mouth_soft_smile",
+      "file": "outfits/painter_coat/expr_mouth_expr_soft_smile.png",
+      "parent": "head",
+      "state": [
+        "mouth_expr",
+        "soft_smile"
+      ],
+      "expression": true,
+      "label": "Expression soft smile: her own lip line curled (tools/expressions.py); under the talking mouths, fades out while she talks"
+    },
+    {
       "id": "mouth_small",
       "file": "parts/face_mouth_small.png",
       "parent": "head",
