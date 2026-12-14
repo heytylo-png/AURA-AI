@@ -62,6 +62,49 @@ def smooth(x):
     return x * x * (3 - 2 * x)
 
 
+def repair_hidden_sclera(rgb, alpha, iris_alpha):
+    """Reconstruct hidden sclera from original nearby white, preserving visible pixels."""
+    support = alpha > 0.99
+    hidden = support & (iris_alpha >= 0.99)
+    visible = support & (iris_alpha <= 0.01)
+    hi, lo = rgb.max(axis=2), rgb.min(axis=2)
+    lum = rgb @ np.array([0.299, 0.587, 0.114], dtype=np.float32)
+    donors = visible & (lum > 105) & ((hi - lo) / np.maximum(hi, 1) < 0.34)
+    if not hidden.any() or donors.sum() < 4:
+        return rgb.copy()
+    ys, xs = np.nonzero(support)
+    sl = np.s_[ys.min():ys.max()+1, xs.min():xs.max()+1]
+    src = rgb[sl].astype(np.float32)
+    valid, fixed, mask = support[sl], donors[sl], hidden[sl]
+    _, labels = cv2.distanceTransformWithLabels((~fixed).astype(np.uint8),
+        cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)
+    palette = np.zeros((int(labels.max()) + 1, 3), np.float32)
+    palette[labels[fixed]] = src[fixed]
+    work = palette[labels]
+    work[fixed] = src[fixed]
+    unknown = valid & ~fixed
+    kernel = np.array([[0,1,0],[1,0,1],[0,1,0]], np.float32)
+    count = cv2.filter2D(valid.astype(np.float32), -1, kernel,
+                         borderType=cv2.BORDER_CONSTANT)
+    for _ in range(240):
+        total = cv2.filter2D(work * valid[..., None], -1, kernel,
+                             borderType=cv2.BORDER_CONSTANT)
+        avg = total / np.maximum(count[..., None], 1)
+        work[unknown] = avg[unknown]
+    out = rgb.copy()
+    out[sl][mask] = work[mask]
+    return out
+
+
+def gaze_sclera(original, repaired, dx, dy):
+    """Blend in the hidden-region repair with gaze displacement; exact at rest."""
+    t = min(1.0, float(np.hypot(dx, dy)))
+    if t == 0.0:
+        return original
+    t = t * t * (3.0 - 2.0 * t)
+    return original + t * (repaired - original)
+
+
 class Puppet:
     def __init__(self, outfit, box=(380, 190, 680, 420)):
         self.geo = json.load(open(os.path.join(ROOT, "rig", "face_rigs", f"{outfit}.json")))
@@ -71,6 +114,11 @@ class Puppet:
         for name, f in self.geo["files"].items():
             rgb, a = _load(f)
             self.parts[name] = (rgb[y0:y1, x0:x1].copy(), a[y0:y1, x0:x1].copy())
+        # Cache once at load; no reconstruction work per animation frame.
+        self.sclera_repaired = {
+            s: repair_hidden_sclera(*self.parts[f"eye_white_{s}"], self.parts[f"iris_{s}"][1])
+            for s in ("r", "l")
+        }
         self.gy, self.gx = np.mgrid[y0:y1, x0:x1].astype(np.float32)
         self.cols = np.arange(x0, x1, dtype=np.float32)
 
@@ -149,8 +197,10 @@ class Puppet:
             clip = self._between(self.gy, self._curve(e["x0"], ctop, fade=0.01), botc) * (inside * open_amt)[None, :]
             # eye white, then iris, pupil and highlight following the gaze, all inside the aperture
             put_layer_c = lambda name, dx, dy: put(*self._remap(*self.parts[name], self.gx - dx, self.gy - dy), clip=clip)
-            put_layer_c(f"eye_white_{s}", 0.0, 0.0)
             gx, gy = q["gaze_x"] * GAZE_PX[0], q["gaze_y"] * GAZE_PX[1]
+            white_rgb, white_a = self.parts[f"eye_white_{s}"]
+            white_rgb = gaze_sclera(white_rgb, self.sclera_repaired[s], gx, gy)
+            put(white_rgb * white_a[..., None], white_a, clip=clip)
             put_layer_c(f"iris_{s}", gx, gy)
             put_layer_c(f"pupil_{s}", gx, gy)
             put_layer_c(f"highlight_{s}", gx * HIGHLIGHT_SHARE, gy * HIGHLIGHT_SHARE)
