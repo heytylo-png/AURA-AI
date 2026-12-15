@@ -49,6 +49,12 @@ class StarMotionPrefs private constructor(context: Context) {
     val motion: StateFlow<String> = _motion.asStateFlow()
     private val _showStats = MutableStateFlow(prefs.getBoolean(KEY_STATS, false))
     val showStats: StateFlow<Boolean> = _showStats.asStateFlow()
+    private val _gpuTimers = MutableStateFlow(prefs.getBoolean("gpu_timers", false))
+    val gpuTimers: StateFlow<Boolean> = _gpuTimers.asStateFlow()
+    fun setGpuTimers(on: Boolean) {
+        prefs.edit().putBoolean("gpu_timers", on).apply()
+        _gpuTimers.value = on
+    }
 
     fun setMotion(value: String) {
         require(value in listOf(FULL, GENTLE, STILL))

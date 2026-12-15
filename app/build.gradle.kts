@@ -10,6 +10,13 @@ plugins {
 
 android {
   namespace = "com.example"
+  ndkVersion = "27.2.12479018"
+  externalNativeBuild {
+    cmake {
+      path = file("src/main/cpp/CMakeLists.txt")
+      version = "3.22.1"
+    }
+  }
   // Compiled against Android 17 (API 37), which newer libraries require. targetSdk below is what
   // decides how the app behaves on the phone; it stays at 36 until the app is checked on 37.
   compileSdk { version = release(37) }

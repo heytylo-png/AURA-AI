@@ -31,7 +31,7 @@ jobs:
           packages: platform-tools
 
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
       # The Gradle version comes from gradle/wrapper/gradle-wrapper.properties, so an update to
       # it (by hand or by Dependabot) is what CI builds with.

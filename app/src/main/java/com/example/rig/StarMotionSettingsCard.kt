@@ -32,6 +32,7 @@ fun StarMotionSettingsCard() {
     val prefs = remember { StarMotionPrefs.get(context) }
     val choice by prefs.motion.collectAsState()
     val showStats by prefs.showStats.collectAsState()
+    val gpuTimers by prefs.gpuTimers.collectAsState()
     val systemOff = remember { StarMotionPrefs.systemAnimationsOff(context) }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -70,6 +71,14 @@ fun StarMotionSettingsCard() {
                     )
                 }
                 Switch(checked = showStats, onCheckedChange = prefs::setShowStats, modifier = Modifier.testTag("star_motion_stats"))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Experimental GPU timing", style = MaterialTheme.typography.bodyMedium)
+                    Text("For profiling only. Applies when the avatar view is reopened; keep off for normal use.", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = gpuTimers, onCheckedChange = prefs::setGpuTimers, modifier = Modifier.testTag("star_gpu_timers"))
             }
         }
     }

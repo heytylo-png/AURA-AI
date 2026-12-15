@@ -62,6 +62,18 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
     // ---- GL-thread state ----
     private var egl: Egl? = null
     private var renderer: RigGlRenderer? = null
+    // Latched at view creation; a new view is required to change profiling mode.
+    private val gpuTimingRequested = StarMotionPrefs.get(context).gpuTimers.value
+    private var gpuQueries: GpuQueryPool? = null
+    private val gpuSample: (Long, Long) -> Unit = { frame, ns ->
+        if (android.os.Build.VERSION.SDK_INT >= 29 && android.os.Trace.isEnabled()) {
+            android.os.Trace.beginSection("Starai.gpu.result")
+            try {
+                android.os.Trace.setCounter("Starai.gpu.frame_time_ns", frame)
+                android.os.Trace.setCounter("Starai.gpu.elapsed_ns", ns)
+            } finally { android.os.Trace.endSection() }
+        }
+    }
     private var surfaceW = 0
     private var surfaceH = 0
     private var running = false
@@ -132,6 +144,14 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
             try {
                 egl = Egl(surface)
                 renderer = RigGlRenderer()
+                if (gpuTimingRequested) {
+                    gpuQueries = try {
+                        NativeGpuQueryBackend.open()?.let { GpuQueryPool(it) }
+                    } catch (e: RuntimeException) {
+                        Log.w(TAG, "GPU timer pool unavailable", e); null
+                    }
+                    Log.i(TAG, "GPU timers requested; active=${gpuQueries != null}")
+                }
                 current?.let { s -> reupload(s) }
                 loadIfNeeded()
                 startLoop()
@@ -242,7 +262,23 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
         Choreographer.getInstance().removeFrameCallback(frame)
     }
 
+    private fun closeGpuQueries() {
+        val pool = gpuQueries ?: return
+        gpuQueries = null
+        Log.i(TAG, "GPU timer dropped=${pool.dropped} invalidated=${pool.invalidated}")
+        try { pool.close() } catch (e: RuntimeException) { Log.w(TAG, "GPU timer cleanup failed", e) }
+    }
+
+    private inline fun gpuOperation(block: (GpuQueryPool) -> Unit) {
+        val pool = gpuQueries ?: return
+        try { block(pool) } catch (e: RuntimeException) {
+            Log.w(TAG, "GPU timing disabled after error", e)
+            closeGpuQueries()
+        }
+    }
+
     private fun tearDown() {
+        closeGpuQueries()
         current?.gl?.release()
         leaving?.gl?.release()
         leaving = null
@@ -312,6 +348,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
         val e = egl ?: return
         val r = renderer ?: return
         val slot = current ?: return
+        gpuOperation { it.poll(gpuSample) }
         // about 60 frames a second whatever the screen's rate (90 Hz screens keep every frame, 120 Hz every other)
         val vsyncNanos = (1e9 / (display?.refreshRate ?: 60f)).toLong()
         if (lastDrawNanos != 0L && frameTimeNanos - lastDrawNanos < 16_666_667L - vsyncNanos / 2) return
@@ -327,6 +364,9 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
                 drewRest = false
             }
             lastDrawNanos = frameTimeNanos
+            var timed = false
+            gpuOperation { timed = it.begin(frameTimeNanos) }
+            try {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             GLES30.glViewport(0, 0, surfaceW, surfaceH)
             if (out != null) {
@@ -345,6 +385,9 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
                 traceStage(TraceStage.DRAW_LAYERS) {
                     r.draw(slot.gl, slot.engine, shared.view, surfaceW, surfaceH)
                 }
+            }
+            } finally {
+                if (timed) gpuOperation { it.end() }
             }
             traceStage(TraceStage.PRESENTATION) { e.setPresentationTime(frameTimeNanos) }
             traceStage(TraceStage.SWAP) { e.swap() }
