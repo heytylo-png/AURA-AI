@@ -267,7 +267,22 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
     private var statStart = 0L
     private var late = 0
 
-    private fun drawFrame(frameTimeNanos: Long) {
+    // Keep tracing around the existing backend as well as the future experimental one.
+    // Trace sections are balanced even on early exits or failed GL calls.
+    private inline fun <T> traceStage(name: String, block: () -> T): T {
+        android.os.Trace.beginSection(name)
+        try {
+            return block()
+        } finally {
+            android.os.Trace.endSection()
+        }
+    }
+
+    private fun drawFrame(frameTimeNanos: Long) = traceStage("Starai.frame.callback") {
+        drawFrameMeasured(frameTimeNanos)
+    }
+
+    private fun drawFrameMeasured(frameTimeNanos: Long) {
         val e = egl ?: return
         val r = renderer ?: return
         val slot = current ?: return
@@ -277,7 +292,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
         val t0 = SystemClock.elapsedRealtimeNanos()
         try {
             val t = now()
-            slot.engine.advanceTo(t)
+            traceStage("Starai.motion.current") { slot.engine.advanceTo(t) }
             val out = leaving
             if (out == null && slot.engine.atRest) {
                 if (drewRest) return
@@ -289,19 +304,23 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             GLES30.glViewport(0, 0, surfaceW, surfaceH)
             if (out != null) {
-                out.engine.advanceTo(t)
+                traceStage("Starai.motion.outgoing") { out.engine.advanceTo(t) }
                 val k = ((t - fadeStart) / fadeSeconds).coerceIn(0.0, 1.0)
                 val kk = (k * k * (3 - 2 * k)).toFloat()
-                r.drawCrossFade(out.gl, out.engine, slot.gl, slot.engine, shared.view, surfaceW, surfaceH, kk)
+                traceStage("Starai.draw.crossfade") {
+                    r.drawCrossFade(out.gl, out.engine, slot.gl, slot.engine, shared.view, surfaceW, surfaceH, kk)
+                }
                 if (k >= 1.0) {
                     out.gl.release(); leaving = null
                 }
             } else {
                 GLES30.glClearColor(0f, 0f, 0f, 0f)
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-                r.draw(slot.gl, slot.engine, shared.view, surfaceW, surfaceH)
+                traceStage("Starai.draw.layers") {
+                    r.draw(slot.gl, slot.engine, shared.view, surfaceW, surfaceH)
+                }
             }
-            e.swap()
+            traceStage("Starai.swap") { e.swap() }
         } catch (ex: Throwable) {
             fail(ex); return
         }
