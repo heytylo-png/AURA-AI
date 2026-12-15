@@ -22,7 +22,7 @@ import kotlin.random.Random
 /** Frame timing over the last second, for the on-screen readout and the performance test. */
 data class RigStats(
     val fps: Float,
-    /** CPU time to step the motion and issue the draw (ms), average and worst */
+    /** Legacy elapsed frame latency including EGL swap (ms), average and worst; not CPU time. */
     val drawMsAvg: Float,
     val drawMsMax: Float,
     /** time between frames (ms), 95th percentile */
@@ -269,16 +269,41 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
 
     // Keep tracing around the existing backend as well as the future experimental one.
     // Trace sections are balanced even on early exits or failed GL calls.
-    private inline fun <T> traceStage(name: String, block: () -> T): T {
-        android.os.Trace.beginSection(name)
+    private enum class TraceStage(val label: String) {
+        FRAME("Starai.frame.callback"),
+        MOTION_CURRENT("Starai.motion.current"),
+        MOTION_OUTGOING("Starai.motion.outgoing"),
+        DRAW_LAYERS("Starai.draw.layers"),
+        DRAW_CROSSFADE("Starai.draw.crossfade"),
+        SWAP("Starai.swap");
+
+        val cpuCounter = "$label.cpu_ns"
+        val elapsedCounter = "$label.elapsed_ns"
+    }
+
+    private inline fun <T> traceStage(stage: TraceStage, crossinline block: () -> T): T {
+        // API 29 adds public trace enablement and counters. Older devices retain slices only.
+        val counters = android.os.Build.VERSION.SDK_INT >= 29
+        if (counters && !android.os.Trace.isEnabled()) return block()
+        android.os.Trace.beginSection(stage.label)
+        val startWall = if (counters) SystemClock.elapsedRealtimeNanos() else 0L
+        val startCpu = if (counters) android.os.Debug.threadCpuTimeNanos() else -1L
         try {
             return block()
         } finally {
+            val endCpu = if (counters) android.os.Debug.threadCpuTimeNanos() else -1L
+            val endWall = if (counters) SystemClock.elapsedRealtimeNanos() else 0L
             android.os.Trace.endSection()
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.os.Trace.setCounter(stage.elapsedCounter, endWall - startWall)
+                // -1 means unsupported, not zero CPU cost.
+                android.os.Trace.setCounter(stage.cpuCounter,
+                    if (startCpu >= 0L && endCpu >= startCpu) endCpu - startCpu else -1L)
+            }
         }
     }
 
-    private fun drawFrame(frameTimeNanos: Long) = traceStage("Starai.frame.callback") {
+    private fun drawFrame(frameTimeNanos: Long) = traceStage(TraceStage.FRAME) {
         drawFrameMeasured(frameTimeNanos)
     }
 
@@ -292,7 +317,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
         val t0 = SystemClock.elapsedRealtimeNanos()
         try {
             val t = now()
-            traceStage("Starai.motion.current") { slot.engine.advanceTo(t) }
+            traceStage(TraceStage.MOTION_CURRENT) { slot.engine.advanceTo(t) }
             val out = leaving
             if (out == null && slot.engine.atRest) {
                 if (drewRest) return
@@ -304,10 +329,10 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
             GLES30.glViewport(0, 0, surfaceW, surfaceH)
             if (out != null) {
-                traceStage("Starai.motion.outgoing") { out.engine.advanceTo(t) }
+                traceStage(TraceStage.MOTION_OUTGOING) { out.engine.advanceTo(t) }
                 val k = ((t - fadeStart) / fadeSeconds).coerceIn(0.0, 1.0)
                 val kk = (k * k * (3 - 2 * k)).toFloat()
-                traceStage("Starai.draw.crossfade") {
+                traceStage(TraceStage.DRAW_CROSSFADE) {
                     r.drawCrossFade(out.gl, out.engine, slot.gl, slot.engine, shared.view, surfaceW, surfaceH, kk)
                 }
                 if (k >= 1.0) {
@@ -316,11 +341,11 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
             } else {
                 GLES30.glClearColor(0f, 0f, 0f, 0f)
                 GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-                traceStage("Starai.draw.layers") {
+                traceStage(TraceStage.DRAW_LAYERS) {
                     r.draw(slot.gl, slot.engine, shared.view, surfaceW, surfaceH)
                 }
             }
-            traceStage("Starai.swap") { e.swap() }
+            traceStage(TraceStage.SWAP) { e.swap() }
         } catch (ex: Throwable) {
             fail(ex); return
         }
