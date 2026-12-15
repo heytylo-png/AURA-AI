@@ -275,6 +275,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
         MOTION_OUTGOING("Starai.motion.outgoing"),
         DRAW_LAYERS("Starai.draw.layers"),
         DRAW_CROSSFADE("Starai.draw.crossfade"),
+        PRESENTATION("Starai.presentation"),
         SWAP("Starai.swap");
 
         val cpuCounter = "$label.cpu_ns"
@@ -345,6 +346,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
                     r.draw(slot.gl, slot.engine, shared.view, surfaceW, surfaceH)
                 }
             }
+            traceStage(TraceStage.PRESENTATION) { e.setPresentationTime(frameTimeNanos) }
             traceStage(TraceStage.SWAP) { e.swap() }
         } catch (ex: Throwable) {
             fail(ex); return
@@ -390,6 +392,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
         val display: EGLDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
         val context: EGLContext
         val window: EGLSurface
+        private var presentationTimeSupported = false
 
         init {
             val v = IntArray(2)
@@ -409,6 +412,20 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
             window = EGL14.eglCreateWindowSurface(display, configs[0], surface, intArrayOf(EGL14.EGL_NONE), 0)
             check(window != EGL14.EGL_NO_SURFACE) { "no window surface" }
             check(EGL14.eglMakeCurrent(display, window, window, context)) { "eglMakeCurrent failed" }
+            presentationTimeSupported = EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS)
+                ?.split(' ')?.contains("EGL_ANDROID_presentation_time") == true
+            Log.i(TAG, "EGL_ANDROID_presentation_time supported=$presentationTimeSupported")
+        }
+
+        // Choreographer timestamps use the monotonic clock expected by EGL.
+        // This is a producer timestamp, not proof of actual compositor presentation.
+        fun setPresentationTime(frameTimeNanos: Long) {
+            if (!presentationTimeSupported) return
+            if (!EGLExt.eglPresentationTimeANDROID(display, window, frameTimeNanos)) {
+                val error = EGL14.eglGetError()
+                Log.w(TAG, "Presentation timestamp rejected (EGL error $error); disabling for this context")
+                presentationTimeSupported = false
+            }
         }
 
         fun swap() {
