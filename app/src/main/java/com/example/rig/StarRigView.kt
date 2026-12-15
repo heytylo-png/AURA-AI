@@ -364,28 +364,29 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
                 drewRest = false
             }
             lastDrawNanos = frameTimeNanos
+            // CPU motion advance precedes GPU measurement, including outfit transitions.
+            if (out != null) traceStage(TraceStage.MOTION_OUTGOING) { out.engine.advanceTo(t) }
             var timed = false
             gpuOperation { timed = it.begin(frameTimeNanos) }
             try {
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
-            GLES30.glViewport(0, 0, surfaceW, surfaceH)
-            if (out != null) {
-                traceStage(TraceStage.MOTION_OUTGOING) { out.engine.advanceTo(t) }
-                val k = ((t - fadeStart) / fadeSeconds).coerceIn(0.0, 1.0)
-                val kk = (k * k * (3 - 2 * k)).toFloat()
-                traceStage(TraceStage.DRAW_CROSSFADE) {
-                    r.drawCrossFade(out.gl, out.engine, slot.gl, slot.engine, shared.view, surfaceW, surfaceH, kk)
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+                GLES30.glViewport(0, 0, surfaceW, surfaceH)
+                if (out != null) {
+                    val k = ((t - fadeStart) / fadeSeconds).coerceIn(0.0, 1.0)
+                    val kk = (k * k * (3 - 2 * k)).toFloat()
+                    traceStage(TraceStage.DRAW_CROSSFADE) {
+                        r.drawCrossFade(out.gl, out.engine, slot.gl, slot.engine, shared.view, surfaceW, surfaceH, kk)
+                    }
+                    if (k >= 1.0) {
+                        out.gl.release(); leaving = null
+                    }
+                } else {
+                    GLES30.glClearColor(0f, 0f, 0f, 0f)
+                    GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+                    traceStage(TraceStage.DRAW_LAYERS) {
+                        r.draw(slot.gl, slot.engine, shared.view, surfaceW, surfaceH)
+                    }
                 }
-                if (k >= 1.0) {
-                    out.gl.release(); leaving = null
-                }
-            } else {
-                GLES30.glClearColor(0f, 0f, 0f, 0f)
-                GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-                traceStage(TraceStage.DRAW_LAYERS) {
-                    r.draw(slot.gl, slot.engine, shared.view, surfaceW, surfaceH)
-                }
-            }
             } finally {
                 if (timed) gpuOperation { it.end() }
             }
