@@ -1,6 +1,6 @@
 # Stage 0a baseline capture protocol
 
-This is a capture protocol, not measured results. Current backend is the existing RigGl renderer. No experimental backend or GPU queries are implemented by this PR.
+This is a capture protocol, not measured results. Current backend is the existing RigGl renderer. No experimental renderer is implemented by this PR. Optional GPU queries are wired into the existing RigGl backend; native build and device validation remain pending.
 
 ## Capture setup
 
@@ -39,3 +39,7 @@ Capture current/outgoing engine advance separately. Further decomposition must d
 Use supported disjoint timer extension with a bounded preallocated query pool. Poll availability only; never block or call glFinish for a headline sample. On disjoint invalidate all outstanding samples, reset pool safely and count invalid/dropped samples. Use 64-bit results, associate them with originating frames, delete queries with a current GL context. Eight slots hold about 133 ms worth of submissions at 60 FPS, not a fixed result latency or a per-frame feedback mechanism. Validate with a heavy synthetic workload per device; compare with timers off for headline pacing. Report unsupported/invalid results explicitly.
 
 Check SoC idle residency counter availability on actual reference devices; if inaccessible, record limitation and idle CPU separately, never substitute CPU for residency. Backend selection must be session-sticky; release GL resources explicitly before replacement. Capture matched frames with premultiplied textures and GL_ONE / GL_ONE_MINUS_SRC_ALPHA. No goldens until first-triangle measurement and parity conventions are established.
+
+## GPU timer opt-in
+
+In Star's animation settings, set Experimental GPU timing and reopen the avatar view. Default is off; each view latches the choice at creation. Logcat tag StarRig reports availability and dropped/invalidated queries on teardown. On API 29+ with app tracing enabled, Starai.gpu.result encloses paired frame_time_ns (originating Choreographer timestamp) and elapsed_ns counter events. Pair by enclosing slice; the collection timestamp is not the original frame timestamp. The interval includes GL clear/draw commands but excludes motion advance, presentation timestamp and swap; GPU elapsed can include idle gaps between issued commands, so it is not GPU utilization. Compare against matching timers-off runs. Driver extension and counter-width checks are capability checks only; synthetic workload validation and production device measurement are still required.
