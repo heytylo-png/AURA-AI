@@ -199,11 +199,37 @@ class Puppet:
             put_layer_c = lambda name, dx, dy: put(*self._remap(*self.parts[name], self.gx - dx, self.gy - dy), clip=clip)
             gx, gy = q["gaze_x"] * GAZE_PX[0], q["gaze_y"] * GAZE_PX[1]
             white_rgb, white_a = self.parts[f"eye_white_{s}"]
-            white_rgb = gaze_sclera(white_rgb, self.sclera_repaired[s], gx, gy)
-            put(white_rgb * white_a[..., None], white_a, clip=clip)
-            put_layer_c(f"iris_{s}", gx, gy)
-            put_layer_c(f"pupil_{s}", gx, gy)
-            put_layer_c(f"highlight_{s}", gx * HIGHLIGHT_SHARE, gy * HIGHLIGHT_SHARE)
+            white_rgb = gaze_sclera(white_rgb, self.sclera_repaired[s], gx, 0.0)
+            if gx == 0.0 and gy == 0.0:
+                # Preserve the approved baseline's exact neutral compositing.
+                put(white_rgb * white_a[..., None], white_a, clip=clip)
+                put_layer_c(f"iris_{s}", gx, gy)
+                put_layer_c(f"pupil_{s}", gx, gy)
+                put_layer_c(f"highlight_{s}", gx * HIGHLIGHT_SHARE, gy * HIGHLIGHT_SHARE)
+            else:
+                # Composite the eyeball first, then apply its shared aperture once.
+                # Repeatedly clipping overlapping layers can leak pale edge pixels.
+                eye_pm = white_rgb * white_a[..., None]
+                eye_a = white_a.copy()
+                for name, dx, dy in ((f"iris_{s}", gx, gy),
+                                     (f"pupil_{s}", gx, gy),
+                                     (f"highlight_{s}", gx * HIGHLIGHT_SHARE, gy * HIGHLIGHT_SHARE)):
+                    pm, a = self._remap(*self.parts[name], self.gx - dx, self.gy - dy)
+                    eye_pm = pm + eye_pm * (1 - a[..., None])
+                    eye_a = a + eye_a * (1 - a)
+                # Ease from the legacy aperture at tiny displacements to avoid a snap.
+                t = float(smooth(min(1.0, np.hypot(gx, gy))))
+                legacy_pm = white_rgb * (white_a * clip)[..., None]
+                legacy_a = white_a * clip
+                for name, dx, dy in ((f"iris_{s}", gx, gy),
+                                     (f"pupil_{s}", gx, gy),
+                                     (f"highlight_{s}", gx * HIGHLIGHT_SHARE, gy * HIGHLIGHT_SHARE)):
+                    pm, a = self._remap(*self.parts[name], self.gx - dx, self.gy - dy)
+                    a = a * clip
+                    legacy_pm = pm * clip[..., None] + legacy_pm * (1 - a[..., None])
+                    legacy_a = a + legacy_a * (1 - a)
+                put(legacy_pm * (1 - t) + eye_pm * clip[..., None] * t,
+                    legacy_a * (1 - t) + eye_a * clip * t)
             # lids ride on their curves; near closing the open lid hands over to the approved closed lid line
             put(*self._shift(f"lid_lower_{s}", self._curve(e["x0"], bot - bot0)))
             wc = float(smooth((CLOSE_BLEND - o) / CLOSE_BLEND)) if f"lid_closed_{s}" in self.parts else 0.0
