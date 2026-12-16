@@ -101,13 +101,19 @@ float ramp(int r, float row) {
     return (u < soft ? u * u / (2.0 * soft) : u - soft / 2.0) / (1.0 - soft / 2.0);
 }
 
-// For RigGpuTest only (uDebug == 1): which return of clothOffset() gave the shift, and where it looked.
-// gWhy: 0 the last return, 1 outside the box, 2 her hands, 10 + r a still region r, 20 + r a pull from region r,
-// 30 + r a run lookup of region r. gSrc: the column the pull read, as an offset from the pixel's own column.
+// For RigGpuTest only (uDebug == 1): which step of clothOffset() gave the shift, and where it looked.
+// gWhy: 0 nothing covers the pixel, 1 outside the box, 2 her hands, 10 + r a still region r, 20 + r a pull from
+// region r, 30 + r a run lookup of region r. gSrc: the column the pull read, as an offset from the pixel's own column.
 float gWhy;
 float gSrc;
 
 // render_rig.Cloth.offsets for one pixel: how far left (px) to look in the body art.
+// Written with one exit and no local array on purpose. The emulator's GL translation mishandled the earlier form
+// (a return inside each loop and the shifts kept in float d[7]): a pixel that reached the final "return 0.0" came
+// back with another region's shift, and a pull read d[] of the wrong region. RigGpuTest.theCoatShiftsLikeTheReference
+// caught it pixel by pixel.
+float clothDrift(int r, float row) { return uClothV[r] * ramp(r, row); }
+
 float clothOffset(vec2 g) {
     gWhy = 0.0;
     gSrc = 0.0;
@@ -115,33 +121,38 @@ float clothOffset(vec2 g) {
     vec2 l = p - vec2(uClothBox.xy);
     float W = float(uClothBox.z);
     float H = float(uClothBox.w);
-    if (l.x < 0.0 || l.y < 0.0 || l.x >= W || l.y >= H) { gWhy = 1.0; return 0.0; }
-    float bits = maskAt(l.x, l.y);
-    if (bits >= 128.0) { gWhy = 2.0; return 0.0; }  // her hands: never covered
-    float d[7];
+    bool inside = l.x >= 0.0 && l.y >= 0.0 && l.x < W && l.y < H;
+    float bits = inside ? maskAt(l.x, l.y) : 0.0;
+    float off = 0.0;
+    bool done = false;
+    if (!inside) { done = true; gWhy = 1.0; }
+    else if (bits >= 128.0) { done = true; gWhy = 2.0; }   // her hands: never covered
     for (int r = 0; r < 7; r++) {
-        d[r] = 0.0;
-        if (r >= uClothN) break;
-        float v = uClothV[r];
-        bool mine = bit(bits, r);
-        if (abs(v) < 1e-3) {
-            if (mine) { gWhy = 10.0 + float(r); return 0.0; }   // still: it covers what it covered
+        if (done || r >= uClothN) continue;
+        if (abs(uClothV[r]) < 1e-3) {
+            if (bit(bits, r)) { done = true; gWhy = 10.0 + float(r); }   // still: it covers what it covered
             continue;
         }
-        d[r] = v * ramp(r, p.y);
-        float src = rintEven(l.x - d[r]);
-        if (src >= 0.0 && src < W && bit(maskAt(src, l.y), r)) { gWhy = 20.0 + float(r); gSrc = src - l.x; return -d[r]; }
+        float d = clothDrift(r, p.y);
+        float src = rintEven(l.x - d);
+        if (src >= 0.0 && src < W && bit(maskAt(src, l.y), r)) {
+            off = -d;
+            done = true;
+            gWhy = 20.0 + float(r);
+            gSrc = src - l.x;
+        }
     }
     for (int r = 0; r < 7; r++) {                   // uncovered: show what lies beside it in the row
-        if (r >= uClothN) break;
+        if (done || r >= uClothN) continue;
         if (abs(uClothV[r]) < 1e-3 || !bit(bits, r)) continue;
         vec4 run = floor(fetchCloth(uClothRuns, l.x, l.y + float(r) * H, H * float(uClothN)));
         float left = run.r + mod(run.b, 16.0) * 256.0;
         float right = run.g + floor(run.b / 16.0) * 256.0;
+        off = clothDrift(r, p.y) > 0.0 ? -left : right;
+        done = true;
         gWhy = 30.0 + float(r);
-        return d[r] > 0.0 ? -left : right;
     }
-    return 0.0;
+    return off;
 }
 
 void main() {
