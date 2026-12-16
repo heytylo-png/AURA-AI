@@ -19,7 +19,41 @@ void main() {
 }
 """
 
-    const val LAYER_FRAG = """#version 300 es
+    /** Region [r]'s ramp at row p.y, with constant indices. */
+    private fun drift(r: Int) =
+        "uClothV[$r] * rampOf(uClothRigid[$r], uClothFrom[$r], uClothTo[$r], uClothSoft[$r], p.y)"
+
+    /** clothOffset's first pass for every region: a still region keeps what it covers; a moving one is pulled over. */
+    private val CLOTH_PULLS = (0 until 7).joinToString("\n") { r ->
+        """    if (!done && $r < uClothN) {
+        if (abs(uClothV[$r]) < 1e-3) {
+            if (bit(bits, $r)) { done = true; gWhy = ${10 + r}.0; }    // still: it covers what it covered
+        } else {
+            float d = ${drift(r)};
+            float src = rintEven(l.x - d);
+            if (src >= 0.0 && src < W && bit(maskAt(src, l.y), $r)) {
+                off = -d;
+                done = true;
+                gWhy = ${20 + r}.0;
+                gSrc = src - l.x;
+            }
+        }
+    }"""
+    }
+
+    /** clothOffset's second pass: a pixel the region left uncovered shows what lies beside it in the row. */
+    private val CLOTH_RUNS = (0 until 7).joinToString("\n") { r ->
+        """    if (!done && $r < uClothN && abs(uClothV[$r]) >= 1e-3 && bit(bits, $r)) {
+        vec4 run = floor(fetchCloth(uClothRuns, l.x, l.y + ${r}.0 * H, H * float(uClothN)));
+        float left = run.r + mod(run.b, 16.0) * 256.0;
+        float right = run.g + floor(run.b / 16.0) * 256.0;
+        off = ${drift(r)} > 0.0 ? -left : right;
+        done = true;
+        gWhy = ${30 + r}.0;
+    }"""
+    }
+
+    val LAYER_FRAG = """#version 300 es
 precision highp float;
 precision highp int;
 in vec2 vCanvas;
@@ -94,10 +128,9 @@ float rintEven(float x) {
     return mod(f, 2.0) == 0.0 ? f : f + 1.0;
 }
 
-float ramp(int r, float row) {
-    row = min(row, uClothRigid[r]);
-    float u = clamp((row - uClothFrom[r]) / (uClothTo[r] - uClothFrom[r]), 0.0, 1.0);
-    float soft = uClothSoft[r];
+float rampOf(float rigid, float top, float bottom, float soft, float row) {
+    row = min(row, rigid);
+    float u = clamp((row - top) / (bottom - top), 0.0, 1.0);
     return (u < soft ? u * u / (2.0 * soft) : u - soft / 2.0) / (1.0 - soft / 2.0);
 }
 
@@ -108,12 +141,11 @@ float gWhy;
 float gSrc;
 
 // render_rig.Cloth.offsets for one pixel: how far left (px) to look in the body art.
-// Written with one exit and no local array on purpose. The emulator's GL translation mishandled the earlier form
-// (a return inside each loop and the shifts kept in float d[7]): a pixel that reached the final "return 0.0" came
-// back with another region's shift, and a pull read d[] of the wrong region. RigGpuTest.theCoatShiftsLikeTheReference
-// caught it pixel by pixel.
-float clothDrift(int r, float row) { return uClothV[r] * ramp(r, row); }
-
+// Written out once per region (CLOTH_PULLS, CLOTH_RUNS: no loops, every uniform array read with a constant index)
+// and with one exit, on purpose. The emulator's GL translation mishandled the earlier loop form (a return inside
+// each loop and the shifts kept in float d[7]): a pixel that reached the final "return 0.0" came back with another
+// region's shift, and a pull read d[] of the wrong region; a second loop form crashed the emulator.
+// RigGpuTest.theCoatShiftsLikeTheReference caught it pixel by pixel.
 float clothOffset(vec2 g) {
     gWhy = 0.0;
     gSrc = 0.0;
@@ -127,31 +159,9 @@ float clothOffset(vec2 g) {
     bool done = false;
     if (!inside) { done = true; gWhy = 1.0; }
     else if (bits >= 128.0) { done = true; gWhy = 2.0; }   // her hands: never covered
-    for (int r = 0; r < 7; r++) {
-        if (done || r >= uClothN) continue;
-        if (abs(uClothV[r]) < 1e-3) {
-            if (bit(bits, r)) { done = true; gWhy = 10.0 + float(r); }   // still: it covers what it covered
-            continue;
-        }
-        float d = clothDrift(r, p.y);
-        float src = rintEven(l.x - d);
-        if (src >= 0.0 && src < W && bit(maskAt(src, l.y), r)) {
-            off = -d;
-            done = true;
-            gWhy = 20.0 + float(r);
-            gSrc = src - l.x;
-        }
-    }
-    for (int r = 0; r < 7; r++) {                   // uncovered: show what lies beside it in the row
-        if (done || r >= uClothN) continue;
-        if (abs(uClothV[r]) < 1e-3 || !bit(bits, r)) continue;
-        vec4 run = floor(fetchCloth(uClothRuns, l.x, l.y + float(r) * H, H * float(uClothN)));
-        float left = run.r + mod(run.b, 16.0) * 256.0;
-        float right = run.g + floor(run.b / 16.0) * 256.0;
-        off = clothDrift(r, p.y) > 0.0 ? -left : right;
-        done = true;
-        gWhy = 30.0 + float(r);
-    }
+$CLOTH_PULLS
+    // uncovered: show what lies beside it in the row
+$CLOTH_RUNS
     return off;
 }
 
