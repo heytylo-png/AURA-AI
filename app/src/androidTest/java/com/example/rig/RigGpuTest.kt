@@ -171,7 +171,7 @@ class RigGpuTest {
 
     /**
      * The coat's cloth shift, pixel by pixel, against the shift app_render_check.py works out for the same state
-     * (rig_golden/*_cloth.z). The shift decides where in the body art each pixel of the coat comes from; with it
+     * (the rig_golden _cloth.z files). The shift decides where in the body art each pixel of the coat comes from; with it
      * checked on its own, a frame that still differs points at the texture sampling, not at the cloth maths.
      */
     @Test
