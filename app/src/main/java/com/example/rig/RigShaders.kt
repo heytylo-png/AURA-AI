@@ -59,6 +59,8 @@ uniform float uClothTo[7];
 uniform float uClothSoft[7];
 uniform float uClothRigid[7];   // rows below take this row's ramp (1e9: none)
 
+uniform int uDebug;         // 1 (tests only): the body writes its cloth shift instead of colour (see main)
+
 vec2 headInv(vec2 g) {
     float c = cos(uHead.z), s = sin(uHead.z);
     vec2 d = g - uNeck - uHead.xy;
@@ -136,6 +138,8 @@ float clothOffset(vec2 g) {
 void main() {
     vec2 g = vCanvas - 0.5;                          // pixel index space (render_rig's grid)
     vec2 m;
+    vec2 smoothM;                                    // m without the cloth shift
+    float cloth = 0.0;
     if (uBody == 1) {
         float side = 1.0 - smoothstep(uHeadLine.x - uBlend.y, uHeadLine.x, g.x)
                          * (1.0 - smoothstep(uHeadLine.y, uHeadLine.y + uBlend.y, g.x));
@@ -152,7 +156,9 @@ void main() {
         float sy = g.y - t * (s1 * dh.x + c1 * dh.y) + t * uBreath.y + s * uBreath.z;
         vec2 h = headInv(g);
         m = vec2(hw * h.x + (1.0 - hw) * sx, hw * h.y + (1.0 - hw) * sy);
-        if (uClothN > 0) m.x += clothOffset(g);
+        smoothM = m;
+        if (uClothN > 0) cloth = clothOffset(g);
+        m.x += cloth;
     } else {
         vec2 q = g;
         if (uParent == 1) q = headInv(g);
@@ -171,10 +177,25 @@ void main() {
         } else {
             m = q;
         }
+        smoothM = m;
     }
     vec2 uv = (m + 0.5 - uBox.xy) / uBox.zw;
+    // The texture level comes from the smooth map only. The cloth shift jumps between neighbouring pixels (an
+    // edge of the coat pulled over by tens of px, or a run lookup hundreds of px away), and implicit derivatives
+    // taken across that jump pick a blurred mip level along every seam of the coat. Taken here, before any
+    // discard, so every pixel of the 2x2 block has them.
+    vec2 uvSmooth = (smoothM + 0.5 - uBox.xy) / uBox.zw;
+    vec2 ddx = dFdx(uvSmooth);
+    vec2 ddy = dFdy(uvSmooth);
+    if (uDebug == 1) {
+        // RigGpuTest.theCoatShiftsLikeTheReference: the shift in 1/16 px, offset by 32768, red high byte, green low
+        if (uBody != 1) discard;
+        float v = clamp(floor(cloth * 16.0 + 0.5) + 32768.0, 0.0, 65535.0);
+        frag = vec4(floor(v / 256.0), mod(v, 256.0), 0.0, 255.0) / 255.0;
+        return;
+    }
     if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) discard;
-    frag = texture(uTex, uv) * uAlpha;
+    frag = textureGrad(uTex, uv, ddx, ddy) * uAlpha;
 }
 """
 

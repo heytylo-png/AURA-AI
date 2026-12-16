@@ -169,6 +169,84 @@ class RigGpuTest {
         assertTrue("GPU frames differ from the approved ones:\n$report", failures == 0)
     }
 
+    /**
+     * The coat's cloth shift, pixel by pixel, against the shift app_render_check.py works out for the same state
+     * (rig_golden/*_cloth.z). The shift decides where in the body art each pixel of the coat comes from; with it
+     * checked on its own, a frame that still differs points at the texture sampling, not at the cloth maths.
+     */
+    @Test
+    fun theCoatShiftsLikeTheReference() {
+        val names = testAssets.list("rig_golden").orEmpty().filter { it.endsWith("_cloth.z") }.sorted()
+        assertTrue("cloth shift references missing (CI makes them with app_render_check.py)", names.isNotEmpty())
+        val report = StringBuilder()
+        var failures = 0
+        withGl {
+            val r = RigGlRenderer()
+            val outfits = HashMap<String, RigGlOutfit>()
+            for (name in names) {
+                val key = name.removeSuffix("_cloth.z")
+                val j = JSONObject(testAssets.open("rig_golden/$key.json").use { it.readBytes().decodeToString() })
+                val outfit = j.getString("outfit")
+                val o = outfits.getOrPut(outfit) { RigGlOutfit(RigArt.load(app.assets, outfit)) }
+                val c = o.pose.cloth!!
+                val w = o.pose.canvasW
+                val h = o.pose.canvasH
+                framebuffer(w, h)
+                clear()
+                r.draw(o, Fixed(j), intArrayOf(0, 0, w, h), w, h, clothShift = true)
+                val got = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
+                GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 1)
+                GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, got)
+                val want = java.util.zip.InflaterInputStream(testAssets.open("rig_golden/$name")).use { it.readBytes() }
+                val ref = ByteBuffer.wrap(want).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer()
+                check(ref.remaining() == c.width * c.height) { "$name: ${ref.remaining()} values, expected ${c.width * c.height}" }
+                var off = 0
+                var moved = 0
+                var worst = 0.0
+                val samples = ArrayList<String>()
+                for (ly in 0 until c.height) {
+                    val y = c.box[1] + ly
+                    val gy = h - 1 - y          // GL rows run bottom-up
+                    for (lx in 0 until c.width) {
+                        val x = c.box[0] + lx
+                        val a = (gy * w + x) * 4
+                        val gpu = ((((got.get(a).toInt() and 255) shl 8) or (got.get(a + 1).toInt() and 255)) - 32768) / 16.0
+                        val cpu = ref.get(ly * c.width + lx) / 16.0
+                        if (cpu != 0.0) moved++
+                        val d = abs(gpu - cpu)
+                        if (d > worst) worst = d
+                        if (d > 0.5) {
+                            off++
+                            if (samples.size < 8 && off % 97 == 1) samples.add("($x,$y) want $cpu got $gpu")
+                        }
+                    }
+                }
+                val ok = off <= 60
+                if (!ok) failures++
+                val line = "%s: %d of %d px shifted, %d px off by more than 0.5 px, worst %.2f px %s".format(
+                    name, moved, c.width * c.height, off, worst, if (ok) "ok" else "FAIL") + if (off > 0) " | $samples" else ""
+                Log.i(TAG, line)
+                report.appendLine(line)
+            }
+            // what the body art is sampled with at full size (it should be GL_LINEAR, 0x2601: no mip levels)
+            for ((name, o) in outfits) {
+                r.draw(o, Fixed(JSONObject("""{"angles":{},"states":{},"head":[0,0,0],"lift":0,"extra":0,"roll":0}""")),
+                    intArrayOf(0, 0, o.pose.canvasW, o.pose.canvasH), o.pose.canvasW, o.pose.canvasH)
+                GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+                GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, o.textures[0])
+                val f = IntArray(1)
+                GLES30.glGetTexParameteriv(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, f, 0)
+                val line = "$name body art min filter at full size: 0x%x".format(f[0])
+                Log.i(TAG, line)
+                report.appendLine(line)
+                o.release()
+            }
+            r.release()
+        }
+        println(report)
+        assertTrue("the GPU's cloth shift differs from the reference:\n$report", failures == 0)
+    }
+
     /** The cloth data textures hold exactly the exported bytes (read back from the GPU). */
     private fun checkClothData(o: RigGlOutfit, art: RigArt, report: StringBuilder) {
         val c = o.pose.cloth ?: return
