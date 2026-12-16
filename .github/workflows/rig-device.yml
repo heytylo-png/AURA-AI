@@ -22,6 +22,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same pull request cancels its older run, so stacked pushes don't each bill
+# full minutes. Pushes to main and manual runs each get their own group and are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   emulator:
     runs-on: ubuntu-latest
@@ -134,4 +140,4 @@ jobs:
             app/build/outputs/androidTest-results/
             rig-logcat.txt
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 7
