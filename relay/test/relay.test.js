@@ -87,8 +87,8 @@ test("valid token from an allowed user streams Claude's response with server-fix
   assert.equal(sent.max_tokens, 2048);
   assert.equal(sent.stream, true);
   // Prompt caching: the system prompt and the newest message carry a breakpoint; the text is unchanged.
-  assert.deepEqual(sent.system, [{ type: "text", text: "You are Aura.", cache_control: { type: "ephemeral" } }]);
-  assert.deepEqual(sent.messages, [{ role: "user", content: [{ type: "text", text: "Hello", cache_control: { type: "ephemeral" } }] }]);
+  assert.deepEqual(sent.system, [{ type: "text", text: "You are Aura.", cache_control: { type: "ephemeral", ttl: "1h" } }]);
+  assert.deepEqual(sent.messages, [{ role: "user", content: [{ type: "text", text: "Hello", cache_control: { type: "ephemeral", ttl: "1h" } }] }]);
 });
 
 test("the app cannot choose the model or output size", async () => {
@@ -1676,14 +1676,14 @@ test("caching: system and newest message are marked; the next message re-reads t
   const [first, second] = anthropicBodies(calls);
   for (const body of [first, second]) {
     assert.equal(marks(body), 2);
-    assert.deepEqual(body.system, [{ type: "text", text: "You are Starai.", cache_control: { type: "ephemeral" } }]);
+    assert.deepEqual(body.system, [{ type: "text", text: "You are Starai.", cache_control: { type: "ephemeral", ttl: "1h" } }]);
   }
   // The per-message context sits after the breakpoint, in the newest message only.
   assert.deepEqual(first.messages, [{ role: "user", content: [
-    { type: "text", text: "Hello", cache_control: { type: "ephemeral" } }, { type: "text", text: time1 },
+    { type: "text", text: "Hello", cache_control: { type: "ephemeral", ttl: "1h" } }, { type: "text", text: time1 },
   ] }]);
   assert.deepEqual(second.messages.at(-1).content, [
-    { type: "text", text: "How are you?", cache_control: { type: "ephemeral" } }, { type: "text", text: time2 },
+    { type: "text", text: "How are you?", cache_control: { type: "ephemeral", ttl: "1h" } }, { type: "text", text: time2 },
   ]);
   // Everything up to the first request's breakpoint is byte-identical in the second (all messages as blocks).
   assert.equal(JSON.stringify(strip(second.messages[0])), JSON.stringify({ role: "user", content: [{ type: "text", text: "Hello" }] }));
@@ -1711,7 +1711,7 @@ test("caching: images, an empty question and continuations each mark the right b
   assert.ok(!JSON.stringify(history).includes("cache_control"), "the kept history is never changed");
   // Older apps send no context: the newest message's last block is marked.
   const old = withCacheBreakpoints("S", [{ role: "user", content: "Hi" }]);
-  assert.deepEqual(old.messages[0].content, [{ type: "text", text: "Hi", cache_control: { type: "ephemeral" } }]);
+  assert.deepEqual(old.messages[0].content, [{ type: "text", text: "Hi", cache_control: { type: "ephemeral", ttl: "1h" } }]);
 });
 
 test("caching: usage is logged as numbers only, and the stream passes through unchanged", async () => {
@@ -1728,6 +1728,18 @@ test("caching: usage is logged as numbers only, and the stream passes through un
   assert.ok(!lines.join("").includes("secret"));
 });
 
+test("caching: hour-long cache writes are logged and reach the spend estimate", async () => {
+  const sse = 'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":5,"cache_creation_input_tokens":2000,"cache_read_input_tokens":30000,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":2000},"output_tokens":1}}}\n\n' +
+    'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":7}}\n\n';
+  const lines = [];
+  let seen;
+  const source = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(sse)); c.close(); } });
+  await new Response(logUsage(source, "claude-sonnet-5-5", (l) => lines.push(l), (u) => { seen = u; })).text();
+  assert.deepEqual(lines, ['claude usage {"model":"claude-sonnet-5-5","input_tokens":5,"cache_creation_input_tokens":2000,"cache_read_input_tokens":30000,"cache_write_1h_tokens":2000,"output_tokens":7}']);
+  assert.equal(seen.ephemeral_1h_input_tokens, 2000);
+  assert.equal(seen.ephemeral_5m_input_tokens, 0);
+});
+
 test("caching: turn_context must be a string", async () => {
   const { handle, env } = setup();
   const res = await post(handle, env, { token: await makeToken(), body: { messages: [{ role: "user", content: "Hi" }], turn_context: 5 } });
@@ -1742,7 +1754,14 @@ test("spend: Claude cost comes from reported usage, including cache and web sear
     input_tokens: 1_000_000, cache_creation_input_tokens: 1_000_000, cache_read_input_tokens: 1_000_000,
     output_tokens: 1_000_000, web_search_requests: 3,
   });
-  assert.equal(Math.round(usd * 100) / 100, 14.63);
+  // Writes without a lifetime split are priced as hour-long ($4), the higher.
+  assert.equal(Math.round(usd * 100) / 100, 16.13);
+  // With the split: 400k five-minute writes ($2.50/M) and 600k hour-long writes ($4/M).
+  const cents = (x) => Math.round(x * 100) / 100;
+  assert.equal(cents(SPEND.claudeCostUsd({
+    cache_creation_input_tokens: 1_000_000, ephemeral_5m_input_tokens: 400_000, ephemeral_1h_input_tokens: 600_000,
+  })), 3.4);
+  assert.equal(cents(SPEND.claudeCostUsd({ cache_creation_input_tokens: 1_000_000, ephemeral_1h_input_tokens: 1_000_000 }, "claude-haiku-5-5")), 1, "a prompt over 100k is Haiku's long rate");
   assert.equal(SPEND.claudeCostUsd({}), 0);
   assert.equal(SPEND.claudeCostUsd({ input_tokens: -5, output_tokens: NaN }), 0);
   assert.equal(SPEND.speechCostUsd(1000), 0.05);

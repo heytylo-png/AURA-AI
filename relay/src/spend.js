@@ -16,6 +16,7 @@ export const DEFAULT_DAILY_SPEND_LIMIT_USD = 3;
 export const CLAUDE_PRICES = {
   input: 2.0,
   cacheWrite: 2.5,
+  cacheWrite1h: 4.0,
   cacheRead: 0.1,
   output: 10.0,
 };
@@ -25,8 +26,8 @@ export const CLAUDE_PRICES = {
  * length: a prompt over 100,000 tokens pays [long] for the whole request.
  */
 export const HAIKU_PRICES = {
-  short: { input: 0.1, cacheWrite: 0.125, cacheRead: 0.01, output: 0.5 },
-  long: { input: 0.5, cacheWrite: 0.625, cacheRead: 0.05, output: 2.5 },
+  short: { input: 0.1, cacheWrite: 0.125, cacheWrite1h: 0.2, cacheRead: 0.01, output: 0.5 },
+  long: { input: 0.5, cacheWrite: 0.625, cacheWrite1h: 1.0, cacheRead: 0.05, output: 2.5 },
   longFrom: 100_000,
 };
 
@@ -53,9 +54,14 @@ export function claudeCostUsd(usage = {}, model = "") {
   const p = /haiku/i.test(model)
     ? (prompt > HAIKU_PRICES.longFrom ? HAIKU_PRICES.long : HAIKU_PRICES.short)
     : CLAUDE_PRICES;
+  // Cache writes: five-minute ones at cacheWrite, hour-long ones at cacheWrite1h. Without the split (an
+  // older response shape), every write is priced as hour-long, the higher, since the relay asks for those.
+  const writes = n("cache_creation_input_tokens");
+  const split = Number.isFinite(usage.ephemeral_5m_input_tokens) || Number.isFinite(usage.ephemeral_1h_input_tokens);
+  const writes5m = split ? Math.min(writes, n("ephemeral_5m_input_tokens")) : 0;
   const tokens =
     (n("input_tokens") * p.input +
-      n("cache_creation_input_tokens") * p.cacheWrite +
+      writes5m * p.cacheWrite + (writes - writes5m) * p.cacheWrite1h +
       n("cache_read_input_tokens") * p.cacheRead +
       n("output_tokens") * p.output) / MICROS;
   return tokens + n("web_search_requests") * WEB_SEARCH_USD;

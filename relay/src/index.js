@@ -808,7 +808,10 @@ function chatTools(chat, env, { offerRead }) {
   ];
 }
 
-const CACHE = { type: "ephemeral" };
+// One hour, not the default five minutes: in a chat, a pause of 5 to 60 minutes between messages is common,
+// and after the default lifetime the next message pays to write the whole conversation again. An hour-long
+// entry costs 2x the input price to write instead of 1.25x, but each message only writes its new part.
+const CACHE = { type: "ephemeral", ttl: "1h" };
 
 /**
  * Prompt caching (billing only: the model sees the same text). Two breakpoints:
@@ -851,6 +854,11 @@ export function logUsage(body, model, log = (line) => console.log(line), onUsage
     for (const key of ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"]) {
       if (Number.isFinite(u[key])) usage[key] = u[key];
     }
+    // Writes split by lifetime: an hour-long write costs more than a five-minute one (web search adds its own
+    // five-minute writes after its results).
+    for (const key of ["ephemeral_5m_input_tokens", "ephemeral_1h_input_tokens"]) {
+      if (Number.isFinite(u.cache_creation?.[key])) usage[key] = u.cache_creation[key];
+    }
     const searches = u.server_tool_use?.web_search_requests;
     if (Number.isFinite(searches)) usage.web_search_requests = searches;
   };
@@ -870,6 +878,7 @@ export function logUsage(body, model, log = (line) => console.log(line), onUsage
           input_tokens: usage.input_tokens ?? 0,
           cache_creation_input_tokens: usage.cache_creation_input_tokens ?? 0,
           cache_read_input_tokens: usage.cache_read_input_tokens ?? 0,
+          ...(usage.ephemeral_1h_input_tokens !== undefined ? { cache_write_1h_tokens: usage.ephemeral_1h_input_tokens } : {}),
           output_tokens: usage.output_tokens ?? 0,
         }));
         // Counted toward the daily spending cap. Never breaks the stream.
