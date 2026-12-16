@@ -50,6 +50,7 @@ void main() {
         off = ${drift(r)} > 0.0 ? -left : right;
         done = true;
         gWhy = ${30 + r}.0;
+        gSrc = run.g - 128.0;                      // RigGpuTest: the run texel's green, as read
     }"""
     }
 
@@ -109,10 +110,11 @@ float share(vec2 d, bool tip) {
     return pow(v, uTip.y);
 }
 
-// The cloth data is read with plain texture() at texel centres (nearest filtering) and decoded with float
-// arithmetic: the most portable form (the emulator's GL translation returned wrong texels for texelFetch).
+// The cloth data is read at texel centres (nearest filtering) and decoded with float arithmetic: the most portable
+// form (the emulator's GL translation returned wrong texels for texelFetch). textureLod at level 0, not texture():
+// the runs are read inside a branch, where implicit derivatives are undefined.
 vec4 fetchCloth(sampler2D t, float x, float y, float h) {
-    return texture(t, vec2((x + 0.5) / float(uClothBox.z), (y + 0.5) / h)) * 255.0 + 0.5;
+    return textureLod(t, vec2((x + 0.5) / float(uClothBox.z), (y + 0.5) / h), 0.0) * 255.0 + 0.5;
 }
 
 float maskAt(float x, float y) { return floor(fetchCloth(uClothMask, x, y, float(uClothBox.w)).r); }
@@ -136,7 +138,8 @@ float rampOf(float rigid, float top, float bottom, float soft, float row) {
 
 // For RigGpuTest only (uDebug == 1): which step of clothOffset() gave the shift, and where it looked.
 // gWhy: 0 nothing covers the pixel, 1 outside the box, 2 her hands, 10 + r a still region r, 20 + r a pull from
-// region r, 30 + r a run lookup of region r. gSrc: the column the pull read, as an offset from the pixel's own column.
+// region r, 30 + r a run lookup of region r. gSrc: the column the pull read, as an offset from the pixel's own column,
+// or for a run lookup the green of the run texel it read, less 128.
 float gWhy;
 float gSrc;
 
