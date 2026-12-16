@@ -101,15 +101,23 @@ float ramp(int r, float row) {
     return (u < soft ? u * u / (2.0 * soft) : u - soft / 2.0) / (1.0 - soft / 2.0);
 }
 
+// For RigGpuTest only (uDebug == 1): which return of clothOffset() gave the shift, and where it looked.
+// gWhy: 0 the last return, 1 outside the box, 2 her hands, 10 + r a still region r, 20 + r a pull from region r,
+// 30 + r a run lookup of region r. gSrc: the column the pull read, as an offset from the pixel's own column.
+float gWhy;
+float gSrc;
+
 // render_rig.Cloth.offsets for one pixel: how far left (px) to look in the body art.
 float clothOffset(vec2 g) {
+    gWhy = 0.0;
+    gSrc = 0.0;
     vec2 p = floor(g + 0.5);
     vec2 l = p - vec2(uClothBox.xy);
     float W = float(uClothBox.z);
     float H = float(uClothBox.w);
-    if (l.x < 0.0 || l.y < 0.0 || l.x >= W || l.y >= H) return 0.0;
+    if (l.x < 0.0 || l.y < 0.0 || l.x >= W || l.y >= H) { gWhy = 1.0; return 0.0; }
     float bits = maskAt(l.x, l.y);
-    if (bits >= 128.0) return 0.0;                  // her hands: never covered
+    if (bits >= 128.0) { gWhy = 2.0; return 0.0; }  // her hands: never covered
     float d[7];
     for (int r = 0; r < 7; r++) {
         d[r] = 0.0;
@@ -117,12 +125,12 @@ float clothOffset(vec2 g) {
         float v = uClothV[r];
         bool mine = bit(bits, r);
         if (abs(v) < 1e-3) {
-            if (mine) return 0.0;                   // still: it covers what it covered
+            if (mine) { gWhy = 10.0 + float(r); return 0.0; }   // still: it covers what it covered
             continue;
         }
         d[r] = v * ramp(r, p.y);
         float src = rintEven(l.x - d[r]);
-        if (src >= 0.0 && src < W && bit(maskAt(src, l.y), r)) return -d[r];
+        if (src >= 0.0 && src < W && bit(maskAt(src, l.y), r)) { gWhy = 20.0 + float(r); gSrc = src - l.x; return -d[r]; }
     }
     for (int r = 0; r < 7; r++) {                   // uncovered: show what lies beside it in the row
         if (r >= uClothN) break;
@@ -130,12 +138,15 @@ float clothOffset(vec2 g) {
         vec4 run = floor(fetchCloth(uClothRuns, l.x, l.y + float(r) * H, H * float(uClothN)));
         float left = run.r + mod(run.b, 16.0) * 256.0;
         float right = run.g + floor(run.b / 16.0) * 256.0;
+        gWhy = 30.0 + float(r);
         return d[r] > 0.0 ? -left : right;
     }
     return 0.0;
 }
 
 void main() {
+    gWhy = 0.0;
+    gSrc = 0.0;
     vec2 g = vCanvas - 0.5;                          // pixel index space (render_rig's grid)
     vec2 m;
     vec2 smoothM;                                    // m without the cloth shift
@@ -190,8 +201,9 @@ void main() {
     if (uDebug == 1) {
         // RigGpuTest.theCoatShiftsLikeTheReference: the shift in 1/16 px, offset by 32768, red high byte, green low
         if (uBody != 1) discard;
+        // blue: which return gave it (gWhy); alpha: the column a pull read, +128
         float v = clamp(floor(cloth * 16.0 + 0.5) + 32768.0, 0.0, 65535.0);
-        frag = vec4(floor(v / 256.0), mod(v, 256.0), 0.0, 255.0) / 255.0;
+        frag = vec4(floor(v / 256.0), mod(v, 256.0), gWhy, clamp(gSrc + 128.0, 0.0, 255.0)) / 255.0;
         return;
     }
     if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) discard;

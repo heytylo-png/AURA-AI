@@ -183,11 +183,12 @@ class RigGpuTest {
         withGl {
             val r = RigGlRenderer()
             val outfits = HashMap<String, RigGlOutfit>()
+            val arts = HashMap<String, RigArt>()
             for (name in names) {
                 val key = name.removeSuffix("_cloth.z")
                 val j = JSONObject(testAssets.open("rig_golden/$key.json").use { it.readBytes().decodeToString() })
                 val outfit = j.getString("outfit")
-                val o = outfits.getOrPut(outfit) { RigGlOutfit(RigArt.load(app.assets, outfit)) }
+                val o = outfits.getOrPut(outfit) { RigGlOutfit(arts.getOrPut(outfit) { RigArt.load(app.assets, outfit) }) }
                 val c = o.pose.cloth!!
                 val w = o.pose.canvasW
                 val h = o.pose.canvasH
@@ -204,6 +205,7 @@ class RigGpuTest {
                 var moved = 0
                 var worst = 0.0
                 val samples = ArrayList<String>()
+                val why = HashMap<String, Int>()   // for the pixels that differ: which return of clothOffset() gave it
                 for (ly in 0 until c.height) {
                     val y = c.box[1] + ly
                     val gy = h - 1 - y          // GL rows run bottom-up
@@ -217,7 +219,12 @@ class RigGpuTest {
                         if (d > worst) worst = d
                         if (d > 0.5) {
                             off++
-                            if (samples.size < 8 && off % 97 == 1) samples.add("($x,$y) want $cpu got $gpu")
+                            val code = got.get(a + 2).toInt() and 255
+                            val src = (got.get(a + 3).toInt() and 255) - 128
+                            val bits = arts.getValue(outfit).clothMasks!!.get((ly * c.width + lx) * 4).toInt() and 255
+                            val k = "why $code src $src bits $bits"
+                            why[k] = (why[k] ?: 0) + 1
+                            if (samples.size < 8 && off % 97 == 1) samples.add("($x,$y) want $cpu got $gpu, $k")
                         }
                     }
                 }
@@ -227,6 +234,11 @@ class RigGpuTest {
                     name, moved, c.width * c.height, off, worst, if (ok) "ok" else "FAIL") + if (off > 0) " | $samples" else ""
                 Log.i(TAG, line)
                 report.appendLine(line)
+                if (why.isNotEmpty()) {
+                    val top = why.entries.sortedByDescending { it.value }.take(12).joinToString("; ") { "${it.key}: ${it.value}" }
+                    Log.i(TAG, "  $top")
+                    report.appendLine("  $top")
+                }
             }
             // what the body art is sampled with at full size (it should be GL_LINEAR, 0x2601: no mip levels)
             for ((name, o) in outfits) {
