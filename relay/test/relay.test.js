@@ -232,8 +232,8 @@ test("proposal tools are added only when the app asks, and only the relay's own"
     withActions.tools.map((t) => t.name),
     ["propose_save_memory", "propose_create_project", "propose_add_milestone", "propose_add_todo",
       "propose_complete_todo", "propose_edit_todo", "propose_edit_picture", "propose_move_picture", "propose_edit_memory",
-      "propose_add_notebook_entry", "propose_song", "propose_edit_notebook_entry", "propose_delete_item",
-      "propose_upgrade"]
+      "propose_add_notebook_entry", "propose_song", "propose_edit_notebook_entry", "propose_edit_project",
+      "propose_edit_milestone", "propose_delete_item", "propose_upgrade"]
   );
   assert.deepEqual(withActions.tool_choice, { type: "auto", disable_parallel_tool_use: true });
   assert.equal(sneaky.tools, undefined, "tools sent by the app are ignored");
@@ -261,8 +261,11 @@ test("proposal tools are tightly bounded", () => {
     assert.ok(tool.input_schema.required.includes("todo_title"));
     assert.equal(tool.input_schema.additionalProperties, false);
   }
-  // Changing and removing listed items: by id and name, nothing else; removals only of the three kinds.
-  for (const [name, id, label] of [["propose_edit_picture", "picture_id", "picture_name"], ["propose_delete_item", "item_id", "item_name"]]) {
+  // Changing and removing listed items: by id and name, nothing else; removals only of the listed kinds.
+  for (const [name, id, label] of [
+    ["propose_edit_picture", "picture_id", "picture_name"], ["propose_delete_item", "item_id", "item_name"],
+    ["propose_edit_project", "project_id", "project_title"], ["propose_edit_milestone", "milestone_id", "milestone_title"],
+  ]) {
     const tool = PROPOSAL_TOOLS.find((t) => t.name === name);
     assert.equal(tool.input_schema.properties[id].type, "integer");
     assert.equal(tool.input_schema.properties[id].minimum, 1);
@@ -278,7 +281,7 @@ test("proposal tools are tightly bounded", () => {
   assert.equal(move.input_schema.properties.folder.maxLength, 40);
   assert.deepEqual(move.input_schema.required, ["pictures", "folder", "create_folder", "reason"]);
   assert.equal(move.input_schema.additionalProperties, false);
-  assert.deepEqual(PROPOSAL_TOOLS.find((t) => t.name === "propose_delete_item").input_schema.properties.kind.enum, ["picture", "memory", "program"]);
+  assert.deepEqual(PROPOSAL_TOOLS.find((t) => t.name === "propose_delete_item").input_schema.properties.kind.enum, ["picture", "memory", "program", "project", "milestone"]);
   const editMemory = PROPOSAL_TOOLS.find((t) => t.name === "propose_edit_memory");
   assert.equal(editMemory.input_schema.properties.new_text.maxLength, 500);
   assert.equal(editMemory.input_schema.additionalProperties, false);

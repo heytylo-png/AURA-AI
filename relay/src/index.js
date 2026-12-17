@@ -357,15 +357,54 @@ export const PROPOSAL_TOOLS = [
     },
   },
   {
-    name: "propose_delete_item",
+    name: "propose_edit_project",
     description:
-      "Suggest removing one listed item: a library picture ([picture id N]), a memory ([memory id N]) or a program " +
-      "([program id N]), e.g. an old version the user replaced. Use its id and name exactly as listed (for a memory, its " +
-      "text or at least its start). Nothing is removed unless the user approves; they can undo it for 30 seconds.",
+      "Suggest renaming one of the user's projects or changing its description. Only for a project listed as " +
+      "[project id N]; use its id and name exactly as listed (if no project list was shown, say you can't see their " +
+      "projects instead of guessing). Give only what changes. You can't see a project's description, so a new one " +
+      "replaces it. The user sees the before and after.",
     input_schema: {
       type: "object",
       properties: {
-        kind: { type: "string", enum: ["picture", "memory", "program"] },
+        project_id: { type: "integer", minimum: 1, description: "The id shown as [project id N]." },
+        project_title: { type: "string", minLength: 1, maxLength: 120, description: "Its current name exactly as listed." },
+        new_title: { type: "string", minLength: 1, maxLength: 80 },
+        new_description: { type: "string", maxLength: 1000 },
+        reason: REASON,
+      },
+      required: ["project_id", "project_title", "reason"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "propose_edit_milestone",
+    description:
+      "Suggest renaming one of the user's milestones. Only for a milestone listed as [milestone id N]; use its id and " +
+      "name exactly as listed. The user sees the before and after.",
+    input_schema: {
+      type: "object",
+      properties: {
+        milestone_id: { type: "integer", minimum: 1, description: "The id shown as [milestone id N]." },
+        milestone_title: { type: "string", minLength: 1, maxLength: 120, description: "Its current name exactly as listed." },
+        new_title: { type: "string", minLength: 1, maxLength: 120 },
+        reason: REASON,
+      },
+      required: ["milestone_id", "milestone_title", "new_title", "reason"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "propose_delete_item",
+    description:
+      "Suggest removing one listed item: a library picture ([picture id N]), a memory ([memory id N]), a program " +
+      "([program id N]), a project ([project id N]) or a milestone ([milestone id N]), e.g. an old version the user " +
+      "replaced. Use its id and name exactly as listed (for a memory, its text or at least its start). Removing a project " +
+      "also removes its milestones, notes and chat; its to-dos and programs stay. Nothing is removed unless the user " +
+      "approves; they can undo it for 30 seconds.",
+    input_schema: {
+      type: "object",
+      properties: {
+        kind: { type: "string", enum: ["picture", "memory", "program", "project", "milestone"] },
         item_id: { type: "integer", minimum: 1, description: "The id shown in the list." },
         item_name: { type: "string", minLength: 1, maxLength: 500, description: "Its name (or a memory's text) exactly as listed." },
         reason: REASON,

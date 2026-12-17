@@ -86,7 +86,9 @@ object CloudHistory {
         val change = action.actionType == com.example.data.model.ActionType.EDIT_PICTURE ||
             action.actionType == com.example.data.model.ActionType.MOVE_PICTURE ||
             action.actionType == com.example.data.model.ActionType.EDIT_MEMORY ||
-            action.actionType == com.example.data.model.ActionType.EDIT_NOTEBOOK_ENTRY
+            action.actionType == com.example.data.model.ActionType.EDIT_NOTEBOOK_ENTRY ||
+            action.actionType == com.example.data.model.ActionType.EDIT_PROJECT ||
+            action.actionType == com.example.data.model.ActionType.EDIT_MILESTONE
         val outcome = when (action.status) {
             ActionStatus.PROPOSED -> "the user hasn't decided yet"
             ActionStatus.EXECUTING -> "it is being saved"

@@ -361,6 +361,57 @@ class ActionExecutor(
                 // Kept on the card so the removal can be undone for a short time.
                 taskActionDao.setPayload(action.id, payload.put("snapshot", snapshot).toString())
             }
+            ActionType.EDIT_PROJECT -> {
+                val project = projectDao.getProjectById(payload.optLong("projectId", -1))
+                    ?: error("That project no longer exists, so nothing was changed.")
+                check(ItemRemoval.same(project.title, payload.optString("oldTitle"))) {
+                    "That project was renamed since Starai suggested this, so nothing was changed."
+                }
+                val title = if (payload.has("newTitle")) payload.optString("newTitle").trim() else project.title
+                val description = if (payload.has("newDescription")) payload.optString("newDescription").trim() else project.description
+                require(title.isNotEmpty() && title.length <= CloudProposals.MAX_PROJECT_TITLE) { "The new name is empty or too long." }
+                require(description.length <= CloudProposals.MAX_PROJECT_DESCRIPTION) { "The new description is too long." }
+                projectDao.updateProject(project.copy(title = title, description = description))
+            }
+            ActionType.EDIT_MILESTONE -> {
+                val milestone = projectDao.getMilestoneById(payload.optLong("milestoneId", -1))
+                    ?: error("That milestone no longer exists, so nothing was changed.")
+                check(ItemRemoval.same(milestone.title, payload.optString("oldTitle"))) {
+                    "That milestone was renamed since Starai suggested this, so nothing was changed."
+                }
+                val title = payload.optString("newTitle").trim()
+                require(title.isNotEmpty() && title.length <= CloudProposals.MAX_MILESTONE_TITLE) { "The new name is empty or too long." }
+                projectDao.updateMilestone(milestone.copy(title = title))
+            }
+            ActionType.DELETE_PROJECT -> {
+                val id = payload.optLong("itemId", -1)
+                val project = projectDao.getProjectById(id) ?: error("That project no longer exists.")
+                check(ItemRemoval.same(project.title, payload.optString("name"))) {
+                    "That project was renamed since Starai suggested this, so nothing was removed."
+                }
+                val snapshot = ItemRemoval.project(
+                    project,
+                    projectDao.getMilestonesForProjectList(id),
+                    projectDao.getArtifactsForProjectList(id),
+                    todoDao.idsInProject(id),
+                    programDao.idsInProject(id)
+                )
+                // Milestones and notes go with it (foreign-key cascade); to-dos and programs stay, without a project.
+                // Its chats are deleted by the app once Undo is no longer offered (AuraViewModel).
+                projectDao.deleteProjectById(id)
+                todoDao.clearProject(id)
+                programDao.clearProject(id)
+                taskActionDao.setPayload(action.id, payload.put("snapshot", snapshot).toString())
+            }
+            ActionType.DELETE_MILESTONE -> {
+                val id = payload.optLong("itemId", -1)
+                val milestone = projectDao.getMilestoneById(id) ?: error("That milestone no longer exists.")
+                check(ItemRemoval.same(milestone.title, payload.optString("name"))) {
+                    "That milestone was renamed since Starai suggested this, so nothing was removed."
+                }
+                projectDao.deleteMilestoneById(id)
+                taskActionDao.setPayload(action.id, payload.put("snapshot", ItemRemoval.milestone(milestone)).toString())
+            }
             else -> error("${action.actionType.title} is not available yet.")
         }
     }
@@ -384,6 +435,25 @@ class ActionExecutor(
                         db.savedMediaDao().insert(item.copy(folderId = folder))
                     }
                     ActionType.DELETE_MEMORY -> memoryDao.insertMemory(ItemRemoval.memoryFrom(snapshot))
+                    ActionType.DELETE_PROJECT -> {
+                        val project = ItemRemoval.projectFrom(snapshot)
+                        // Insert replaces on a clash, so never put it back over a project that took its id meanwhile.
+                        check(projectDao.getProjectById(project.id) == null) { "A new project is using its place." }
+                        val folder = project.folderId?.takeIf { id ->
+                            db.itemFolderDao().get(com.example.data.model.FolderKind.PROJECT).any { it.id == id }
+                        }
+                        projectDao.insertProject(project.copy(folderId = folder))
+                        projectDao.insertMilestones(ItemRemoval.objects(snapshot, "milestones").map(ItemRemoval::milestoneFrom))
+                        ItemRemoval.objects(snapshot, "notes").forEach { projectDao.insertArtifact(ItemRemoval.noteFrom(it)) }
+                        ItemRemoval.ids(snapshot, "todoIds").takeIf { it.isNotEmpty() }?.let { todoDao.rejoinProject(project.id, it) }
+                        ItemRemoval.ids(snapshot, "programIds").takeIf { it.isNotEmpty() }?.let { programDao.rejoinProject(project.id, it) }
+                    }
+                    ActionType.DELETE_MILESTONE -> {
+                        val milestone = ItemRemoval.milestoneFrom(snapshot)
+                        checkNotNull(projectDao.getProjectById(milestone.projectId)) { "Its project was removed." }
+                        check(projectDao.getMilestoneById(milestone.id) == null) { "A new milestone is using its place." }
+                        projectDao.insertMilestone(milestone)
+                    }
                     else -> programDao.insert(ItemRemoval.programFrom(snapshot))
                 }
                 taskActionDao.setPayload(actionId, payload.put("undone", true).toString())
@@ -406,7 +476,8 @@ class ActionExecutor(
             ActionType.COMPLETE_TODO, ActionType.EDIT_TODO, ActionType.SAVE_PICTURE,
             ActionType.EDIT_PICTURE, ActionType.MOVE_PICTURE, ActionType.EDIT_MEMORY,
             ActionType.DELETE_PICTURE, ActionType.DELETE_MEMORY, ActionType.DELETE_PROGRAM,
-            ActionType.ADD_NOTEBOOK_ENTRY, ActionType.EDIT_NOTEBOOK_ENTRY, ActionType.ADD_SONG
+            ActionType.ADD_NOTEBOOK_ENTRY, ActionType.EDIT_NOTEBOOK_ENTRY, ActionType.ADD_SONG,
+            ActionType.EDIT_PROJECT, ActionType.EDIT_MILESTONE, ActionType.DELETE_PROJECT, ActionType.DELETE_MILESTONE
         )
 
         /** Whether approving this type can actually do anything. The UI hides Approve otherwise. */

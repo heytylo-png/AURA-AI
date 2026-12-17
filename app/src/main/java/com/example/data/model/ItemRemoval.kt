@@ -3,7 +3,7 @@ package com.example.data.model
 import org.json.JSONObject
 
 /**
- * Removing a library item, memory or program that Starai proposed and the user approved. The removed row is kept
+ * Removing a library item, memory, program, project or milestone that Starai proposed and the user approved. The removed row is kept
  * on the approved card as a snapshot, so the user can undo the removal for [UNDO_MS].
  */
 object ItemRemoval {
@@ -12,8 +12,13 @@ object ItemRemoval {
     const val KIND_PICTURE = "picture"
     const val KIND_MEMORY = "memory"
     const val KIND_PROGRAM = "program"
+    const val KIND_PROJECT = "project"
+    const val KIND_MILESTONE = "milestone"
 
-    val DELETE_TYPES = setOf(ActionType.DELETE_PICTURE, ActionType.DELETE_MEMORY, ActionType.DELETE_PROGRAM)
+    val DELETE_TYPES = setOf(
+        ActionType.DELETE_PICTURE, ActionType.DELETE_MEMORY, ActionType.DELETE_PROGRAM,
+        ActionType.DELETE_PROJECT, ActionType.DELETE_MILESTONE
+    )
 
     fun isRemoval(type: ActionType) = type in DELETE_TYPES
 
@@ -87,6 +92,67 @@ object ItemRemoval {
         createdAt = j.optLong("createdAt"),
         updatedAt = j.optLong("updatedAt")
     )
+
+    fun milestone(e: MilestoneEntity): JSONObject = JSONObject()
+        .put("id", e.id).put("projectId", e.projectId).put("title", e.title)
+        .put("isCompleted", e.isCompleted).put("targetDateMillis", e.targetDateMillis)
+
+    fun milestoneFrom(j: JSONObject): MilestoneEntity = MilestoneEntity(
+        id = j.getLong("id"),
+        projectId = j.getLong("projectId"),
+        title = j.getString("title"),
+        isCompleted = j.optBoolean("isCompleted"),
+        targetDateMillis = j.optLong("targetDateMillis")
+    )
+
+    fun note(e: ProjectArtifactEntity): JSONObject = JSONObject()
+        .put("id", e.id).put("projectId", e.projectId).put("title", e.title).put("content", e.content)
+        .put("type", e.type).put("createdAt", e.createdAt)
+
+    fun noteFrom(j: JSONObject): ProjectArtifactEntity = ProjectArtifactEntity(
+        id = j.getLong("id"),
+        projectId = j.getLong("projectId"),
+        title = j.getString("title"),
+        content = j.getString("content"),
+        type = j.optString("type", "NOTE"),
+        createdAt = j.optLong("createdAt")
+    )
+
+    /**
+     * A removed project with everything the removal changed: its milestones and notes (deleted with it), and the
+     * to-dos and programs that were in it (kept, without a project). Undo puts all of it back.
+     */
+    fun project(e: ProjectEntity, milestones: List<MilestoneEntity>, notes: List<ProjectArtifactEntity>, todoIds: List<Long>, programIds: List<Long>): JSONObject =
+        JSONObject()
+            .put("id", e.id).put("title", e.title).put("description", e.description).put("category", e.category)
+            .put("status", e.status.name).put("colorHex", e.colorHex).put("targetDateMillis", e.targetDateMillis)
+            .put("createdAt", e.createdAt).put("folderId", e.folderId ?: JSONObject.NULL)
+            .put("milestones", org.json.JSONArray().apply { milestones.forEach { put(milestone(it)) } })
+            .put("notes", org.json.JSONArray().apply { notes.forEach { put(note(it)) } })
+            .put("todoIds", org.json.JSONArray(todoIds))
+            .put("programIds", org.json.JSONArray(programIds))
+
+    fun projectFrom(j: JSONObject): ProjectEntity = ProjectEntity(
+        id = j.getLong("id"),
+        title = j.getString("title"),
+        description = j.optString("description"),
+        category = j.optString("category", "General"),
+        status = runCatching { ProjectStatus.valueOf(j.getString("status")) }.getOrDefault(ProjectStatus.PLANNING),
+        colorHex = j.optString("colorHex", "#00F2FE"),
+        targetDateMillis = j.optLong("targetDateMillis"),
+        createdAt = j.optLong("createdAt"),
+        folderId = if (j.isNull("folderId")) null else j.optLong("folderId")
+    )
+
+    fun ids(j: JSONObject, key: String): List<Long> =
+        j.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getLong(it) } }.orEmpty()
+
+    fun objects(j: JSONObject, key: String): List<JSONObject> =
+        j.optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+
+    /** The project a removal card removes, while its removal can still be undone (its chats are kept until then). */
+    fun pendingProject(action: TaskActionEntity, now: Long): Long? =
+        if (action.actionType == ActionType.DELETE_PROJECT && canUndo(action, now)) payload(action)?.optLong("itemId", -1)?.takeIf { it > 0 } else null
 
     /** Text matching used to check that an item is still the one Starai named: case and spacing don't matter. */
     fun same(a: String, b: String): Boolean = norm(a) == norm(b)

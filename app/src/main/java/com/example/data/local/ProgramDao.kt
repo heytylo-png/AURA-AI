@@ -33,4 +33,11 @@ interface ProgramDao {
     /** A deleted project's programs stay, without a project (like its to-dos). */
     @Query("UPDATE programs SET projectId = NULL WHERE projectId = :projectId")
     suspend fun clearProject(projectId: Long)
+
+    @Query("SELECT id FROM programs WHERE projectId = :projectId")
+    suspend fun idsInProject(projectId: Long): List<Long>
+
+    /** Undoing a project removal: its programs rejoin it, unless they were moved to another project meanwhile. */
+    @Query("UPDATE programs SET projectId = :projectId WHERE id IN (:ids) AND projectId IS NULL")
+    suspend fun rejoinProject(projectId: Long, ids: List<Long>)
 }

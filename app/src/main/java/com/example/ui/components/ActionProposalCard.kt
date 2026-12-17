@@ -176,7 +176,8 @@ fun ActionProposalCard(
                                 removal -> "Removed"
                                 action.actionType == ActionType.MOVE_PICTURE -> "Moved"
                                 action.actionType == ActionType.EDIT_PICTURE || action.actionType == ActionType.EDIT_MEMORY ||
-                                    action.actionType == ActionType.EDIT_NOTEBOOK_ENTRY -> "Changed"
+                                    action.actionType == ActionType.EDIT_NOTEBOOK_ENTRY || action.actionType == ActionType.EDIT_PROJECT ||
+                                    action.actionType == ActionType.EDIT_MILESTONE -> "Changed"
                                 else -> "Saved"
                             },
                             color = MaterialTheme.colorScheme.primary,
