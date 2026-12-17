@@ -28,7 +28,9 @@ object AuraPrompt {
                 "To-dos: you can see the user's open to-dos listed below (titles, due dates and ids)."
             else "To-dos: the user has no open to-dos right now."
             val inProject = if (sharedProject != null) " The one they're chatting in is shown in full, with its notes." else ""
-            return "$todos Projects: you can see all of the user's projects, listed below with their milestones.$inProject"
+            return "$todos Projects: you can see all of the user's projects, listed below with their milestones and ids.$inProject " +
+                "To rename a project or change its description use propose_edit_project; to rename a milestone, propose_edit_milestone; " +
+                "to remove either, propose_delete_item. Use the id and name exactly as listed."
         }
         val todos = if (openTodos.isNotEmpty())
             "To-dos: you can see the user's open to-dos listed below (titles, due dates and ids only); you can't see " +

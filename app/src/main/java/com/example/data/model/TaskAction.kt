@@ -35,7 +35,15 @@ enum class ActionType(val title: String) {
     /** Remove a memory saved from chat (undoable for a short time). */
     DELETE_MEMORY("Remove memory"),
     /** Remove a saved program (undoable for a short time). */
-    DELETE_PROGRAM("Remove program")
+    DELETE_PROGRAM("Remove program"),
+    /** Rename a project or change its description. */
+    EDIT_PROJECT("Project change"),
+    /** Rename a milestone. */
+    EDIT_MILESTONE("Milestone change"),
+    /** Remove a project with its milestones and notes; its to-dos and programs stay (undoable for a short time). */
+    DELETE_PROJECT("Remove project"),
+    /** Remove a milestone (undoable for a short time). */
+    DELETE_MILESTONE("Remove milestone")
 }
 
 // Stored by name (TEXT column), so adding values needs no schema migration.

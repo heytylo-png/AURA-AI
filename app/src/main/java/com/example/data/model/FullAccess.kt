@@ -6,13 +6,8 @@ package com.example.data.model
  * upgrade idea is only a draft for the user to read, so both stay cards.
  */
 object FullAccess {
-    private val ALWAYS_ASK = setOf(
-        ActionType.DELETE_PICTURE,
-        ActionType.DELETE_MEMORY,
-        ActionType.DELETE_PROGRAM,
-        ActionType.PROPOSE_UPGRADE,
-        ActionType.GENERATE_SUMMARY
-    )
+    // Every removal (pictures, memories, programs, projects, milestones) plus the two draft-only types.
+    private val ALWAYS_ASK = ItemRemoval.DELETE_TYPES + setOf(ActionType.PROPOSE_UPGRADE, ActionType.GENERATE_SUMMARY)
 
     fun appliesWithoutCard(type: ActionType): Boolean = type !in ALWAYS_ASK
 }

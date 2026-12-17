@@ -1747,6 +1747,8 @@ class AuraViewModel @JvmOverloads constructor(
         viewModelScope.launch { actionExecutor.recoverInterrupted() }
         // Images from chats deleted while the app was closed (or before a crash) are removed.
         deleteUnusedImages()
+        // Chats and sharing of a project Starai removed while the app was closed during its undo window.
+        viewModelScope.launch { finishRemovedProjects() }
         // Recently deleted to-dos are kept for 30 days, then removed for good.
         viewModelScope.launch { todoDao.purgeDeletedBefore(TodoRules.purgeCutoff(System.currentTimeMillis())) }
     }
@@ -2298,12 +2300,20 @@ class AuraViewModel @JvmOverloads constructor(
             }
             // The executor records APPROVED_EXECUTED only when the operation succeeds, FAILED otherwise,
             // and refuses to run an action that is no longer PROPOSED (double tap, second screen).
+            // A project can't be removed from inside its own chat: the chat it's being asked in would go with it.
+            if (action.actionType == com.example.data.model.ActionType.DELETE_PROJECT &&
+                runCatching { org.json.JSONObject(action.payloadJson).optLong("itemId", -1) }.getOrNull() == _activeSession.value?.associatedProjectId
+            ) {
+                _actionFailures.value = _actionFailures.value + (action.id to "Open a chat outside this project to remove it.")
+                return@launch
+            }
             val result = actionExecutor.execute(action.id)
             if (result is com.example.actions.ActionResult.Failed) {
                 _actionFailures.value = _actionFailures.value + (action.id to result.reason)
                 reactMascot(com.example.ui.components.StaraiMood.ANNOYED)
             } else if (result is com.example.actions.ActionResult.Succeeded) {
                 holdFileForUndo(action)
+                finishProjectRemovalLater(action)
                 reactMascot(com.example.ui.components.Mascot.forApproval(action.actionType, todoDao.getOpen().size))
             }
         }
@@ -2446,25 +2456,58 @@ class AuraViewModel @JvmOverloads constructor(
             }
             if (_activeSession.value?.associatedProjectId == project.id) cancelSend()
             projectRepository.deleteProject(project)
-            // Its chats go with it: they can quote the project's notes (audit 03, A3-09).
-            db.chatMessageDao().deleteForProjectChats(project.id)
-            db.chatSessionDao().deleteForProject(project.id)
-            val open = _activeSession.value
-            if (open != null && chatRepository.getSessionById(open.id) == null) {
-                val next = chatRepository.getAllSessions().firstOrNull()?.firstOrNull()
-                    ?: chatRepository.getSessionById(chatRepository.createNewSession("New Conversation"))
-                _activeSession.value = next
-                _activeProject.value = next?.associatedProjectId?.let { projectRepository.getProjectById(it) }
-                loadChatMessages()
-            }
             // Its to-dos stay, just without a project.
             todoDao.clearProject(project.id)
-            sectionPrefs.forget(com.example.data.model.Sections.projectTodos(project.id))
             programDao.clearProject(project.id)
-            // A later project could reuse the ID; it must not inherit sharing.
-            setProjectShared(project.id, false)
-            deleteUnusedImages()
+            finishProjectDeletion(project.id)
         }
+    }
+
+    /**
+     * What goes once a project row is gone: its chats (they can quote the project's notes, audit 03, A3-09), its
+     * section state and its sharing (a later project could reuse the id and must not inherit it). Used when the user
+     * deletes a project, and when a removal Starai proposed can no longer be undone.
+     */
+    private suspend fun finishProjectDeletion(projectId: Long) {
+        db.chatMessageDao().deleteForProjectChats(projectId)
+        db.chatSessionDao().deleteForProject(projectId)
+        val open = _activeSession.value
+        if (open != null && chatRepository.getSessionById(open.id) == null) {
+            val next = chatRepository.getAllSessions().firstOrNull()?.firstOrNull()
+                ?: chatRepository.getSessionById(chatRepository.createNewSession("New Conversation"))
+            _activeSession.value = next
+            _activeProject.value = next?.associatedProjectId?.let { projectRepository.getProjectById(it) }
+            loadChatMessages()
+        }
+        sectionPrefs.forget(com.example.data.model.Sections.projectTodos(projectId))
+        setProjectShared(projectId, false)
+        deleteUnusedImages()
+    }
+
+    /**
+     * After an approved project removal, its chats and sharing are kept until Undo is no longer offered, then
+     * removed unless it was undone.
+     */
+    private fun finishProjectRemovalLater(action: TaskActionEntity) {
+        if (action.actionType != com.example.data.model.ActionType.DELETE_PROJECT) return
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(com.example.data.model.ItemRemoval.UNDO_MS + 2_000)
+            finishRemovedProjects()
+        }
+    }
+
+    /**
+     * Finishes every project removal that can no longer be undone: chats and sharing left behind by a project that is
+     * gone (also after the app was closed during the undo window).
+     */
+    private suspend fun finishRemovedProjects() {
+        val now = System.currentTimeMillis()
+        val pending = taskActionDao.projectRemovalsSince(now - com.example.data.model.ItemRemoval.UNDO_MS)
+            .mapNotNull { com.example.data.model.ItemRemoval.pendingProject(it, now) }.toSet()
+        val existing = projectRepository.getAllProjectsSnapshot().map { it.id }.toSet()
+        val gone = (db.chatSessionDao().projectIdsWithoutProject() + _sharedProjectIds.value.filter { it !in existing })
+            .toSet() - pending
+        for (id in gone) finishProjectDeletion(id)
     }
 
     fun addMilestone(projectId: Long, title: String) {

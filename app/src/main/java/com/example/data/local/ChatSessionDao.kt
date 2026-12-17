@@ -36,6 +36,10 @@ interface ChatSessionDao {
     @Query("DELETE FROM chat_sessions WHERE associatedProjectId = :projectId")
     suspend fun deleteForProject(projectId: Long)
 
+    /** Projects that still have chats although the project itself is gone (a removal finished while the app was closed). */
+    @Query("SELECT DISTINCT associatedProjectId FROM chat_sessions WHERE associatedProjectId IS NOT NULL AND associatedProjectId NOT IN (SELECT id FROM projects)")
+    suspend fun projectIdsWithoutProject(): List<Long>
+
     @Query("SELECT COUNT(*) FROM chat_sessions")
     suspend fun getSessionCount(): Int
 

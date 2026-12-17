@@ -324,7 +324,8 @@ class HybridAiEngine(
                         it, projects, programs = programs, sharedTodos = providerRequest.openTodos, newestPicture = newestPicture,
                         ownItems = providerRequest.ownItems, sharedMemories = CloudProposals.changeableMemories(providerRequest),
                         notebook = providerRequest.notebook,
-                        notebookEntries = providerRequest.notebookEntries
+                        notebookEntries = providerRequest.notebookEntries,
+                        shownProjects = providerRequest.allProjects
                     ) }
                 val card = (proposal as? CloudProposals.Result.Card)?.action
                 val dropped = (proposal as? CloudProposals.Result.Dropped)?.let {

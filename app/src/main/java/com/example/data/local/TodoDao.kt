@@ -47,4 +47,11 @@ interface TodoDao {
     /** A deleted project leaves its to-dos without a project rather than deleting them. */
     @Query("UPDATE todos SET projectId = NULL WHERE projectId = :projectId")
     suspend fun clearProject(projectId: Long)
+
+    @Query("SELECT id FROM todos WHERE projectId = :projectId")
+    suspend fun idsInProject(projectId: Long): List<Long>
+
+    /** Undoing a project removal: its to-dos rejoin it, unless they were moved to another project meanwhile. */
+    @Query("UPDATE todos SET projectId = :projectId WHERE id IN (:ids) AND projectId IS NULL")
+    suspend fun rejoinProject(projectId: Long, ids: List<Long>)
 }

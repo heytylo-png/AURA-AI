@@ -18,6 +18,10 @@ interface TaskActionDao {
     @Query("SELECT * FROM task_actions WHERE status = :status ORDER BY createdAt DESC")
     fun getActionsByStatus(status: ActionStatus): Flow<List<TaskActionEntity>>
 
+    /** Approved project removals since [since]: the ones whose Undo may still be offered. */
+    @Query("SELECT * FROM task_actions WHERE actionType = 'DELETE_PROJECT' AND status = 'APPROVED_EXECUTED' AND executedAt >= :since")
+    suspend fun projectRemovalsSince(since: Long): List<TaskActionEntity>
+
     @Query("SELECT * FROM task_actions WHERE id = :id LIMIT 1")
     suspend fun getActionById(id: Long): TaskActionEntity?
 

@@ -78,6 +78,12 @@ interface ProjectDao {
     @Delete
     suspend fun deleteMilestone(milestone: MilestoneEntity)
 
+    @Query("SELECT * FROM project_milestones WHERE id = :id LIMIT 1")
+    suspend fun getMilestoneById(id: Long): MilestoneEntity?
+
+    @Query("SELECT * FROM project_artifacts WHERE projectId = :projectId")
+    suspend fun getArtifactsForProjectList(projectId: Long): List<ProjectArtifactEntity>
+
     @Query("DELETE FROM project_milestones WHERE id = :id")
     suspend fun deleteMilestoneById(id: Long)
 

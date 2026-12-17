@@ -52,7 +52,9 @@ object CloudProposals {
         /** The shortened notebook preview Claude was shown. Used when [notebookEntries] is empty. */
         notebook: CloudNotebook? = null,
         /** Every notebook entry in full. When this lists an entry, its real text is what a card may change. */
-        notebookEntries: List<NotebookReadEntry> = emptyList()
+        notebookEntries: List<NotebookReadEntry> = emptyList(),
+        /** The projects and milestones Claude was shown with ids (Full access); only these can be changed or removed. */
+        shownProjects: List<CloudProjectSummary> = emptyList()
     ): Result {
         val input = runCatching { JSONObject(call.inputJson.ifBlank { "{}" }) }.getOrNull()
             ?: return Result.Dropped("its details weren't valid JSON")
@@ -302,7 +304,9 @@ object CloudProposals {
                     )
                 }
             }
-            "propose_delete_item" -> deleteItem(input, ownItems, sharedMemories, reason, now)
+            "propose_delete_item" -> deleteItem(input, ownItems, sharedMemories, shownProjects, reason, now)
+            "propose_edit_project" -> editProject(input, shownProjects, projects, reason, now)
+            "propose_edit_milestone" -> editMilestone(input, shownProjects, reason, now)
             "propose_add_notebook_entry" -> {
                 val question = input.optString("open_question").takeIf { input.has("open_question") }
                 val clean = com.example.data.model.NotebookRules.clean(input.optString("title"), input.optString("body"), question)
@@ -580,10 +584,78 @@ object CloudProposals {
         return (0 until entries.length()).mapNotNull { entries.optJSONObject(it)?.optString("fileName")?.takeIf { f -> f.isNotBlank() } }
     }
 
+    /** The listed project with this id, if its name matches what Claude gave. */
+    private fun shownProject(shown: List<CloudProjectSummary>, id: Long, named: String) =
+        shown.firstOrNull { it.id == id }?.takeIf { com.example.data.model.ItemRemoval.same(it.title, named) }
+
+    /** The listed milestone with this id (and its project), if its name matches what Claude gave. */
+    private fun shownMilestone(shown: List<CloudProjectSummary>, id: Long, named: String): Pair<CloudProjectSummary, CloudMilestone>? =
+        shown.firstNotNullOfOrNull { p -> p.milestones.firstOrNull { it.id == id }?.let { p to it } }
+            ?.takeIf { com.example.data.model.ItemRemoval.same(it.second.title, named) }
+
+    private fun editProject(input: JSONObject, shown: List<CloudProjectSummary>, projects: List<ProjectEntity>, reason: String, now: Long): Result {
+        val id = if (input.has("project_id")) input.optLong("project_id", -1) else -1
+        val target = shownProject(shown, id, input.optString("project_title"))
+        val newTitle = input.optString("new_title").trim().takeIf { input.has("new_title") }
+        val newDescription = input.optString("new_description").trim().takeIf { input.has("new_description") }
+        return when {
+            shown.isEmpty() -> Result.Dropped("no project list was shared")
+            target == null -> Result.Dropped("it named a project that wasn't in the list Aura shared, or the id and name didn't match")
+            newTitle != null && (newTitle.isEmpty() || newTitle.length > MAX_PROJECT_TITLE) -> Result.Dropped("the new project name was empty or too long")
+            newDescription != null && newDescription.length > MAX_PROJECT_DESCRIPTION -> Result.Dropped("the new description was too long")
+            newTitle == null && newDescription == null -> Result.Dropped("it didn't say what to change")
+            newDescription == null && newTitle == target.title -> Result.Dropped("the new name is the same as the old one")
+            else -> {
+                val current = projects.firstOrNull { it.id == id }
+                val payload = JSONObject().put("projectId", id).put("oldTitle", current?.title ?: target.title)
+                if (newTitle != null) payload.put("newTitle", newTitle)
+                if (newDescription != null) payload.put("newDescription", newDescription).put("oldDescription", current?.description.orEmpty())
+                Result.Card(
+                    TaskActionEntity(
+                        title = "Change project",
+                        description = target.title,
+                        actionType = ActionType.EDIT_PROJECT,
+                        reasoning = reason,
+                        payloadJson = payload.toString(),
+                        status = ActionStatus.PROPOSED,
+                        associatedProjectId = id,
+                        createdAt = now
+                    )
+                )
+            }
+        }
+    }
+
+    private fun editMilestone(input: JSONObject, shown: List<CloudProjectSummary>, reason: String, now: Long): Result {
+        val id = if (input.has("milestone_id")) input.optLong("milestone_id", -1) else -1
+        val found = shownMilestone(shown, id, input.optString("milestone_title"))
+        val newTitle = input.optString("new_title").trim()
+        return when {
+            shown.isEmpty() -> Result.Dropped("no project list was shared")
+            found == null -> Result.Dropped("it named a milestone that wasn't in the list Aura shared, or the id and name didn't match")
+            newTitle.isEmpty() || newTitle.length > MAX_MILESTONE_TITLE -> Result.Dropped("the new milestone name was empty or too long")
+            newTitle == found.second.title -> Result.Dropped("the new name is the same as the old one")
+            else -> Result.Card(
+                TaskActionEntity(
+                    title = "Change milestone",
+                    description = found.second.title,
+                    actionType = ActionType.EDIT_MILESTONE,
+                    reasoning = reason,
+                    payloadJson = JSONObject().put("milestoneId", id).put("projectTitle", found.first.title)
+                        .put("oldTitle", found.second.title).put("newTitle", newTitle).toString(),
+                    status = ActionStatus.PROPOSED,
+                    associatedProjectId = found.first.id,
+                    createdAt = now
+                )
+            )
+        }
+    }
+
     private fun deleteItem(
         input: JSONObject,
         items: CloudItems?,
         memories: List<com.example.data.model.MemoryEntity>,
+        shownProjects: List<CloudProjectSummary>,
         reason: String,
         now: Long
     ): Result {
@@ -602,17 +674,22 @@ object CloudProposals {
                 // A memory is named by its text, or at least its first 12 characters.
                 ?.takeIf { R.norm(named).length >= minOf(12, R.norm(it.content).length) && R.norm(it.content).startsWith(R.norm(named)) }
                 ?.let { Triple(ActionType.DELETE_MEMORY, it.content, "") }
+            R.KIND_PROJECT -> shownProject(shownProjects, id, named)?.let { Triple(ActionType.DELETE_PROJECT, it.title, "") }
+            // The third value carries the milestone's project, for the card.
+            R.KIND_MILESTONE -> shownMilestone(shownProjects, id, named)?.let { (p, m) -> Triple(ActionType.DELETE_MILESTONE, m.title, p.title) }
             else -> return Result.Dropped("it asked to remove a kind of item Aura doesn't know")
         }
         if (found == null) return Result.Dropped("it named something that wasn't in the list Aura shared, or the id and name didn't match")
-        val (type, name, file) = found
+        val (type, name, extra) = found
+        val payload = JSONObject().put("kind", kind).put("itemId", id).put("name", name)
+        if (type == ActionType.DELETE_MILESTONE) payload.put("projectTitle", extra) else payload.put("fileName", extra)
         return Result.Card(
             TaskActionEntity(
                 title = type.title,
                 description = name.take(120),
                 actionType = type,
                 reasoning = reason,
-                payloadJson = JSONObject().put("kind", kind).put("itemId", id).put("name", name).put("fileName", file).toString(),
+                payloadJson = payload.toString(),
                 status = ActionStatus.PROPOSED,
                 createdAt = now
             )
@@ -644,6 +721,15 @@ object CloudProposals {
                 if (p.has("newQuestion")) add("Open question: ${shown(p.optString("oldQuestion"))} \u2192 ${shown(p.optString("newQuestion"))}")
                 if (p.has("newResolved")) add(if (p.optBoolean("newResolved")) "Mark the open question resolved" else "Reopen the open question")
             }
+            ActionType.EDIT_PROJECT -> buildList {
+                if (p.has("newTitle")) add("Name: ${shown(p.optString("oldTitle"))} \u2192 ${shown(p.optString("newTitle"))}")
+                if (p.has("newDescription")) add("Description: ${shown(p.optString("oldDescription"))} \u2192 ${shown(p.optString("newDescription"))}")
+            }
+            ActionType.EDIT_MILESTONE -> listOf(
+                "In ${shown(p.optString("projectTitle"))}",
+                "Name: ${shown(p.optString("oldTitle"))} \u2192 ${shown(p.optString("newTitle"))}"
+            )
+            ActionType.DELETE_MILESTONE -> listOf("In ${shown(p.optString("projectTitle"))}")
             ActionType.ADD_NOTEBOOK_ENTRY -> emptyList()
             else -> emptyList()
         }
@@ -654,6 +740,9 @@ object CloudProposals {
         ActionType.DELETE_PICTURE -> "Removes it from your library. Copies in chats stay. You can undo for 30 seconds after approving."
         ActionType.DELETE_MEMORY -> "Aura forgets this memory. You can undo for 30 seconds after approving."
         ActionType.DELETE_PROGRAM -> "Removes this program and anything it saved. You can undo for 30 seconds after approving."
+        ActionType.DELETE_PROJECT -> "Removes this project with its milestones, notes and chat. Its to-dos and programs stay, " +
+            "without a project. You can undo for 30 seconds after approving."
+        ActionType.DELETE_MILESTONE -> "Removes this milestone from its project. You can undo for 30 seconds after approving."
         else -> null
     }
 
@@ -792,7 +881,8 @@ object CloudProposals {
             ActionType.COMPLETE_TODO, ActionType.EDIT_TODO -> action
             // Changes and removals of existing items are approved as proposed, after the before/after or warning.
             ActionType.EDIT_PICTURE, ActionType.MOVE_PICTURE, ActionType.EDIT_MEMORY,
-            ActionType.DELETE_PICTURE, ActionType.DELETE_MEMORY, ActionType.DELETE_PROGRAM -> action
+            ActionType.DELETE_PICTURE, ActionType.DELETE_MEMORY, ActionType.DELETE_PROGRAM,
+            ActionType.EDIT_PROJECT, ActionType.EDIT_MILESTONE, ActionType.DELETE_PROJECT, ActionType.DELETE_MILESTONE -> action
             ActionType.ADD_NOTEBOOK_ENTRY -> {
                 val clean = com.example.data.model.NotebookRules.clean(main, extra, old.optString("openQuestion")) ?: return null
                 action.copy(
