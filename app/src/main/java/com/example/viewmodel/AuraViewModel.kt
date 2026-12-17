@@ -231,6 +231,18 @@ class AuraViewModel @JvmOverloads constructor(
         _sharedProjectIds.value = next
     }
 
+    // "Full access for Starai" (owner's decision, 2026-12-17): on by default. Starai sees everything the
+    // sharing switches would send (profile and memories, to-dos, every project, Notebook, library) and her
+    // changes are applied without a card. Removals still wait for the user's OK. Off = the switches below rule.
+    private val _fullAccess = MutableStateFlow(privacyPrefs.getBoolean("full_access", true))
+    val fullAccess: StateFlow<Boolean> = _fullAccess.asStateFlow()
+
+    fun setFullAccess(enabled: Boolean) {
+        if (!enabled && _fullAccess.value) markSharingReduced()
+        privacyPrefs.edit().putBoolean("full_access", enabled).apply()
+        _fullAccess.value = enabled
+    }
+
     fun setShareTodos(enabled: Boolean) {
         if (!enabled && _shareTodos.value) markSharingReduced()
         privacyPrefs.edit().putBoolean("share_open_todos", enabled).apply()
@@ -1980,10 +1992,19 @@ class AuraViewModel @JvmOverloads constructor(
                     earlier, actions = linkedActions, since = historyCutoff(),
                     maxExchanges = if (summarize) com.example.data.model.ChatSummary.MAX_EXCHANGES else CloudHistory.MAX_EXCHANGES
                 )
-                val openTodosNow = if (shareTodos.value) todoDao.getOpen() else emptyList()
+                val full = _fullAccess.value
+                val sharePersonal = full || sharePersonalContext.value
+                val shareLibrary = full || _shareLibraryPictures.value
+                val openTodosNow = if (full || shareTodos.value) todoDao.getOpen() else emptyList()
                 val sharedTodoList = com.example.ai.CloudTodos.from(openTodosNow)
                 val sharedTodoTotal = com.example.ai.CloudTodos.openCount(openTodosNow)
-                val sharedProject = currentProj?.takeIf { it.id in sharedProjectIds.value }?.let { p ->
+                val allProjects = if (full && !summarize) {
+                    val every = projectRepository.getAllProjectsSnapshot()
+                    com.example.ai.CloudProjects.overview(
+                        every, every.flatMap { projectRepository.getMilestonesForProjectList(it.id) }, todoDao.getOpen()
+                    )
+                } else emptyList()
+                val sharedProject = currentProj?.takeIf { full || it.id in sharedProjectIds.value }?.let { p ->
                     com.example.ai.CloudProjects.from(
                         project = p,
                         milestones = projectRepository.getMilestonesForProjectList(p.id),
@@ -2022,7 +2043,7 @@ class AuraViewModel @JvmOverloads constructor(
                 val references = referencesFor(text)
                 val memories = memoryRepository.getActiveMemories()
                 val projects = projectRepository.getAllProjectsSnapshot()
-                val sharedNotebook = if (_shareNotebook.value && !summarize) notebookDao.getAll() else emptyList()
+                val sharedNotebook = if ((full || _shareNotebook.value) && !summarize) notebookDao.getAll() else emptyList()
 
                 hybridAiEngine.processHybridRequest(
                     // With a clip, what the listener heard goes with the words (it's stored the same way).
@@ -2038,12 +2059,14 @@ class AuraViewModel @JvmOverloads constructor(
                     userSettings = userSettings.value,
                     allowCloudRequest = cloudChatEnabled.value,
                     history = cloudHistory,
-                    sharePersonalContext = sharePersonalContext.value,
+                    sharePersonalContext = sharePersonal,
                     // A summary request uses no tools and no extras: just the chat, answered in the template.
                     allowProposals = claudeProposals.value && !summarize,
                     sharedTodos = sharedTodoList,
                     sharedTodosTotal = sharedTodoTotal,
                     sharedProject = sharedProject,
+                    allProjects = allProjects,
+                    fullAccess = full && !summarize,
                     allowWebSearch = webSearch.value && !summarize,
                     allowLinkReading = linkReading.value && !summarize,
                     allowMedia = mediaGeneration.value && !summarize,
@@ -2068,7 +2091,7 @@ class AuraViewModel @JvmOverloads constructor(
                             com.example.data.model.ChatImages.isValidName(it.imageName)
                     }?.imageName,
                     // Named library items and programs, so Claude can propose tidying them (both switches needed).
-                    ownItems = if (claudeProposals.value && sharePersonalContext.value && !summarize) {
+                    ownItems = if (claudeProposals.value && sharePersonal && !summarize) {
                         val dao = db.savedMediaDao()
                         com.example.ai.CloudItems.from(dao.getAll(), dao.getFolders(), programDao.getAll())
                     } else null,
@@ -2077,9 +2100,9 @@ class AuraViewModel @JvmOverloads constructor(
                     moodGuide = if (summarize) null else com.example.ai.MoodPrompt.guide(_keptMood.value, System.currentTimeMillis()),
                     notebook = com.example.ai.CloudNotebook.from(sharedNotebook),
                     notebookEntries = com.example.ai.CloudNotebook.readEntries(sharedNotebook),
-                    libraryView = if (_shareLibraryPictures.value && !summarize) com.example.ai.PhoneLibraryImageView(
+                    libraryView = if (shareLibrary && !summarize) com.example.ai.PhoneLibraryImageView(
                         getApplication(), db.savedMediaDao()
-                    ) { _shareLibraryPictures.value && cloudChatEnabled.value } else null,
+                    ) { (_fullAccess.value || _shareLibraryPictures.value) && cloudChatEnabled.value } else null,
                     drive = _driveMode.value && !summarize,
                     talk = _talkMode.value && !summarize,
                     // Spoken conversation (drives, talk mode, Talk on Star's home) may use the quicker model.
@@ -2119,6 +2142,10 @@ class AuraViewModel @JvmOverloads constructor(
                             var actionId: Long? = null
                             if (cardToSave != null) {
                                 actionId = taskActionDao.insertAction(cardToSave)
+                                // Full access: her change is applied straight away; removals and upgrade drafts stay cards.
+                                if (!summarize && full && com.example.data.model.FullAccess.appliesWithoutCard(cardToSave.actionType)) {
+                                    taskActionDao.getActionById(actionId)?.let(::approveAction)
+                                }
                             }
 
                             // Star's <<outfit:...>> choice is applied here and never reaches the chat.
