@@ -3,6 +3,7 @@
 #include <GLES3/gl3.h>
 #include <GLES2/gl2ext.h>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 namespace {
@@ -26,10 +27,12 @@ thread_local End end = nullptr;
 thread_local Get get = nullptr;
 thread_local Get64 get64 = nullptr;
 thread_local Query query = nullptr;
-bool ok(JNIEnv* env) {
+// Only call during probe/create on a fresh context, before renderer initialization.
+// GL error state belongs to the context, not to the last individual call.
+bool setupOk(JNIEnv* env) {
     const GLenum error = glGetError();
     if (error == GL_NO_ERROR) return true;
-    env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), "GPU timer GL error");
+    env->ThrowNew(env->FindClass("java/lang/IllegalStateException"), "GPU timer setup GL error");
     return false;
 }
 }
@@ -64,7 +67,7 @@ extern "C" JNIEXPORT jintArray JNICALL
 Java_com_example_rig_NativeGpuQueryBackend_nativeCreate(JNIEnv* env, jobject, jint n) {
     std::vector<GLuint> ids(n);
     gen(n, ids.data());
-    if (!ok(env)) return nullptr;
+    if (!setupOk(env)) return nullptr;
     jintArray result = env->NewIntArray(n);
     if (!result) { del(n, ids.data()); return nullptr; }
     std::vector<jint> signedIds(ids.begin(), ids.end());
@@ -80,31 +83,33 @@ Java_com_example_rig_NativeGpuQueryBackend_nativeDelete(JNIEnv* env, jobject, ji
     if (env->ExceptionCheck()) return;
     std::vector<GLuint> ids(signedIds.begin(), signedIds.end());
     del(n, ids.data());
-    ok(env);
+    // Teardown must not consume pending renderer errors.
 }
 extern "C" JNIEXPORT void JNICALL
-Java_com_example_rig_NativeGpuQueryBackend_nativeBegin(JNIEnv* env, jobject, jint id) {
-    begin(elapsed, static_cast<GLuint>(id)); ok(env);
+Java_com_example_rig_NativeGpuQueryBackend_nativeBegin(JNIEnv*, jobject, jint id) {
+    begin(elapsed, static_cast<GLuint>(id));
 }
 extern "C" JNIEXPORT void JNICALL
-Java_com_example_rig_NativeGpuQueryBackend_nativeEnd(JNIEnv* env, jobject) {
-    end(elapsed); ok(env);
+Java_com_example_rig_NativeGpuQueryBackend_nativeEnd(JNIEnv*, jobject) {
+    end(elapsed);
 }
 extern "C" JNIEXPORT jboolean JNICALL
-Java_com_example_rig_NativeGpuQueryBackend_nativeAvailable(JNIEnv* env, jobject, jint id) {
+Java_com_example_rig_NativeGpuQueryBackend_nativeAvailable(JNIEnv*, jobject, jint id) {
     GLuint ready = 0;
     get(static_cast<GLuint>(id), GL_QUERY_RESULT_AVAILABLE, &ready);
-    return ok(env) && ready ? JNI_TRUE : JNI_FALSE;
+    return ready == GL_TRUE ? JNI_TRUE : JNI_FALSE;
 }
 extern "C" JNIEXPORT jlong JNICALL
-Java_com_example_rig_NativeGpuQueryBackend_nativeResultNs(JNIEnv* env, jobject, jint id) {
-    GLuint64 ns = 0;
+Java_com_example_rig_NativeGpuQueryBackend_nativeResultNs(JNIEnv*, jobject, jint id) {
+    // Fail closed if the driver does not write the output, without clearing GL errors.
+    GLuint64 ns = std::numeric_limits<GLuint64>::max();
     get64(static_cast<GLuint>(id), GL_QUERY_RESULT, &ns);
-    return ok(env) ? static_cast<jlong>(ns) : -1;
+    return ns <= static_cast<GLuint64>(std::numeric_limits<jlong>::max())
+        ? static_cast<jlong>(ns) : -1;
 }
 extern "C" JNIEXPORT jboolean JNICALL
-Java_com_example_rig_NativeGpuQueryBackend_nativeDisjoint(JNIEnv* env, jobject) {
-    GLint flag = 0;
+Java_com_example_rig_NativeGpuQueryBackend_nativeDisjoint(JNIEnv*, jobject) {
+    GLint flag = 1; // If the driver fails to write, discard rather than publish.
     glGetIntegerv(disjoint, &flag);
-    return ok(env) && flag ? JNI_TRUE : JNI_FALSE;
+    return flag ? JNI_TRUE : JNI_FALSE;
 }

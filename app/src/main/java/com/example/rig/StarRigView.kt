@@ -64,6 +64,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
     private var renderer: RigGlRenderer? = null
     // Latched at view creation; a new view is required to change profiling mode.
     private val gpuTimingRequested = StarMotionPrefs.get(context).gpuTimers.value
+    private val profileClock = if (StarMotionPrefs.get(context).deterministicProfile.value) RigProfilingClock() else null
     private var gpuQueries: GpuQueryPool? = null
     private val gpuSample: (Long, Long) -> Unit = { frame, ns ->
         if (android.os.Build.VERSION.SDK_INT >= 29 && android.os.Trace.isEnabled()) {
@@ -92,7 +93,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
     private var level = "full"
     private var firstFrameSent = false
     private var failed = false
-    private val rng = Random(SystemClock.elapsedRealtimeNanos())
+    private val rng = profileClock?.newRandom() ?: Random(SystemClock.elapsedRealtimeNanos())
 
     init {
         isOpaque = false
@@ -143,7 +144,8 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
             if (failed) return@post
             try {
                 egl = Egl(surface)
-                renderer = RigGlRenderer()
+                // Probe/create on the fresh context before any renderer GL calls; these
+                // setup checks may consume GL error state. Hot-path timing never does.
                 if (gpuTimingRequested) {
                     gpuQueries = try {
                         NativeGpuQueryBackend.open()?.let { GpuQueryPool(it) }
@@ -152,6 +154,8 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
                     }
                     Log.i(TAG, "GPU timers requested; active=${gpuQueries != null}")
                 }
+                renderer = RigGlRenderer()
+                if (profileClock != null) Log.i(TAG, "Repeatable profiling: seed=${RigProfilingClock.SEED} stepHz=${RigProfilingClock.STEP_HZ} frame=${profileClock.frameIndex}")
                 current?.let { s -> reupload(s) }
                 loadIfNeeded()
                 startLoop()
@@ -237,7 +241,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
         current = Slot(s.outfit, RigGlOutfit(a), s.engine)
     }
 
-    private fun now() = (SystemClock.elapsedRealtimeNanos() - startNanos) / 1e9
+    private fun now() = profileClock?.seconds ?: (SystemClock.elapsedRealtimeNanos() - startNanos) / 1e9
 
     private val frame = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -392,6 +396,16 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
             }
             traceStage(TraceStage.PRESENTATION) { e.setPresentationTime(frameTimeNanos) }
             traceStage(TraceStage.SWAP) { e.swap() }
+            profileClock?.let { clock ->
+                if (android.os.Build.VERSION.SDK_INT >= 29 && android.os.Trace.isEnabled()) {
+                    android.os.Trace.beginSection("Starai.profile.submitted")
+                    try {
+                        android.os.Trace.setCounter("Starai.profile.frame_index", clock.frameIndex)
+                        android.os.Trace.setCounter("Starai.profile.frame_time_ns", frameTimeNanos)
+                    } finally { android.os.Trace.endSection() }
+                }
+                clock.advance()
+            }
         } catch (ex: Throwable) {
             fail(ex); return
         }

@@ -33,6 +33,7 @@ fun StarMotionSettingsCard() {
     val choice by prefs.motion.collectAsState()
     val showStats by prefs.showStats.collectAsState()
     val gpuTimers by prefs.gpuTimers.collectAsState()
+    val deterministicProfile by prefs.deterministicProfile.collectAsState()
     val systemOff = remember { StarMotionPrefs.systemAnimationsOff(context) }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -79,6 +80,14 @@ fun StarMotionSettingsCard() {
                     Text("For profiling only. Applies when the avatar view is reopened; keep off for normal use.", style = MaterialTheme.typography.bodySmall)
                 }
                 Switch(checked = gpuTimers, onCheckedChange = prefs::setGpuTimers, modifier = Modifier.testTag("star_gpu_timers"))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Repeatable profiling motion", style = MaterialTheme.typography.bodyMedium)
+                    Text("Fixed animation seed and step for benchmark comparisons. Reopen the avatar to apply; keep off for normal use.", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = deterministicProfile, onCheckedChange = prefs::setDeterministicProfile, modifier = Modifier.testTag("star_deterministic_profile"))
             }
         }
     }

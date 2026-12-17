@@ -12,6 +12,8 @@ class GpuQueryPoolTest {
         var disjointOnRead = false
         var deleted = false
         var ends = 0
+        var disjointReads = 0
+        var invalidRead = false
         override fun createQueries(count: Int) = IntArray(count) { it + 1 }
         override fun deleteQueries(ids: IntArray) { deleted = true }
         override fun begin(id: Int) { ready.remove(id); begins.add(id) }
@@ -21,9 +23,12 @@ class GpuQueryPoolTest {
             check(id in ready) { "blocking result read" }
             reads.add(id)
             if (disjointOnRead) disjointNext = true
-            return 5_000_000_000L + id
+            return if (invalidRead) -1L else 5_000_000_000L + id
         }
-        override fun disjoint(): Boolean = disjointNext.also { disjointNext = false }
+        override fun disjoint(): Boolean {
+            disjointReads++
+            return disjointNext.also { disjointNext = false }
+        }
     }
 
     @Test fun exhaustedPoolDropsWithoutReadingAndPreserves64BitFrameIdentity() {
@@ -52,12 +57,12 @@ class GpuQueryPoolTest {
         gl.disjointNext = true
         pool.poll { _, _ -> fail("invalid sample published") }
         assertEquals(2L, pool.invalidated)
-        assertTrue(gl.reads.isEmpty())
+        assertEquals(listOf(1), gl.reads) // staged, then discarded
         assertTrue(pool.begin(3)); pool.end()
         assertFalse(pool.begin(4))
         gl.ready.add(2)
         pool.poll { _, _ -> fail("invalid sample published") }
-        assertTrue(gl.reads.isEmpty())
+        assertEquals(listOf(1), gl.reads) // quarantined query never read
         assertTrue(pool.begin(5)); pool.end()
     }
 
@@ -69,10 +74,37 @@ class GpuQueryPoolTest {
         gl.ready.addAll(listOf(1, 2))
         gl.disjointOnRead = true
         pool.poll { _, _ -> fail("invalid sample published") }
-        assertEquals(listOf(1), gl.reads)
+        assertEquals(listOf(1, 2), gl.reads) // entire ready batch staged before check
         assertEquals(2L, pool.invalidated)
         assertTrue(pool.begin(3)); pool.end()
         assertTrue(pool.begin(4)); pool.end()
+    }
+
+    @Test fun exactlyOneDisjointReadPerPollRegardlessOfPoolSize() {
+        val gl = Fake()
+        val pool = GpuQueryPool(gl, 8)
+        repeat(8) { assertTrue(pool.begin(it.toLong())); pool.end() }
+        assertEquals(0, gl.disjointReads)
+        pool.poll { _, _ -> fail("unavailable sample") }
+        assertEquals(1, gl.disjointReads)
+        gl.ready.addAll(1..8)
+        var count = 0
+        pool.poll { _, _ -> count++ }
+        assertEquals(8, count)
+        assertEquals(2, gl.disjointReads)
+        pool.poll { _, _ -> fail("duplicate sample") }
+        assertEquals(3, gl.disjointReads)
+    }
+
+    @Test fun unwrittenOrUnrepresentableNativeResultIsInvalid() {
+        val gl = Fake()
+        val pool = GpuQueryPool(gl, 1)
+        assertTrue(pool.begin(1)); pool.end()
+        gl.ready.add(1)
+        gl.invalidRead = true
+        pool.poll { _, _ -> fail("invalid sample published") }
+        assertEquals(1L, pool.invalidated)
+        assertTrue(pool.begin(2)); pool.end()
     }
 
     @Test fun closeEndsActiveAndDeletesWithoutReading() {

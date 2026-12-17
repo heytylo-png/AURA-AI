@@ -34,7 +34,6 @@ internal class GpuQueryPool(
     /** Start only when a slot is free; never wait for a result. */
     fun begin(frameId: Long): Boolean {
         check(!closed && active == -1)
-        if (backend.disjoint()) invalidateOutstanding()
         val i = states.indexOfFirst { it == FREE }
         if (i < 0) {
             dropped++
@@ -68,25 +67,23 @@ internal class GpuQueryPool(
 
     /**
      * Poll between queries. Quarantine invalidated in-flight IDs until availability;
-     * never retrieve their result. Stage ready values until the final disjoint check
-     * so no partially collected batch can escape after an observed disjoint.
+     * never retrieve their result. Collect ready values, then read the disjoint flag
+     * exactly once, even if nothing is ready. The initial flag is cleared at probe;
+     * each later read covers the interval since the previous read. A disjoint discards
+     * the entire staged batch and quarantines all other outstanding queries.
      * Callback must not reenter the pool and should not allocate in the render path.
      */
     fun poll(consume: (frameId: Long, elapsedNs: Long) -> Unit) {
         check(!closed && active == -1)
-        if (backend.disjoint()) invalidateOutstanding()
         for (i in states.indices) {
             if (states[i] != PENDING && states[i] != INVALID) continue
-            if (backend.disjoint()) invalidateOutstanding()
             if (!backend.available(ids[i])) continue
-            if (backend.disjoint()) invalidateOutstanding()
             if (states[i] == INVALID) {
                 states[i] = FREE
                 continue
             }
             values[i] = backend.resultNs(ids[i])
             states[i] = READY
-            if (backend.disjoint()) invalidateOutstanding()
         }
         if (backend.disjoint()) invalidateOutstanding()
         for (i in states.indices) {
