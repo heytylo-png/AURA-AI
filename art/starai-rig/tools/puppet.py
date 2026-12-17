@@ -103,7 +103,9 @@ class Puppet:
         return np.clip(gy - top[None, :] + 1.0, 0, 1) * np.clip(bot[None, :] - gy + 1.0, 0, 1)
 
     # ---------- the face at a set of parameter values ----------
-    def render(self, p):
+    def render(self, p, only=None, skip=()):
+        """The face at parameters p. only="brows" draws just the brows (a pose puts them in a layer of their own above
+        the hair, where her art shows them); skip=("brows",) leaves them out of the face."""
         q = dict(DEFAULTS)
         q.update(p or {})
         x0, y0, x1, y1 = self.box
@@ -123,6 +125,10 @@ class Puppet:
             rgb, a = self.parts[name]
             put(rgb * (a * scale)[..., None], a * scale)
 
+        if only == "brows":
+            self._brows(q, put)
+            rgb = np.where(al[..., None] > 1e-4, acc / np.maximum(al[..., None], 1e-4), 0)
+            return rgb, al
         put_layer("ear_r")
         put_layer("ear_l")
         if q["blush"] > 0.001:
@@ -193,9 +199,17 @@ class Puppet:
                 pm, a = self._shift(f"lid_closed_{s}", self._curve(e["x0"], bot - bot0, fade=8.0))
                 put(pm * wc, a * wc)
 
-        # strands baked into the face layer: over the eyes and skin, under the brows (anime brows show through
-        # hair; the hair pieces of the rig still pass over them)
+        # strands baked into the face layer: over the eyes and skin, under the brows (her brows show over the hair
+        # that crosses them)
         put_layer("hair_strands")
+        if "brows" not in skip:
+            self._brows(q, put)
+
+        self._mouth(q, put)
+        rgb = np.where(al[..., None] > 1e-4, acc / np.maximum(al[..., None], 1e-4), 0)
+        return rgb, al
+
+    def _brows(self, q, put):
         for s in ("r", "l"):
             b = self.geo["brows"][s]
             mid = np.array(b["mid"], np.float32)
@@ -205,11 +219,44 @@ class Puppet:
                   + q[f"brow_angle_{s}"] * BROW_PX["angle"] * (t - 0.35))
             put(*self._shift(f"brow_{s}", self._curve(b["x0"], d, fade=6.0)))
 
-        self._mouth(q, put)
-        rgb = np.where(al[..., None] > 1e-4, acc / np.maximum(al[..., None], 1e-4), 0)
-        return rgb, al
+    def _mouth_drawn(self, q, put):
+        """A drawn open mouth (faces whose mouth has style "drawn"): the open-mouth art itself, squashed from its top
+        edge by how open the mouth is and narrowed toward the closed line's width; the closed line fades out as the
+        mouth opens. Smile, frown and corner lifts bend both."""
+        m = self.geo["mouth"]
+        cx, w0, o_ = m["cx"], m["width"], m["open"]
+        half = max(w0, o_["width"]) / 2
+        u = np.clip((self.cols - cx) / half, -1, 1)
+        corner = np.where(u < 0, q["mouth_corner_r"], q["mouth_corner_l"])
+        lift = q["mouth_form"] * MOUTH_FORM_PX * np.abs(u) ** 1.8 + corner * MOUTH_CORNER_PX * np.abs(u) ** 2.2
+        dcol = (-lift + 0.6 * q["mouth_form"] * (1 - np.abs(u) ** 2)) * (np.abs(self.cols - cx) <= half + 3)
+        op = float(np.clip(q["mouth_open"], 0, 1))
+        wf = 1 + (q["mouth_width"] - 1) * smooth(op * 4)
+        x0, y0 = self.box[:2]
+        if op > 0.003:
+            wsc = (w0 * 0.9 + (o_["width"] - w0 * 0.9) * float(smooth(op))) / o_["width"] * wf
+            vs = max(op, 0.04)
+            mx = (o_["cx"] + (self.gx - cx) / wsc).astype(np.float32)
+            my = (o_["top"] + (self.gy - dcol[None, :] - o_["top"]) / vs).astype(np.float32)
+            fade = float(smooth(op / 0.12))
+            k = int(round(1 / vs))
+            for name in ("mouth_interior", "mouth_tongue", "mouth_teeth"):
+                rgb, a = self.parts[name]
+                pm = rgb * a[..., None]
+                if k > 1:                              # squashed a lot: average the rows it is squashed from
+                    pm, a = cv2.blur(pm, (1, k)), cv2.blur(a, (1, k))
+                pm2 = cv2.remap(pm, mx - x0, my - y0, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+                a2 = cv2.remap(a, mx - x0, my - y0, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+                put(pm2 * fade, a2 * fade)
+        la = 1 - float(smooth(op / 0.18))
+        if la > 0.003:
+            pm, a = self._remap(*self.parts["mouth_upper"], self.gx.astype(np.float32),
+                                (self.gy - dcol[None, :]).astype(np.float32))
+            put(pm * la, a * la)
 
     def _mouth(self, q, put):
+        if self.geo["mouth"].get("style") == "drawn":
+            return self._mouth_drawn(q, put)
         m = self.geo["mouth"]
         line0 = np.array(m["line"], np.float32)
         n = len(line0)

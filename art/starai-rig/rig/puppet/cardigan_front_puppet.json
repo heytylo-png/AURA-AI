@@ -15,7 +15,10 @@
       "id": "face",
       "puppet": "cardigan",
       "parent": "head",
-      "label": "Puppet face: ears, blush, eyes, lids, brows, mouth (tools/puppet.py)"
+      "label": "Puppet face: ears, blush, eyes, lids, brows, mouth (tools/puppet.py)",
+      "puppet_skip": [
+        "brows"
+      ]
     },
     {
       "id": "acc_bow_tail_r",
@@ -291,9 +294,9 @@
     },
     {
       "id": "hair_bangs_center",
-      "file": "outfits/cardigan/hair_bangs_center.png",
+      "file": "outfits/cardigan/face/hair_bangs_center.png",
       "parent": "head",
-      "label": "Hair: bangs, with the strands that cross her brows",
+      "label": "Hair: bangs, with the strands that cross her brows (the puppet's copy without the brows' ink; tools/face_fixes.py)",
       "pivot": [
         532,
         110
@@ -307,6 +310,13 @@
         "from": 0.45,
         "curve": 1.4
       }
+    },
+    {
+      "id": "face_brows",
+      "puppet": "cardigan",
+      "puppet_only": "brows",
+      "parent": "head",
+      "label": "The brows, above the hair that crosses them (her art draws them over the bangs)"
     },
     {
       "id": "hair_ahoge",

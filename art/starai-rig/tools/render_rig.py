@@ -400,7 +400,9 @@ class Layer:
             self.puppet = _P.Puppet(spec["puppet"])
             W_, H_ = canvas
             img = np.zeros((H_, W_, 4), np.uint8)
-            rgb, a = self.puppet.render({})
+            # a pose can split the face over two layers: the face without its brows, and the brows alone above the hair
+            self.puppet_only, self.puppet_skip = spec.get("puppet_only"), tuple(spec.get("puppet_skip", ()))
+            rgb, a = self.puppet.render({}, only=self.puppet_only, skip=self.puppet_skip)
             px0, py0, px1, py1 = self.puppet.box
             img[py0:py1, px0:px1, :3] = np.clip(np.rint(rgb[..., ::-1]), 0, 255)
             img[py0:py1, px0:px1, 3] = np.clip(np.rint(a * 255), 0, 255)
@@ -494,7 +496,7 @@ class Layer:
         """The puppet face at frame i's parameters, carried by the head like every other face layer."""
         x0, y0, x1, y1 = self.box
         params = self.track[i] if self.track is not None and i < len(self.track) else {}
-        rgb, a = self.puppet.render(params)
+        rgb, a = self.puppet.render(params, only=self.puppet_only, skip=self.puppet_skip)
         px0, py0, px1, py1 = self.puppet.box
         pm = np.zeros((y1 - y0, x1 - x0, 3), np.float32)
         al = np.zeros((y1 - y0, x1 - x0), np.float32)
