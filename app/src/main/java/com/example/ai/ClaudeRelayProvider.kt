@@ -76,6 +76,8 @@ class ClaudeRelayProvider(
                     openTodos = request.openTodos,
                     openTodosTotal = request.openTodosTotal,
                     sharedProject = request.sharedProject,
+                    allProjects = request.allProjects,
+                    fullAccess = request.fullAccess,
                     webSearch = request.allowWebSearch,
                     imagesAttached = request.images.size,
                     linkReading = readLinks,

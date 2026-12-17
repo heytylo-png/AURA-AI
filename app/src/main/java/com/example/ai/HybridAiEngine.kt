@@ -93,6 +93,10 @@ class HybridAiEngine(
         sharedTodosTotal: Int = sharedTodos.size,
         /** Set only when the user shared the project being chatted in. */
         sharedProject: CloudProject? = null,
+        /** Every project, briefly; only with "Full access for Starai" on. */
+        allProjects: List<CloudProjectSummary> = emptyList(),
+        /** "Full access for Starai" is on (her changes apply without a card, except removals). */
+        fullAccess: Boolean = false,
         /** The user's "Let Claude search the web" switch. */
         allowWebSearch: Boolean = false,
         /** The user's "Let Claude open links" switch. */
@@ -269,6 +273,8 @@ class HybridAiEngine(
             openTodos = sharedTodos.take(CloudTodos.MAX),
             openTodosTotal = if (sharedTodos.isEmpty()) 0 else maxOf(sharedTodosTotal, sharedTodos.take(CloudTodos.MAX).size),
             sharedProject = sharedProject,
+            allProjects = allProjects,
+            fullAccess = fullAccess,
             libraryView = libraryView
         )
 
@@ -468,7 +474,14 @@ class HybridAiEngine(
             parts += "the project \"${project.title}\" you shared (${contents.joinToString(", ")})" +
                 (if (project.notesLeftOut.isNotEmpty()) "; ${plural(project.notesLeftOut.size, "note")} didn't fit and stayed on the phone" else "")
         }
-        val projects = if (project != null) "your other projects" else "projects"
+        if (sent.allProjects.isNotEmpty()) {
+            parts += "the titles and milestones of all ${plural(sent.allProjects.size, "project")} (Full access)"
+        }
+        val projects = when {
+            sent.allProjects.isNotEmpty() -> "other projects' notes"
+            project != null -> "your other projects"
+            else -> "projects"
+        }
         val notSent = if (sent.allowPersonalContext)
             "Not sent: memories set to Never or not matching this message, $projects, custom directives."
         else

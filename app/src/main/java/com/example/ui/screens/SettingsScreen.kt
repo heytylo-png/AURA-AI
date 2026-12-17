@@ -481,6 +481,35 @@ fun SettingsScreen(
                         )
                     }
 
+                    // "Full access for Starai": overrides the sharing switches below and applies her changes
+                    // without a card (removals still ask).
+                    val fullAccess by viewModel.fullAccess.collectAsState()
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Full access for Starai", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Starai sees everything the switches below would share: your profile and memories, open to-dos, every project, the Notebook and your library. " +
+                                    "Her changes (adding, editing, completing, moving, saving) happen straight away without a card. Removing anything still asks you first. " +
+                                    "Memories set to Never still stay on this phone. Turn this off to choose each part with the switches below.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = fullAccess,
+                            onCheckedChange = viewModel::setFullAccess,
+                            colors = auraSwitchColors(),
+                            enabled = cloudChatEnabled,
+                            modifier = Modifier.testTag("full_access_switch")
+                        )
+                    }
+
                     // Separate consent for personal details.
                     val sharePersonal by viewModel.sharePersonalContext.collectAsState()
                     Spacer(Modifier.height(14.dp))

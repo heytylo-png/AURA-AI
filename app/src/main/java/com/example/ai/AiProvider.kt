@@ -49,6 +49,10 @@ data class AiProviderRequest(
     val openTodosTotal: Int = openTodos.size,
     /** The project being chatted in, only if the user turned on sharing for it (see [CloudProjects]). */
     val sharedProject: CloudProject? = null,
+    /** Every project, briefly; sent only with "Full access for Starai" on (see [CloudProjects.overview]). */
+    val allProjects: List<CloudProjectSummary> = emptyList(),
+    /** "Full access for Starai": her changes are applied without a card, except removals. */
+    val fullAccess: Boolean = false,
     /** Library items and programs Claude may propose changing or removing (see [CloudItems]); personal context. */
     val ownItems: CloudItems? = null,
     /** Starai may end the reply with a `<<mood:...>>` tag (the user's expression stickers switch). */
@@ -217,6 +221,7 @@ internal fun AiProviderRequest.withoutPersonalContext(): AiProviderRequest = cop
     currentProject = null,
     userSettings = null,
     sharedProject = null,
+    allProjects = emptyList(),
     ownItems = null,
     libraryView = null,
     allowPersonalContext = false
