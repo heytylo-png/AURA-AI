@@ -44,6 +44,7 @@ HIGHLIGHT_SHARE = 0.55
 BROW_PX = {"raise": 5.0, "inner": 4.5, "angle": 3.5}
 SMILE_LIFT = 0.42               # eye smile: share of the eye height the lower lid rises in the middle
 CLOSED_AT = 0.12                # closed lid line: this share of the eye height above the lower lid
+BLINK_KEY_OPEN = {"closing": 0.55, "half": 0.28}   # the openness of the approved blink's in-between frames
 CLOSE_BLEND = 0.12              # below this openness the open lid fades into the approved closed lid line
 MOUTH_FORM_PX = 3.6             # corner lift at full smile
 MOUTH_CORNER_PX = 4.5           # one corner, at full value
@@ -138,8 +139,19 @@ class Puppet:
             bot = bot0 - q[f"eye_smile_{s}"] * SMILE_LIFT * hgt * np.sin(np.pi * u) ** 1.2
             target = bot - CLOSED_AT * hgt
             o = float(np.clip(q[f"eye_open_{s}"], 0, 1))
-            top = top0 + (1 - o) * (target - top0)
-            top = np.minimum(top, bot)
+            # the upper lid passes through the approved blink's keyforms (open, closing, half, closed): its edge is
+            # interpolated between their measured positions, and its line cross-fades between their lines
+            keys = [(1.0, top0, f"lid_upper_{s}")]
+            for ko, kn in ((BLINK_KEY_OPEN["closing"], "closing"), (BLINK_KEY_OPEN["half"], "half")):
+                if f"top_{kn}" in e and f"lid_{kn}_{s}" in self.parts:
+                    keys.append((ko, np.array(e[f"top_{kn}"], np.float32) + (1 - ko) * (bot - bot0), f"lid_{kn}_{s}"))
+            keys.append((0.0, target, None))
+            for i in range(len(keys) - 1):
+                if keys[i + 1][0] <= o <= keys[i][0]:
+                    ka, kb = keys[i], keys[i + 1]
+                    break
+            u = (ka[0] - o) / max(ka[0] - kb[0], 1e-6)
+            top = np.minimum((1 - u) * ka[1] + u * kb[1], bot)
             topc = self._curve(e["x0"], top, fade=0.01)
             botc = self._curve(e["x0"], bot, fade=0.01)
             inside = (self.cols >= e["x0"]) & (self.cols < e["x0"] + n)
@@ -154,21 +166,36 @@ class Puppet:
             put_layer_c(f"iris_{s}", gx, gy)
             put_layer_c(f"pupil_{s}", gx, gy)
             put_layer_c(f"highlight_{s}", gx * HIGHLIGHT_SHARE, gy * HIGHLIGHT_SHARE)
+            # the skin the upper lid uncovers as it comes down: the approved closed blink's lid skin, above the
+            # moving lid line only (so the flat fill under the open lid never shows)
+            if f"closed_skin_{s}" in self.parts and o < 0.999:
+                xs_ = e["x0"] + np.arange(n, dtype=np.float32)
+                tc = np.interp(self.cols, xs_, top)
+                above = np.clip(tc[None, :] - self.gy + 1.5, 0, 1)
+                ws = float(smooth(min(1.0, (1 - o) / 0.5)))
+                rgb_, a_ = self.parts[f"closed_skin_{s}"]
+                a_ = a_ * above * ws
+                put(rgb_ * a_[..., None], a_)
             # lids ride on their curves; near closing the open lid hands over to the approved closed lid line
             put(*self._shift(f"lid_lower_{s}", self._curve(e["x0"], bot - bot0)))
-            wc = float(smooth((CLOSE_BLEND - o) / CLOSE_BLEND)) if f"lid_closed_{s}" in self.parts else 0.0
-            pm, a = self._shift(f"lid_upper_{s}", self._curve(e["x0"], top - top0, fade=12.0))
-            # the wing beyond the eye's corners stays, as in the approved closed blink; over the eye it hands over
-            if s == "r":     # her right eye: its outer corner is on the viewer's left
-                span = np.clip((self.cols - e["x0"] + 2) / 4.0, 0, 1)
-            else:
-                span = np.clip((e["x0"] + n + 2 - self.cols) / 4.0, 0, 1)
-            keep = 1 - wc * span
-            put(pm * keep[None, :, None], a * keep[None, :])
+            # both lines sit on the same edge; each is fully drawn over its half of the way (a union, not a
+            # see-through mix of two lines)
+            wa, wb = min(1.0, 2 * (1 - u)), min(1.0, 2 * u)
+            wc = wb if kb[2] is None and f"lid_closed_{s}" in self.parts else 0.0
+            for (ko, kt, kname), w in ((ka, wa), (kb, wb)):
+                if kname is None or w < 0.001:
+                    continue
+                pm, a = self._shift(kname, self._curve(e["x0"], top - kt, fade=12.0 if ko == 1.0 else 8.0))
+                put(pm * w, a * w)
+            if wc > 0.001 and f"closed_skin_{s}" in self.parts:
+                put_layer(f"closed_skin_{s}", wc)
             if wc > 0.001:
                 pm, a = self._shift(f"lid_closed_{s}", self._curve(e["x0"], bot - bot0, fade=8.0))
                 put(pm * wc, a * wc)
 
+        # strands baked into the face layer: over the eyes and skin, under the brows (anime brows show through
+        # hair; the hair pieces of the rig still pass over them)
+        put_layer("hair_strands")
         for s in ("r", "l"):
             b = self.geo["brows"][s]
             mid = np.array(b["mid"], np.float32)
@@ -179,7 +206,6 @@ class Puppet:
             put(*self._shift(f"brow_{s}", self._curve(b["x0"], d, fade=6.0)))
 
         self._mouth(q, put)
-        put_layer("hair_strands")             # strands baked into the face layer, over everything on the face
         rgb = np.where(al[..., None] > 1e-4, acc / np.maximum(al[..., None], 1e-4), 0)
         return rgb, al
 

@@ -78,6 +78,7 @@ CFG = {
         "blush": {"r": (458, 330, 26, 11), "l": (590, 322, 26, 11)},
         "open_shape": "outfits/cardigan/face_mouth_wide.png",
         "closed_lids": "outfits/cardigan/face_blink_closed.png",
+        "blink_keys": {"closing": "outfits/cardigan/face_blink_closing.png", "half": "outfits/cardigan/face_blink_half.png"},
         "skin": (238, 170, 136),
         "head_box": (380, 150, 680, 440),
     },
@@ -350,6 +351,10 @@ def cut(outfit):
     thin = np.maximum(cv2.morphologyEx(g, cv2.MORPH_TOPHAT, k7).max(-1), cv2.morphologyEx(g, cv2.MORPH_BLACKHAT, k7).max(-1))
     stray = face & ~nose & ~ears & ~remove & (thin > 10)
     stray = cv2.dilate(stray.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    # below the mouth there is no hair over the face: the jaw outline and neck shading stay exactly as drawn
+    mx0_, _, mx1_, my1_ = c["mouth_box"]
+    jaw = (yy > my1_ + 6) & (xx > mx0_ - 60) & (xx < mx1_ + 60)
+    stray &= ~jaw
     # the brow ends' rough fill (hair-coloured blobs) left in the face layer under the hair pieces
     blobs = zero.copy()
     for side, m in brow_masks.items():
@@ -397,11 +402,28 @@ def cut(outfit):
     # (a strand's light outline crossing a brow stays a strand: at rest it covers the brow there, as in her art)
     strands = hb & (face | eyes_big_s) & ~feats & ((((L < 125) & (sat < 0.5)) & ~core_b) | (stray & (L > 120)))
     strands &= ~(lidband & ~((L < 95) & (sat < 0.5)))
+    strands &= ~jaw
     strands &= ~(cv2.erode((cover > 0.9).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0)    # hidden: just fill
     n_, cc_, st_, _ = cv2.connectedComponentsWithStats(strands.astype(np.uint8))
     strands = np.isin(cc_, [i for i in range(1, n_) if st_[i, 4] >= 4])
     strands = ((cv2.dilate(strands.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & hb & ~feats & ~core_b & ~lidband) | \
-        (strands & lidband) | (strands & core_b)
+        (strands & lidband)
+    # the brows are drawn over the baked strands now: strand pixels the brow covers at rest leave the strand layer,
+    # so a moved brow leaves no copy of itself behind
+    under_brow = (sum(brow_a.values()) > 0.3)
+    strands &= ~under_brow
+    # where hair lies above and below the brow, the hair continues behind it (so a raised brow uncovers hair)
+    dark_str = strands & (L < 110)
+    bridged = cv2.morphologyEx(dark_str.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((13, 3), np.uint8)) > 0
+    behind_brow = under_brow & bridged & ~strands
+    strand_rgb = rgb.copy()
+    if behind_brow.any():
+        ys_, xs_ = np.nonzero(behind_brow)
+        bx_ = (slice(max(ys_.min() - 12, 0), ys_.max() + 13), slice(max(xs_.min() - 12, 0), xs_.max() + 13))
+        src_ = ~dark_str[bx_]
+        strand_rgb[bx_] = cv2.inpaint(np.clip(rgb[bx_], 0, 255).astype(np.uint8), src_.astype(np.uint8), 4, cv2.INPAINT_TELEA).astype(np.float32)
+        strand_rgb = np.where(behind_brow[..., None], strand_rgb, rgb)
+    strands |= behind_brow
     # ---------- base: placeholder fill ----------
     fill = remove | hair_like | strands
     # skin only feeds the fill: every non-skin pixel of the head is masked while inpainting, and only `fill` is kept
@@ -411,8 +433,18 @@ def cut(outfit):
     shadowskin = (L > 95) & (sat > 0.15) & (sat < 0.62) & (hue < 25)     # skin, shadowed skin by the hair included
     feed = fill | (hb & (face | eyes_big) & ~shadowskin & ~nose & ~ears)
     base = np.where(fill[..., None], harmonic(rgb, feed), rgb)
+    # under the brows and strands inside her hair mass, the base is hair, not skin: filled from the dark hair around
+    darkfrac = cv2.blur(((L < 110) & ~remove).astype(np.float32), (15, 15))
+    hairy = fill & (darkfrac > 0.45) & ~eyes_big
+    if hairy.any():
+        hm = hairy | ~((L < 110) & ~fill)
+        ys_, xs_ = np.nonzero(hairy)
+        bx_ = (slice(max(ys_.min() - 20, 0), ys_.max() + 21), slice(max(xs_.min() - 20, 0), xs_.max() + 21))
+        hfill = base.copy()
+        hfill[bx_] = cv2.inpaint(np.clip(rgb[bx_], 0, 255).astype(np.uint8), hm[bx_].astype(np.uint8), 5, cv2.INPAINT_TELEA).astype(np.float32)
+        base = np.where(hairy[..., None], hfill, base)
     # second pass: anything still not smooth skin on the face (specks and bits of outline) is filled the same way
-    zone_ = hb & face & ~nose & ~ears & ~eyes_big
+    zone_ = hb & face & ~nose & ~ears & ~eyes_big & ~jaw
     for k_, thr in ((9, 7), (31, 5)):
         med = cv2.medianBlur(np.clip(base, 0, 255).astype(np.uint8), k_).astype(np.float32)
         left = zone_ & (np.abs(base - med).max(-1) > thr)
@@ -455,37 +487,47 @@ def cut(outfit):
         parts[f"blush_{side}"] = (col, (0.45 * g).astype(np.float32))      # drawn at the blush parameter (0 = off)
     for side, p in eye_parts.items():
         ap = p["ap"]
-        # eye white completed behind the iris (placeholder) and a little past the aperture for the lids to move over
-        ring3 = cv2.dilate(p["circle"].astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0
-        wfill = (ring3 & ap) | p["pupil"] | p["hl"]
-        wrgb = inpaint(np.where(ap[..., None], rgb, 255), (wfill | ~ap) & (cv2.dilate(ap.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0), 6)
-        wf_path = os.path.join(ROOT, "outfits", outfit, "face", "fill_whites_raw.png")
-        if os.path.exists(wf_path):
-            # the paid eye-white fill behind the iris, brought to the tone of her own eye white around it
-            wf = np.array(Image.open(wf_path).convert("RGB")).astype(np.float32)
-            ring = ap & ~wfill & (cv2.dilate(wfill.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0) & (L > 140)
-            fring = (cv2.dilate(wfill.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0) & wfill
-            gain = np.median(rgb[ring], axis=0) / np.maximum(np.median(wf[fring], axis=0), 1)
-            wf = np.clip(wf * gain, 0, 255)
-            wrgb = np.where(wfill[..., None], wf, wrgb)
-        # at rest, every eye-white pixel that shows keeps her original colour; the fill is only what the iris hides
-        shows = ap & ~p["circle"] & ~p["pupil"] & ~p["hl"]
-        rim_ = ring3 & ap & ~p["circle"] & (L < 150) & (cv2.dilate(p["circle"].astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))) > 0)
-        wrgb = np.where((shows & ~rim_)[..., None], rgb, wrgb)
-            # its shading top to bottom follows her eye white's (darker under the lid)
+        # eye white: her own white wherever it shows; behind the iris (and its rim) a smooth fill from that white,
+        # so a look to the side uncovers white that matches, with no arc left behind
+        near_c = cv2.dilate(p["circle"].astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))) > 0
+        whiteish = (L > 175) & (sat < 0.3)
+        near3 = cv2.dilate(p["circle"].astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))) > 0
+        rim = ap & ~p["circle"] & near3 & (L < 120)                       # the iris's dark outline
+        # the light ring hugging the iris is filled smoothly in the eye white (so no arc stays behind when it moves)
+        ring = ap & ~p["circle"] & near3 & ~rim
+        # light pixels on the ellipse's own edge (the white under the lash line, eye white) stay with the eye white
+        inner5 = cv2.erode(p["circle"].astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))) > 0
+        light_edge = p["circle"] & ap & ~inner5 & (L > 165) & (sat < 0.4) & ~p["hl"]
+        known_w = (ap & ~p["circle"] & ~rim & ~ring & ~p["pupil"] & ~p["hl"]) | light_edge
+        around = cv2.dilate(ap.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+        # (outside the eye the fill leans on her shaded eye-white colour at the lids, not on pure white)
+        lid_white = np.median(rgb[known_w & ~(cv2.erode(ap.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)], axis=0)
+        wrgb = harmonic(np.where(known_w[..., None], rgb, lid_white), around & ~known_w, iters=900)
+        # under the upper lid the eye white is in the lid's shadow (as her art shows at the lid line): the filled part
+        # behind the iris darkens toward the lid, so looking down uncovers shaded white, not a bright ring
+        e_ = geo["eyes"][side]
+        topc = np.interp(xx, e_["x0"] + np.arange(len(e_["top"])), np.array(e_["top"], float))
+        dtop = np.clip((yy - topc) / 7.0, 0, 1) ** 0.8
+        # the lid's shadow on the white: her eye white darkened toward her lash colour (as at her lid line)
+        whites_ = rgb[known_w & (L > 175)]
+        lash_ = rgb[p["lash"] & (L < 70)]
+        shade = 0.6 * (np.median(whites_, axis=0) if len(whites_) else lid_white) + 0.4 * (np.median(lash_, axis=0) if len(lash_) else np.array([60.0, 40, 40]))
+        filled_w = around & ~known_w
+        wrgb = np.where(filled_w[..., None], wrgb * dtop[..., None] + shade * (1 - dtop[..., None]), wrgb)
         over(f"eye_white_{side}", wrgb, ap.astype(np.float32))
-        # iris completed as a circle, pupil and highlight lifted off it
-        ir_rgb = inpaint(rgb, (p["circle"] & ~p["iris"]) | p["pupil"] | p["hl"], 3)
-        ir_rgb = np.where(p["iris"][..., None] & ~(p["pupil"] | p["hl"])[..., None], rgb, ir_rgb)
-        # eye-white pixels at the ellipse's edge stay with the eye white (so no white rides along when she looks around)
-        edge_white = p["circle"] & ~(cv2.erode(p["circle"].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0) & \
-            (L > 185) & (sat < 0.28) & ~p["hl"]
-        # the iris keeps its full dark rim (a little past the fitted ellipse), never the eye white beside it
-        rim = ring3 & ap & ~p["circle"] & (L < 150) & (cv2.dilate(p["circle"].astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))) > 0)
-        ir_rgb = np.where(rim[..., None], rgb, ir_rgb)
-        parts[f"iris_{side}"] = (ir_rgb, ((p["circle"] & ~edge_white) | rim).astype(np.float32))
+        # iris: its pixels and dark rim, completed as an ellipse under the lid from its own colours
+        iris_px = ((p["circle"] & ap) | rim) & ~light_edge
+        iris_full = (p["circle"] | rim) & ~light_edge
+        ys_, xs_ = np.nonzero(iris_full)
+        bx = (slice(ys_.min() - 3, ys_.max() + 4), slice(xs_.min() - 3, xs_.max() + 4))
+        ir_rgb = rgb.copy()
+        sub = np.clip(rgb[bx], 0, 255).astype(np.uint8)
+        fillm = (~iris_px[bx] | p["pupil"][bx] | p["hl"][bx]).astype(np.uint8)
+        ir_rgb[bx] = cv2.inpaint(sub, fillm, 4, cv2.INPAINT_TELEA).astype(np.float32)   # only from iris colours
+        ir_rgb = np.where(iris_px[..., None] & ~(p["pupil"] | p["hl"])[..., None], rgb, ir_rgb)
+        parts[f"iris_{side}"] = (ir_rgb, iris_full.astype(np.float32))
         order.append(f"iris_{side}")
-        below = np.where(p["iris"][..., None], rgb, below)
+        below = np.where(iris_px[..., None], rgb, below)
         pup_a = p["pupil"].astype(np.float32)
         parts[f"pupil_{side}"] = (rgb, pup_a)
         order.append(f"pupil_{side}")
@@ -493,7 +535,11 @@ def cut(outfit):
         parts[f"highlight_{side}"] = (hl_col, hl_a)
         order.append(f"highlight_{side}")
         # lids are un-mixed against the skin they will move over (not the eye white), so no white rides along
-        col, a = unmix(rgb, base, core=p["lower"])
+        # the lower lid line: her line colour (no un-mixed reds that smear when it rises over skin), its alpha from
+        # how dark it is over what lies under it at rest
+        _, a = unmix(rgb, below, core=p["lower"])
+        ink_l = np.median(rgb[p["lower"] & (L < 110)], axis=0) if (p["lower"] & (L < 110)).any() else np.array([70.0, 40, 35])
+        col = np.broadcast_to(ink_l, rgb.shape).copy()
         over(f"lid_lower_{side}", col, a)
         col, a = unmix(rgb, base, core=p["lash"])
         over(f"lid_upper_{side}", col, a)
@@ -514,8 +560,46 @@ def cut(outfit):
         a_ = np.clip((skin_l - Lc) / max(skin_l - 25, 1), 0, 1) * line
         ink_ = np.median(comp[line & (Lc < 70)], axis=0)
         parts[f"lid_closed_{side}"] = (np.broadcast_to(ink_, comp.shape).copy(), a_.astype(np.float32))
+        # the closed eye's skin, straight from the approved closed blink: faded in as the lids meet, so the closed
+        # eye is the approved one (no flat fill showing at the temples); never over the brows, which move
+        big = cv2.dilate((p["ap"] | p["lash"] | p["lower"]).astype(np.uint8), np.ones((17, 17), np.uint8)) > 0
+        skin_m = cv2.GaussianBlur((big & (cla > 0.02)).astype(np.float32), (0, 0), 2.5) * (cla > 0.0)
+        browz = cv2.dilate(sum(m.astype(np.uint8) for m in brow_masks.values()), np.ones((5, 5), np.uint8)) > 0
+        skin_m = np.where(browz, 0, skin_m)
+        parts[f"closed_skin_{side}"] = (comp.copy(), skin_m.astype(np.float32))
         ys_, xs_ = np.nonzero(a_ > 0.5)
         geo["eyes"][side]["closed_line"] = [int(xs_.min()), int(xs_.max())]
+    # the approved blink's in-between lid lines (closing, half): keyforms the moving upper lid blends through, so a
+    # blink passes through the approved shapes; each is kept with where its lid edge sits per column
+    for key, kpath in c.get("blink_keys", {}).items():
+        kim = np.array(Image.open(os.path.join(ROOT, kpath)).convert("RGBA")).astype(np.float32)
+        ka = kim[..., 3] / 255
+        kc = kim[..., :3] * ka[..., None] + rgb * (1 - ka[..., None])
+        Lk = lum(kc)
+        for side, p in eye_parts.items():
+            e = geo["eyes"][side]
+            t0 = np.array(e["top"]); b0 = np.array(e["bottom"]); n0 = len(t0); ex0 = e["x0"]
+            zone = cv2.dilate((p["ap"] | p["lash"]).astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+            dark = zone & (ka > 0.5) & (Lk < 110)
+            n_, cc_, st_, cen_ = cv2.connectedComponentsWithStats(dark.astype(np.uint8))
+            mid = np.interp(cen_[:, 0], ex0 + np.arange(n0), b0 - 0.3 * (b0 - t0))
+            keep_ = [i for i in range(1, n_) if st_[i, 2] >= 20 and cen_[i, 1] < mid[i]]
+            line = np.isin(cc_, keep_)
+            line = cv2.dilate(line.astype(np.uint8), np.ones((3, 3), np.uint8)).astype(bool) & zone & (ka > 0.3)
+            skin_l = np.median(Lk[zone & (ka > 0.5) & (Lk > 150)])
+            a_ = np.clip((skin_l - Lk) / max(skin_l - 25, 1), 0, 1) * line
+            ink_ = np.median(kc[line & (Lk < 70)], axis=0)
+            parts[f"lid_{key}_{side}"] = (np.broadcast_to(ink_, kc.shape).copy(), a_.astype(np.float32))
+            # lid edge: lowest strong ink per column over the eye's columns (the open lid's edge where none)
+            edge = []
+            for j in range(n0):
+                ys = np.nonzero(a_[:, ex0 + j] > 0.5)[0]
+                edge.append(float(ys.max()) if len(ys) else np.nan)
+            edge = np.array(edge)
+            ok = ~np.isnan(edge)
+            edge = np.interp(np.arange(n0), np.nonzero(ok)[0], edge[ok]) if ok.any() else t0
+            edge = cv2.GaussianBlur(edge.astype(np.float32).reshape(1, -1), (0, 0), 2.0).ravel()
+            geo["eyes"][side][f"top_{key}"] = [round(float(v), 2) for v in np.minimum(np.maximum(edge, t0), b0)]
     for side, m in brow_masks.items():
         # where the brow shows clean (no strand across it) it is un-mixed exactly; across a strand, the carried stroke
         # a smooth stroke (the brow's own line, thickness and taper); its colour is the original brow's where the
@@ -535,7 +619,7 @@ def cut(outfit):
     over("mouth_lower", col, a)
     col, a = unmix(rgb, below, core=upper)
     over("mouth_upper", col, a)
-    over("hair_strands", rgb, strands.astype(np.float32))
+    over("hair_strands", strand_rgb, strands.astype(np.float32))
 
     # ---------- the open-mouth source (approved "wide" shape) ----------
     shp = np.array(Image.open(os.path.join(ROOT, c["open_shape"])).convert("RGBA")).astype(np.float32)
