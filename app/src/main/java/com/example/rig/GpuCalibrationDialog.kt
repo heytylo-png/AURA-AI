@@ -46,7 +46,7 @@ internal fun thermalStatus(context: Context): Int =
 
 /** Separate real window surface; no changes to Star's normal renderer or motion. */
 @Composable
-internal fun GpuCalibrationDialog(onDismiss: () -> Unit) {
+internal fun GpuCalibrationDialog(requestWidth: Int, requestHeight: Int, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var report by remember { mutableStateOf<String?>(null) }
@@ -64,15 +64,15 @@ internal fun GpuCalibrationDialog(onDismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (report == null) {
-                    Text("Keep this open while the GPU measures 1, 4, 16, then 1 blended fullscreen draws per frame. The test has a 60-second rendering timeout.")
+                    Text("Requested surface ${requestWidth}×${requestHeight}. Keep this open while the GPU measures 1, 4, 16, then 1 blended fullscreen draws per frame. The test has a 60-second rendering timeout.")
                     Text(phase)
                     AndroidView(
                         factory = { ctx ->
                             GLSurfaceView(ctx).apply {
                                 setEGLContextClientVersion(3)
                                 setEGLConfigChooser(8, 8, 8, 8, 0, 0)
-                                holder.setFixedSize(512, 512)
-                                setRenderer(GpuCalibrationRenderer(ctx, { phase = it }, { report = it }))
+                                holder.setFixedSize(requestWidth, requestHeight)
+                                setRenderer(GpuCalibrationRenderer(ctx, requestWidth, requestHeight, { phase = it }, { report = it }))
                             }
                         },
                         modifier = Modifier.fillMaxWidth().height(160.dp),
@@ -106,6 +106,8 @@ internal object GpuSweepPlan {
 
 private class GpuCalibrationRenderer(
     private val context: Context,
+    private val requestedWidth: Int,
+    private val requestedHeight: Int,
     private val onPhase: (String) -> Unit,
     private val onReport: (String) -> Unit,
 ) : GLSurfaceView.Renderer {
@@ -241,10 +243,10 @@ private class GpuCalibrationRenderer(
         val endThermal = thermalStatus(context)
         thermalMax = maxOf(thermalMax, endThermal)
         val report = buildString {
-            appendLine("Starai GPU load sweep v1")
+            appendLine("Starai GPU load sweep v2")
             appendLine(reason)
             appendLine("${Build.MODEL}, Android ${Build.VERSION.SDK_INT}; $gpu")
-            appendLine("Surface ${width}x$height; blended full-screen draws; clear included")
+            appendLine("Requested ${requestedWidth}x$requestedHeight; actual surface ${width}x$height; blended full-screen draws; clear included")
             appendLine("Thermal start/max/end: $thermalStart/$thermalMax/$endThermal (-1 unavailable)")
             appendLine("Dropped: $dropped; invalidated: $invalid (including warmup)")
             for (i in sampleCounts.indices) {

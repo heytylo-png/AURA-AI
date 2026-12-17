@@ -56,6 +56,11 @@ class StarMotionPrefs private constructor(context: Context) {
     private val _lastIdleProfile = MutableStateFlow<String?>(null)
     val lastIdleProfile: StateFlow<String?> = _lastIdleProfile.asStateFlow()
     internal fun publishIdleProfile(report: String) { _lastIdleProfile.value = report }
+    private val _lastAvatarSize = MutableStateFlow<Pair<Int, Int>?>(null)
+    internal val lastAvatarSize: StateFlow<Pair<Int, Int>?> = _lastAvatarSize.asStateFlow()
+    internal fun recordAvatarSize(w: Int, h: Int) {
+        if (w > 0 && h > 0) _lastAvatarSize.value = w to h
+    }
     fun setDeterministicProfile(on: Boolean) {
         prefs.edit().putBoolean("deterministic_profile", on).apply()
         _deterministicProfile.value = on

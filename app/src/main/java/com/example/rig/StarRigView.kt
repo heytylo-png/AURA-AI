@@ -75,6 +75,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
     private var idleCaptureRejected = false
     private val gpuSample: (Long, Long) -> Unit = { frame, ns ->
         gpuSampleCount++
+        idleCapture?.recordGpuSample(frame, ns)
         if (android.os.Build.VERSION.SDK_INT >= 29 && android.os.Trace.isEnabled()) {
             android.os.Trace.beginSection("Starai.gpu.result")
             try {
@@ -151,6 +152,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
     // ---- surface ----
 
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, w: Int, h: Int) {
+        motionPrefs.recordAvatarSize(w, h)
         gl.post {
             surfaceW = w; surfaceH = h
             if (failed) return@post
@@ -178,6 +180,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
     }
 
     override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, w: Int, h: Int) {
+        motionPrefs.recordAvatarSize(w, h)
         gl.post { surfaceW = w; surfaceH = h; drewRest = false }
     }
 
@@ -495,6 +498,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
             return
         }
         if (c.sample(index, frameNs, drawMs)) {
+            if (c.needsGpuTail(index, gpuQueries != null)) return
             idleCaptureDone = true
             idleCapture = null
             val report = "${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.SDK_INT}\n" +

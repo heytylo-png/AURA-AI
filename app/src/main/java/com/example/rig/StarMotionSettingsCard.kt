@@ -38,8 +38,9 @@ fun StarMotionSettingsCard() {
     val gpuTimers by prefs.gpuTimers.collectAsState()
     val deterministicProfile by prefs.deterministicProfile.collectAsState()
     val lastIdleProfile by prefs.lastIdleProfile.collectAsState()
-    var showCalibration by remember { mutableStateOf(false) }
-    if (showCalibration) GpuCalibrationDialog { showCalibration = false }
+    val lastAvatarSize by prefs.lastAvatarSize.collectAsState()
+    var calibrationSize by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    calibrationSize?.let { (w, h) -> GpuCalibrationDialog(w, h) { calibrationSize = null } }
     val systemOff = remember { StarMotionPrefs.systemAnimationsOff(context) }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -95,7 +96,12 @@ fun StarMotionSettingsCard() {
                 }
                 Switch(checked = deterministicProfile, onCheckedChange = prefs::setDeterministicProfile, modifier = Modifier.testTag("star_deterministic_profile"))
             }
-            TextButton(onClick = { showCalibration = true }) { Text("Run GPU timer load test") }
+            TextButton(onClick = { calibrationSize = 512 to 512 }) { Text("Run GPU timer load test (512×512)") }
+            TextButton(enabled = lastAvatarSize != null, onClick = { calibrationSize = lastAvatarSize }) {
+                val size = lastAvatarSize
+                Text(if (size == null) "Avatar-size sweep (open Star first)"
+                    else "Run avatar-size GPU load test (${size.first}×${size.second})")
+            }
             lastIdleProfile?.let { report ->
                 Text(report.lineSequence().take(4).joinToString("\n"), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { copyRigReport(context, "Starai idle pacing", report) }) { Text("Copy last idle pacing report") }
