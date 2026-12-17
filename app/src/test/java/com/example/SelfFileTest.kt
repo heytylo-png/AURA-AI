@@ -34,6 +34,18 @@ class SelfFileTest {
         val prompt = AuraPrompt.system(identity.forCloud())
         assertTrue(prompt.contains("Personality: ${PersonalityArchetype.DIRECT_OPERATOR.title}"))
         assertFalse(prompt.contains("Who you are, in your own words"))
+        assertTrue(prompt.startsWith("You are Aura, a personal AI assistant running in the user's Android app.\n"))
+    }
+
+    @Test fun filledSelfFileGetsNoGenericOpeningAndAppearsOnce() {
+        val identity = AiIdentityConfig(name = "Starai")
+        val prompt = AuraPrompt.system(identity.forCloud())
+        assertTrue(prompt.startsWith("You are Starai.\nWho you are, in your own words"))
+        assertFalse(prompt.contains("personal AI assistant"))
+        val self = StaraiSelf.DEFAULT.trim()
+        assertEquals(1, prompt.split(self).size - 1)
+        // Core values stays as it is: one line.
+        assertEquals(1, Regex("Core values:").findAll(prompt).count())
     }
 
     @Test fun cloudCopyIsCappedAndTagsAreMadeInert() {

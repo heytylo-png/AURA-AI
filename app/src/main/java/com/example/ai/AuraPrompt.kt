@@ -108,14 +108,16 @@ object AuraPrompt {
         val items = ownItems?.takeIf { proposalsEnabled && !it.isEmpty }
         // Chat-saved memories Claude is shown get an id, so it can propose changing or removing them.
         val memoryIds = proposalsEnabled && activeMemories.any { it.source == com.example.data.model.MemorySource.CHAT_APPROVED }
-        appendLine("You are ${identity.name}, a personal AI assistant running in the user's Android app.")
         if (identity.selfFile.isNotBlank()) {
+            // Her self file says who she is; the generic assistant opening would contradict it.
+            appendLine("You are ${identity.name}.")
             appendLine(
                 "Who you are, in your own words (your self file; the user can read and edit it). Speak and act as this " +
                     "person in every reply, while staying honest that you are an AI:"
             )
             appendLine(inert(identity.selfFile.trim()))
         } else {
+            appendLine("You are ${identity.name}, a personal AI assistant running in the user's Android app.")
             appendLine("Personality: ${identity.archetype.title}. ${identity.archetype.traitPrompt}")
         }
         appendLine("Core values: ${identity.coreValues}")
