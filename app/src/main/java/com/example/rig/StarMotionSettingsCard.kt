@@ -14,10 +14,13 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -34,6 +37,9 @@ fun StarMotionSettingsCard() {
     val showStats by prefs.showStats.collectAsState()
     val gpuTimers by prefs.gpuTimers.collectAsState()
     val deterministicProfile by prefs.deterministicProfile.collectAsState()
+    val lastIdleProfile by prefs.lastIdleProfile.collectAsState()
+    var showCalibration by remember { mutableStateOf(false) }
+    if (showCalibration) GpuCalibrationDialog { showCalibration = false }
     val systemOff = remember { StarMotionPrefs.systemAnimationsOff(context) }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -85,9 +91,14 @@ fun StarMotionSettingsCard() {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     Text("Repeatable profiling motion", style = MaterialTheme.typography.bodyMedium)
-                    Text("Fixed animation seed and step for benchmark comparisons. Reopen the avatar to apply; keep off for normal use.", style = MaterialTheme.typography.bodySmall)
+                    Text("Fixed animation seed and step. Reopen the avatar with Full or Gentle motion, and leave it visible for about 65 seconds to capture idle pacing. Keep off for normal use.", style = MaterialTheme.typography.bodySmall)
                 }
                 Switch(checked = deterministicProfile, onCheckedChange = prefs::setDeterministicProfile, modifier = Modifier.testTag("star_deterministic_profile"))
+            }
+            TextButton(onClick = { showCalibration = true }) { Text("Run GPU timer load test") }
+            lastIdleProfile?.let { report ->
+                Text(report.lineSequence().take(4).joinToString("\n"), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { copyRigReport(context, "Starai idle pacing", report) }) { Text("Copy last idle pacing report") }
             }
         }
     }

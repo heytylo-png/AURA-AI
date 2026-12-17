@@ -66,7 +66,15 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
     private val gpuTimingRequested = StarMotionPrefs.get(context).gpuTimers.value
     private val profileClock = if (StarMotionPrefs.get(context).deterministicProfile.value) RigProfilingClock() else null
     private var gpuQueries: GpuQueryPool? = null
+    private var gpuSampleCount = 0L
+    private var gpuDroppedClosed = 0L
+    private var gpuInvalidatedClosed = 0L
+    private val motionPrefs = StarMotionPrefs.get(context)
+    private var idleCapture: RigIdleCapture? = null
+    private var idleCaptureDone = false
+    private var idleCaptureRejected = false
     private val gpuSample: (Long, Long) -> Unit = { frame, ns ->
+        gpuSampleCount++
         if (android.os.Build.VERSION.SDK_INT >= 29 && android.os.Trace.isEnabled()) {
             android.os.Trace.beginSection("Starai.gpu.result")
             try {
@@ -104,23 +112,27 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
 
     fun setOutfit(outfit: String) = gl.post {
         if (wantOutfit == outfit) return@post
+        if (wantOutfit != null) rejectIdleCapture("outfit changed")
         wantOutfit = outfit
         loadIfNeeded()
     }
 
     fun setPreset(name: String) = gl.post {
+        if (idleCapture != null && preset != name) rejectIdleCapture("preset changed")
         preset = name
         current?.engine?.setPreset(name)
     }
 
     /** "full", "reduced" or "off" (still: she rests, no hair or accessory motion, no blinks or breathing). */
     fun setMotionLevel(name: String) = gl.post {
+        if (idleCapture != null && level != name) rejectIdleCapture("motion level changed")
         level = name
         current?.engine?.setLevel(name)
     }
 
     /** She speaks [line]; with a voice level it drives her mouth, with a playback clock it stays on the audio. */
     fun speak(line: String, voiceLevel: FloatArray? = null, rateHz: Double = 0.0, clock: (() -> Double?)? = null) = gl.post {
+        rejectIdleCapture("speech started")
         current?.engine?.speak(line, voiceLevel, rateHz, clock)
     }
 
@@ -261,6 +273,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
 
     private fun stopLoop() {
         if (!running) return
+        if (idleCapture != null) rejectIdleCapture("avatar hidden or surface lost")
         running = false
         pausedAtNanos = SystemClock.elapsedRealtimeNanos()
         Choreographer.getInstance().removeFrameCallback(frame)
@@ -269,6 +282,8 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
     private fun closeGpuQueries() {
         val pool = gpuQueries ?: return
         gpuQueries = null
+        gpuDroppedClosed += pool.dropped
+        gpuInvalidatedClosed += pool.invalidated
         Log.i(TAG, "GPU timer dropped=${pool.dropped} invalidated=${pool.invalidated}")
         try { pool.close() } catch (e: RuntimeException) { Log.w(TAG, "GPU timer cleanup failed", e) }
     }
@@ -410,6 +425,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
             fail(ex); return
         }
         val drawMs = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
+        recordIdleCapture(slot, frameTimeNanos, drawMs)
         if (!firstFrameSent) {
             firstFrameSent = true
             main.post { onFirstFrame?.invoke() }
@@ -433,7 +449,63 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
             val s = RigStats(statFrames / secs, (statDrawSum / statFrames).toFloat(), statDrawMax.toFloat(), p95, late,
                 surfaceW, surfaceH, slot.outfit, level)
             main.post { onStats?.invoke(s) }
+            if (gpuTimingRequested && android.os.Build.VERSION.SDK_INT >= 29 && android.os.Trace.isEnabled()) {
+                android.os.Trace.setCounter("Starai.gpu.samples", gpuSampleCount)
+                android.os.Trace.setCounter("Starai.gpu.dropped", gpuDroppedClosed + (gpuQueries?.dropped ?: 0L))
+                android.os.Trace.setCounter("Starai.gpu.invalidated", gpuInvalidatedClosed + (gpuQueries?.invalidated ?: 0L))
+                android.os.Trace.setCounter("Starai.gpu.active", if (gpuQueries != null) 1L else 0L)
+            }
+            idleCapture?.let { it.thermalMax = maxOf(it.thermalMax, thermalStatus(context)) }
             statFrames = 0; statDrawSum = 0.0; statDrawMax = 0.0; intervals.clear(); statStart = frameTimeNanos; late = 0
+        }
+    }
+
+    private fun rejectIdleCapture(reason: String) {
+        if (profileClock == null || idleCaptureDone || idleCaptureRejected) return
+        idleCaptureRejected = true
+        idleCapture = null
+        main.post { motionPrefs.publishIdleProfile("Idle capture incomplete — $reason. Reopen the avatar for a fresh run.") }
+    }
+
+    private fun recordIdleCapture(slot: Slot, frameNs: Long, drawMs: Double) {
+        val clock = profileClock ?: return
+        if (idleCaptureDone || idleCaptureRejected) return
+        val index = clock.frameIndex - 1L
+        if (index == 0L && level == "off") {
+            rejectIdleCapture("Still motion does not produce an idle workload")
+            return
+        }
+        val hz = display?.refreshRate ?: 60f
+        if (!hz.isFinite() || hz <= 0f || hz > 500f) {
+            rejectIdleCapture("unsupported display cadence")
+            return
+        }
+        val c = idleCapture ?: RigIdleCapture(slot.outfit, preset, level, surfaceW, surfaceH, hz,
+            gpuTimingRequested, thermalStatus(context)).also {
+            idleCapture = it
+            main.post { motionPrefs.publishIdleProfile("Capturing idle pacing — timers requested=$gpuTimingRequested. Leave the avatar visible until finished.") }
+        }
+        if (c.outfit != slot.outfit || c.preset != preset || c.level != level ||
+            c.width != surfaceW || c.height != surfaceH || kotlin.math.abs(c.refreshHz - hz) > 0.1f) {
+            rejectIdleCapture("workload or display changed")
+            return
+        }
+        if (c.thermalMax >= 3) {
+            rejectIdleCapture("device thermal status is severe or higher")
+            return
+        }
+        if (c.sample(index, frameNs, drawMs)) {
+            idleCaptureDone = true
+            idleCapture = null
+            val report = "${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.SDK_INT}\n" +
+                c.report(gpuQueries != null, gpuSampleCount,
+                    gpuDroppedClosed + (gpuQueries?.dropped ?: 0L),
+                    gpuInvalidatedClosed + (gpuQueries?.invalidated ?: 0L), thermalStatus(context))
+            Log.i(TAG, report)
+            main.post {
+                motionPrefs.publishIdleProfile(report)
+                android.widget.Toast.makeText(context, "Idle pacing capture finished. Copy the report in Settings.", android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
     }
 

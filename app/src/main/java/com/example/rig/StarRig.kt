@@ -53,6 +53,9 @@ class StarMotionPrefs private constructor(context: Context) {
     val gpuTimers: StateFlow<Boolean> = _gpuTimers.asStateFlow()
     private val _deterministicProfile = MutableStateFlow(prefs.getBoolean("deterministic_profile", false))
     val deterministicProfile: StateFlow<Boolean> = _deterministicProfile.asStateFlow()
+    private val _lastIdleProfile = MutableStateFlow<String?>(null)
+    val lastIdleProfile: StateFlow<String?> = _lastIdleProfile.asStateFlow()
+    internal fun publishIdleProfile(report: String) { _lastIdleProfile.value = report }
     fun setDeterministicProfile(on: Boolean) {
         prefs.edit().putBoolean("deterministic_profile", on).apply()
         _deterministicProfile.value = on

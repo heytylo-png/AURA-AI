@@ -23,6 +23,8 @@ android {
 
   defaultConfig {
     applicationId = "com.aistudio.auraai.qvxmk"
+    manifestPlaceholders["auraAppLabel"] = "@string/app_name"
+    manifestPlaceholders["auraSpotifyScheme"] = "aura-spotify"
     minSdk = 24
     targetSdk = 36
     // Each build from CI gets a higher number, so Android always treats it as an update.
@@ -71,6 +73,14 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     debug {
+      // Opt-in PR artifact. Its package and callback scheme are distinct from the user's main app;
+      // it starts with separate local data and never receives the relay or Firebase secrets.
+      if (project.hasProperty("aura.rigProfileSandbox")) {
+        applicationIdSuffix = ".rigprofile"
+        versionNameSuffix = "-rigprofile"
+        manifestPlaceholders["auraAppLabel"] = "Starai Rig Test"
+        manifestPlaceholders["auraSpotifyScheme"] = "aura-rig-profile-unused"
+      }
       // This is the build installed on the phone, so it must not be debuggable: a debuggable app
       // lets anyone with the unlocked phone and a USB cable read Aura's data (audit 03, A3-05).
       isDebuggable = false
