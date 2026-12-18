@@ -187,10 +187,11 @@ class RelayMedia(
     }
 
     /** Sends a 16 kHz mono WAV clip to the relay's listener; returns what it heard. */
-    suspend fun listen(wav: ByteArray, durationMs: Long): Result<com.example.data.model.ChatAudio.Heard> = call {
+    suspend fun listen(wav: ByteArray, durationMs: Long, timeline: Boolean = false): Result<com.example.data.model.ChatAudio.Heard> = call {
         val body = JSONObject()
             .put("audio", android.util.Base64.encodeToString(wav, android.util.Base64.NO_WRAP))
             .put("format", "wav")
+            .apply { if (timeline) put("timeline", true) }
         heard(execute(post("/v1/listen", body)), durationMs, null)
     }
 

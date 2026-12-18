@@ -311,6 +311,32 @@ class ClaudeRelayProviderTest {
     }
 
     @Test
+    fun `video tool has a separate opt in and never falls back to the image reader`() = runBlocking {
+        for (enabled in listOf(false, true)) {
+            server.enqueue(sse("""{"type":"aura_view_library","continuation":"opaque-token","requests":[{"id":"v1","name":"view_library_video","input":{"picture_id":3,"start_ms":65000,"end_ms":70000}}]}"""))
+            server.enqueue(sse(delta("Done."), """{"type":"message_stop"}"""))
+            var videoCalls = 0
+            val lookup = object : com.example.ai.LibraryImageView {
+                override val canViewVideo: Boolean get() = enabled
+                override suspend fun view(input: JSONObject?): com.example.ai.LibraryViewResult =
+                    error("Video must not fall back to image reading")
+                override suspend fun video(input: JSONObject?): com.example.ai.LibraryViewResult {
+                    videoCalls++
+                    assertEquals(65000, input!!.getInt("start_ms"))
+                    return com.example.ai.LibraryViewResult(org.json.JSONArray().put(
+                        com.example.ai.LibraryViewResult.text("Listener report")))
+                }
+            }
+            provider().generateStream(request.copy(libraryView = lookup)).toList()
+            val sent = JSONObject(server.takeRequest().body.readUtf8())
+            assertEquals(enabled, sent.optBoolean("view_library_video"))
+            val result = JSONObject(server.takeRequest().body.readUtf8()).getJSONArray("view_results").getJSONObject(0)
+            assertEquals(!enabled, result.getBoolean("is_error"))
+            assertEquals(if (enabled) 1 else 0, videoCalls)
+        }
+    }
+
+    @Test
     fun `the system prompt stays the same between messages, with time and memories after the newest message`() = runBlocking {
         fun memory(text: String) = com.example.data.model.MemoryEntity(content = text, category = com.example.data.model.MemoryCategory.PREFERENCE)
         server.enqueue(sse(delta("One."), """{"type":"message_stop"}"""))

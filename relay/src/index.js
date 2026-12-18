@@ -38,7 +38,7 @@ import { keyRejectedMessage } from "./keys.js";
 import { handleListen } from "./listen.js";
 import { addSpend, claudeCostUsd, mediaCostUsd, speechCostUsd, spendLimitMessage, spendLimitUsd, spentTodayUsd, withinSpendLimit } from "./spend.js";
 import { READ_NOTEBOOK_TOOL, NotebookInputError, cleanNotebook, notebookReadStream, MAX_FULL_NOTEBOOK_READS, MAX_NOTEBOOK_READ_ROUNDS } from "./notebook.js";
-import { VIEW_LIBRARY_TOOL, INFO_LIBRARY_TOOL, sealViewState, openViewState, mergeViewResults } from "./library-view.js";
+import { VIEW_LIBRARY_TOOL, INFO_LIBRARY_TOOL, VIDEO_LIBRARY_TOOL, sealViewState, openViewState, mergeViewResults } from "./library-view.js";
 
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
@@ -792,6 +792,12 @@ export function validateChatBody(body) {
   if (body.view_library !== undefined && typeof body.view_library !== "boolean") {
     throw new RelayError(400, "invalid_request", "view_library must be true or false.");
   }
+  if (body.view_library_video !== undefined && typeof body.view_library_video !== "boolean") {
+    throw new RelayError(400, "invalid_request", "view_library_video must be true or false.");
+  }
+  if (body.view_library_video === true && body.view_library !== true) {
+    throw new RelayError(400, "invalid_request", "Video inspection requires library viewing consent.");
+  }
   let notebook;
   try {
     notebook = cleanNotebook(body.notebook);
@@ -827,6 +833,7 @@ export function validateChatBody(body) {
     quick: body.quick === true,
     madePicture: body.madePicture === true,
     ...(body.view_library === true ? { viewLibrary: true } : {}),
+    ...(body.view_library_video === true ? { viewLibraryVideo: true } : {}),
     ...(turnContext ? { turnContext } : {}),
     notebook,
   };
@@ -838,6 +845,7 @@ function chatTools(chat, env, { offerRead }) {
     ...(chat.actions ? PROPOSAL_TOOLS : []),
     ...(offerRead ? [READ_NOTEBOOK_TOOL] : []),
     ...(chat.viewLibrary ? [VIEW_LIBRARY_TOOL, INFO_LIBRARY_TOOL] : []),
+    ...(chat.viewLibrary && chat.viewLibraryVideo ? [VIDEO_LIBRARY_TOOL] : []),
     ...(chat.web ? [webSearchTool(env)] : []),
     ...(chat.fetch ? [webFetchTool(env)] : []),
     ...(chat.media && mediaConfigured(env) ? MEDIA_TOOLS : []),
@@ -1233,6 +1241,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         initialFullReads: state?.fullReads ?? 0,
         initialRounds: state?.rounds ?? 0,
         viewEnabled: chat.viewLibrary === true,
+        videoEnabled: chat.viewLibraryVideo === true,
         pauseForViews: async ({ history, pending, fullReads, rounds }) =>
           sealViewState({ chat: continuationChat, history, pending, fullReads, rounds }, env.ANTHROPIC_API_KEY, uid, now()),
         callModel: (messages, { offerRead }) => callAnthropic(messages, chatTools(chat, env, { offerRead: offerRead && chat.notebook.length > 0 })),

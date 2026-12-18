@@ -6,6 +6,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.example.ai.LibraryVideoWindow
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
@@ -177,8 +178,20 @@ object ChatAudio {
         return wav(clipped, SAMPLE_RATE) to durationMsOf(clipped.size, SAMPLE_RATE)
     }
 
-    /** Decodes the file's first audio track to 16 kHz mono, stopping just past the length limit. */
-    private fun decode(file: File): ShortArray {
+    /** Decode only the requested video interval; never send samples outside it to the listener. */
+    fun soundOfVideoWindow(file: File, startMs: Long, endMs: Long, check: () -> Unit): Pair<ByteArray, Long>? {
+        require(startMs >= 0 && endMs > startMs && endMs - startMs <= MAX_SECONDS * 1000L &&
+            endMs <= Long.MAX_VALUE / 1000L)
+        val mono = decode(file, startMs * 1000, endMs * 1000, check)
+        if (mono.isEmpty()) return null
+        val maxSamples = ((endMs - startMs) * SAMPLE_RATE / 1000).toInt()
+        val clipped = if (mono.size > maxSamples) mono.copyOf(maxSamples) else mono
+        if (clipped.isEmpty()) return null
+        return wav(clipped, SAMPLE_RATE) to durationMsOf(clipped.size, SAMPLE_RATE)
+    }
+
+    /** Decodes the first audio track to 16 kHz mono. For a window seek, then crop decoded PCM by PTS. */
+    private fun decode(file: File, startUs: Long = 0L, endUs: Long? = null, check: () -> Unit = {}): ShortArray {
         val extractor = MediaExtractor()
         try {
             try {
@@ -190,6 +203,7 @@ object ChatAudio {
                 extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
             } ?: throw IllegalArgumentException("That file has no sound Aura can read.")
             extractor.selectTrack(track)
+            if (endUs != null) extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             val format = extractor.getTrackFormat(track)
             val mime = format.getString(MediaFormat.KEY_MIME)!!
             var rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
@@ -206,12 +220,16 @@ object ChatAudio {
                 var outputDone = false
                 // Raw 16-bit bytes allowed before stopping: the limit plus slack, at the source's rate and channels.
                 fun cap() = (MAX_SECONDS + 2L) * rate * channels * 2
+                val deadline = android.os.SystemClock.elapsedRealtime() + 45_000L
                 while (!outputDone) {
+                    check()
+                    if (endUs != null && android.os.SystemClock.elapsedRealtime() > deadline)
+                        throw IllegalArgumentException("Audio decoding timed out for this window.")
                     if (!inputDone) {
                         val i = codec.dequeueInputBuffer(10_000)
                         if (i >= 0) {
                             val n = extractor.readSampleData(codec.getInputBuffer(i)!!, 0)
-                            if (n < 0) {
+                            if (n < 0 || (endUs != null && extractor.sampleTime >= endUs)) {
                                 codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                                 inputDone = true
                             } else {
@@ -226,14 +244,33 @@ object ChatAudio {
                             val f = codec.outputFormat
                             rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                             channels = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                            if (endUs != null && f.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                                require(f.getInteger(MediaFormat.KEY_PCM_ENCODING) == android.media.AudioFormat.ENCODING_PCM_16BIT) {
+                                    "This phone did not decode the selected interval to supported PCM audio."
+                                }
+                            }
                         }
                         o >= 0 -> {
                             if (info.size > 0) {
                                 val out = codec.getOutputBuffer(o)!!
-                                val bytes = ByteArray(info.size)
-                                out.position(info.offset)
-                                out.get(bytes)
-                                pcm.write(bytes)
+                                if (endUs == null) {
+                                    val bytes = ByteArray(info.size)
+                                    out.position(info.offset)
+                                    out.get(bytes)
+                                    pcm.write(bytes)
+                                } else {
+                                    val frameBytes = channels * 2
+                                    val indices = LibraryVideoWindow.pcmFrames(
+                                        info.presentationTimeUs, rate, info.size / frameBytes, startUs, endUs
+                                    )
+                                    if (!indices.isEmpty()) {
+                                        val bytes = ByteArray(indices.count() * frameBytes)
+                                        out.position(info.offset + indices.first * frameBytes)
+                                        out.get(bytes)
+                                        pcm.write(bytes)
+                                    }
+                                    if (info.presentationTimeUs >= endUs) outputDone = true
+                                }
                             }
                             codec.releaseOutputBuffer(o, false)
                             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true

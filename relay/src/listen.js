@@ -47,6 +47,9 @@ export function validateListenBody(body) {
     if (text.length > MAX_SAMPLE_CHARS) throw new MediaError(413, "request_too_large", `text must be at most ${MAX_SAMPLE_CHARS} characters.`);
     return { voiceSample: true, text };
   }
+  if (body?.timeline !== undefined && typeof body.timeline !== "boolean") {
+    throw new MediaError(400, "invalid_request", "timeline must be true or false.");
+  }
   const audio = typeof body?.audio === "string" ? body.audio : "";
   if (!audio) throw new MediaError(400, "invalid_request", "audio must be a base64 string.");
   if (audio.length > MAX_LISTEN_AUDIO_BASE64_CHARS) {
@@ -55,7 +58,7 @@ export function validateListenBody(body) {
   if (!BASE64_DATA.test(audio)) throw new MediaError(400, "invalid_request", "audio must be base64.");
   const format = body?.format;
   if (!LISTEN_FORMATS.includes(format)) throw new MediaError(400, "invalid_request", "format must be wav or mp3.");
-  return { voiceSample: false, audio, format };
+  return { voiceSample: false, audio, format, timeline: body.timeline === true };
 }
 
 /** Splits the listener's reply into its transcript and sound description, capped. */
@@ -157,7 +160,10 @@ export async function handleListen({ body, env, uid, fetchImpl, limit }) {
         {
           role: "user",
           content: [
-            { type: "text", text: LISTEN_INSTRUCTIONS },
+            { type: "text", text: LISTEN_INSTRUCTIONS + (req.timeline ?
+              " For this video segment, include approximate clip-relative timestamps (0:00 is the beginning of the supplied audio) " +
+              "in the SOUND lines for important audible events or changes, and in the transcript where possible. " +
+              "Do not invent timestamps, song titles, or events. Report uncertainty." : "") },
             { type: "input_audio", input_audio: { data: audio, format } },
           ],
         },

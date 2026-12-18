@@ -178,6 +178,15 @@ class AuraViewModel @JvmOverloads constructor(
         _shareLibraryPictures.value = enabled
     }
 
+    // Audio sharing is a new, independent opt-in; Full Access alone never enables it.
+    private val _shareLibraryVideos = MutableStateFlow(privacyPrefs.getBoolean("share_library_videos", false))
+    val shareLibraryVideos: StateFlow<Boolean> = _shareLibraryVideos.asStateFlow()
+    fun setShareLibraryVideos(enabled: Boolean) {
+        if (!enabled && _shareLibraryVideos.value) markSharingReduced()
+        privacyPrefs.edit().putBoolean("share_library_videos", enabled).apply()
+        _shareLibraryVideos.value = enabled
+    }
+
     // On by default: Claude may suggest one change per reply (save memory, create project, add
     // milestone) as an approval card. Nothing happens unless the user approves it.
     private val _claudeProposals = MutableStateFlow(privacyPrefs.getBoolean("claude_proposals_enabled", true))
@@ -1874,7 +1883,7 @@ class AuraViewModel @JvmOverloads constructor(
             runCatching { com.example.data.model.ChatAudio.soundOfVideo(video.file) }
         }.getOrElse { return Result.failure(IllegalStateException(listenFailed(it))) }
             ?: return Result.failure(IllegalStateException("That video has no sound Aura can read."))
-        return relayMedia.listen(sound.first, sound.second).recoverCatching { throw IllegalStateException(listenFailed(it)) }
+        return relayMedia.listen(sound.first, sound.second, timeline = true).recoverCatching { throw IllegalStateException(listenFailed(it)) }
     }
 
     /** Whether a picked file is a video (otherwise it's treated as an image). */
@@ -2103,7 +2112,9 @@ class AuraViewModel @JvmOverloads constructor(
                     notebook = com.example.ai.CloudNotebook.from(sharedNotebook),
                     notebookEntries = com.example.ai.CloudNotebook.readEntries(sharedNotebook),
                     libraryView = if (shareLibrary && !summarize) com.example.ai.PhoneLibraryImageView(
-                        getApplication(), db.savedMediaDao()
+                        getApplication(), db.savedMediaDao(),
+                        videoAllowed = { _shareLibraryVideos.value },
+                        listen = { wav, length -> relayMedia.listen(wav, length, timeline = true) }
                     ) { (_fullAccess.value || _shareLibraryPictures.value) && cloudChatEnabled.value } else null,
                     drive = _driveMode.value && !summarize,
                     talk = _talkMode.value && !summarize,
