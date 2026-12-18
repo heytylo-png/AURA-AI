@@ -27,7 +27,7 @@ public final class MotionActivity extends Activity {
             // System bars are always kept outside controls, including target-SDK edge-to-edge.
             v.setPadding(insets.getSystemWindowInsetLeft()+dp(10),insets.getSystemWindowInsetTop()+dp(6),insets.getSystemWindowInsetRight()+dp(10),insets.getSystemWindowInsetBottom()+dp(6));return insets;
         });
-        root.addView(text("Starai · Motion Lab 4.8",20));
+        root.addView(text("Starai · Motion Lab 4.9",20));
         status=text("Loading native-resolution assets…",13);root.addView(status);
         motion=new MotionView(this);root.addView(motion,new LinearLayout.LayoutParams(-1,0,1));
         metrics=text("Canvas diagnostics will appear here",12);root.addView(metrics);
@@ -39,7 +39,7 @@ public final class MotionActivity extends Activity {
         LinearLayout toggles=row();
         hold=new CheckBox(this);hold.setText("Hold at grip");hold.setOnCheckedChangeListener((v,b)->{motion.control.setHold(b);refresh();});
         loop=new CheckBox(this);loop.setText("Loop");loop.setOnCheckedChangeListener((v,b)->motion.control.loop=b);
-        smooth=new CheckBox(this);smooth.setText("V4.8");smooth.setChecked(true);smooth.setOnCheckedChangeListener((v,b)->{motion.setPolished(b);refresh();});
+        smooth=new CheckBox(this);smooth.setText("V4.9");smooth.setChecked(true);smooth.setOnCheckedChangeListener((v,b)->{motion.setWholeBody(b);refresh();});
         equal(toggles,hold);equal(toggles,loop);equal(toggles,smooth);controls.addView(toggles);
         timeline=new SeekBar(this);timeline.setMax(5800);controls.addView(timeline);
         timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
@@ -70,7 +70,7 @@ public final class MotionActivity extends Activity {
     void refresh(){
         if(destroyed||motion==null||motion.data==null)return;
         Transport.Mode mode=motion.control.mode;
-        status.setText(String.format(Locale.US,"%s · %s · %.2f / 5.80 s · pose %d/%d",motion.polished?"4.8":"4.7.1",mode,motion.control.time,motion.armIndex+1,motion.data.arms.length));
+        status.setText(String.format(Locale.US,"%s · %s · %.2f / 5.80 s · pose %d/%d",motion.coordinated49?"4.9":"4.8",mode,motion.control.time,motion.armIndex+1,motion.data.arms.length));
         play.setText(mode==Transport.Mode.PLAYING?"Pause":mode==Transport.Mode.HELD?"Held":mode==Transport.Mode.PAUSED?"Resume":"Play");
         play.setEnabled(mode!=Transport.Mode.HELD);release.setEnabled(mode==Transport.Mode.HELD);updating=true;timeline.setProgress((int)(motion.control.time*1000));updating=false;
         metrics.setText(String.format(Locale.US,"%s Canvas · %.0f draws/s · CPU %.2f ms · wall %.2f ms (max %.2f)\nArt %.1f MiB + 1.04 MiB flow · not GPU/presentation",motion.isHardwareAccelerated()?"HW":"SW",motion.rate,motion.cpuMs,motion.wallMs,motion.peakMs,motion.data.bytes/1048576.0));

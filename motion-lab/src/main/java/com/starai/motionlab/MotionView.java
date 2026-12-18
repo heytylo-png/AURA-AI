@@ -13,7 +13,8 @@ final class MotionView extends View {
     final LiveMotion live=new LiveMotion();
     final CoordinatedMotion coordination=new CoordinatedMotion();
     final Motion48 polish=new Motion48();
-    boolean polished=true; final float[] localPoint=new float[2];
+    final Motion49 whole=new Motion49();
+    boolean coordinated49=true; final float[] localPoint=new float[2];
     final Paint paint=new Paint(FLAGS),blendA=new Paint(FLAGS),blendB=new Paint(FLAGS);
     final float[] bodyVerts=new float[2*(BW+1)*(BH+1)],armVerts=new float[ArmFlow.COORDS],armVertsB=new float[ArmFlow.COORDS];
     final float[] bagWeight=new float[(BW+1)*(BH+1)],state=new float[20],affine=new float[6],matrixValues=new float[9];
@@ -29,7 +30,7 @@ final class MotionView extends View {
     }
     void install(MotionAssets a){data=a;last=0;invalidate();}
     void resetMetrics(){metricStart=0;frames=0;cpuSum=wallSum=wallMax=cpuMs=wallMs=peakMs=rate=0;}
-    void setPolished(boolean b){if(polished==b)return;polished=b;resetLive=true;geometryTime=Double.NaN;resetMetrics();invalidate();}
+    void setWholeBody(boolean b){if(coordinated49==b)return;coordinated49=b;resetLive=true;geometryTime=Double.NaN;resetMetrics();invalidate();}
     void resetGesture(){control.reset();resetLive=true;geometryTime=Double.NaN;resetMetrics();invalidate();}
     void seek(double time){control.seek(time);resetLive=true;geometryTime=Double.NaN;resetMetrics();invalidate();}
     void setActive(boolean b){
@@ -49,13 +50,14 @@ final class MotionView extends View {
         if(!freeze&&(control.time!=geometryTime||geometryMode!=control.mode||resetLive||enhanced&&active&&control.mode!=Transport.Mode.PAUSED)){
             geometryTime=control.time;geometryMode=control.mode;
             data.sample(control.coordinated?CoordinatedMotion.tempo(control.time):control.time,state,affine);
-            if(resetLive){live.reset(state);coordination.reset(state[0]);polish.reset(state[0]);resetLive=false;}
+            if(resetLive){live.reset(state);coordination.reset(state[0]);polish.reset(state[0]);whole.reset(state[0]);resetLive=false;}
             if(enhanced)live.apply(state,dt,control.mode,control.speed);
             if(control.coordinated)coordination.apply(state,control.time,dt,control.mode);
             int lo=data.armLower(state[0]);
             armMix=ArmFlow.mix(state[0],data.arms[lo].p,data.arms[lo+1].p);
-            if(polished)polish.update(state,lo,armMix,dt,control.mode);
-            MeshMath.Map mesh=new MeshMath.Map(state,polished?polish.bagSway:0);
+            polish.update(state,lo,armMix,dt,control.mode);
+            if(coordinated49)whole.update(state,control.time,dt,control.mode);
+            MeshMath.Map mesh=new MeshMath.Map(state,polish.bagSway,coordinated49?whole:null);
             if(enhanced)mesh.headAffine(affine);
             int k=0;for(int j=0;j<=BH;j++)for(int i=0;i<=BW;i++,k++)mesh.map(i*1024f/BW,j*1536f/BH,bagWeight[k],true,bodyVerts,k*2);
             armIndex=data.arm(state[0]);
@@ -106,7 +108,7 @@ final class MotionView extends View {
         for(int j=0;j<=h;j++)for(int i=0;i<=w;i++,k++){
             float x=a.x+i*dx,y=a.y+j*dy;
             if(flow!=null){x+=flow[k*2]*f/64f;y+=flow[k*2+1]*f/64f;}
-            if(polished){polish.mapArm(x,y,localPoint,0);x=localPoint[0];y=localPoint[1];}
+            polish.mapArm(x,y,localPoint,0);x=localPoint[0];y=localPoint[1];
             mesh.map(x,y,0,false,out,k*2);
         }
     }

@@ -24,7 +24,7 @@ jobs:
       - name: Test native transport and geometry
         run: |
           mkdir -p /tmp/native-tests
-          javac -d /tmp/native-tests motion-lab/src/main/java/com/starai/motionlab/{Transport,MeshMath,ArmFlow,LiveMotion,CoordinatedMotion,Motion48,Motion48Anchors}.java motion-lab/tests/*.java
+          javac -d /tmp/native-tests motion-lab/src/main/java/com/starai/motionlab/{Transport,MeshMath,ArmFlow,LiveMotion,CoordinatedMotion,Motion48,Motion48Anchors,Motion49}.java motion-lab/tests/*.java
           java -cp /tmp/native-tests com.starai.motionlab.MotionTest
           java -cp /tmp/native-tests com.starai.motionlab.Motion46Test motion-lab/src/main/assets/arm_flow.pack
           java -cp /tmp/native-tests com.starai.motionlab.Motion47Test
@@ -46,6 +46,8 @@ jobs:
         run: |
           bash motion-lab/prepare-assets.sh
           python3 motion-lab/tests/check_arm_repair.py
+          python3 motion-lab/tests/export_motion49_fixture.py > /tmp/motion49-track.txt
+          java -cp /tmp/native-tests com.starai.motionlab.Motion49Test motion-lab/src/main/assets/arm_flow.pack /tmp/motion49-track.txt
       - name: Build isolated motion APK
         run: |
           gradle --no-daemon :motion-lab:assembleDebug

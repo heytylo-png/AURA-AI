@@ -20,11 +20,12 @@ final class MeshMath {
         return in?1:1-ss((float)Math.sqrt(best)/36);
     }
     static final class Map {
-        final float[] s; final float ct,st,ch,sh,bagSway; float neckX,neckY;
+        final float[] s; final float ct,st,ch,sh,bagSway; final Motion49 whole; float neckX,neckY;
         final float[] cs=new float[20],sn=new float[20];
         Map(float[] state){this(state,0);}
-        Map(float[] state,float sway){
-            s=state;bagSway=sway;ct=(float)Math.cos(radians(s[1]));st=(float)Math.sin(radians(s[1]));
+        Map(float[] state,float sway){this(state,sway,null);}
+        Map(float[] state,float sway,Motion49 coordination){
+            s=state;bagSway=sway;whole=coordination;ct=(float)Math.cos(radians(s[1]));st=(float)Math.sin(radians(s[1]));
             ch=(float)Math.cos(radians(s[5]));sh=(float)Math.sin(radians(s[5]));
             for(int i=11;i<20;i++){cs[i]=(float)Math.cos(radians(s[i]));sn[i]=(float)Math.sin(radians(s[i]));}
             neckX=bodyX(543,446);neckY=bodyY(543,446);
@@ -42,6 +43,10 @@ final class MeshMath {
             return y+(st*u+(ct-1)*v-s[3]-s[7])*w+s[4]*band(y)*(-active(x)+.24f*passive(x));
         }
         void map(float x,float y,float bw,boolean accessories,float[] out,int o){
+            mapBase(x,y,bw,accessories,out,o);
+            if(whole!=null)whole.apply(x,y,accessories,out,o);
+        }
+        private void mapBase(float x,float y,float bw,boolean accessories,float[] out,int o){
             if(accessories&&y<600){
                 float a=win(x,260,295,335,530)*win(y,0,15,173,214)*(1-ss((x-380)/130));
                 x+=a*s[8];y+=a*s[8]*.23f;
