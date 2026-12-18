@@ -1,0 +1,50 @@
+name: Starai Motion Lab APK
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'motion-lab/**'
+      - '.github/workflows/motion-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: motion-lab-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test native transport and geometry
+        run: |
+          mkdir -p /tmp/native-tests
+          javac -d /tmp/native-tests motion-lab/src/main/java/com/starai/motionlab/{Transport,MeshMath}.java motion-lab/tests/MotionTest.java
+          java -cp /tmp/native-tests com.starai.motionlab.MotionTest
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+      - name: Read Gradle version
+        id: gradle-version
+        run: |
+          version="$(sed -n 's#^distributionUrl=.*/gradle-\([0-9][0-9.]*\)-bin\.zip$#\1#p' gradle/wrapper/gradle-wrapper.properties)"
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          gradle-version: ${{ steps.gradle-version.outputs.version }}
+      - name: Build isolated motion APK
+        run: gradle --no-daemon :motion-lab:assembleDebug
+      - name: Keep the isolated motion APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: starai-motion-lab-apk
+          path: motion-lab/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
