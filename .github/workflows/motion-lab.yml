@@ -42,7 +42,9 @@ jobs:
         with:
           gradle-version: ${{ steps.gradle-version.outputs.version }}
       - name: Prepare native art
-        run: bash motion-lab/prepare-assets.sh
+        run: |
+          bash motion-lab/prepare-assets.sh
+          python3 motion-lab/tests/check_arm_repair.py
       - name: Build isolated motion APK
         run: |
           gradle --no-daemon :motion-lab:assembleDebug
@@ -52,6 +54,8 @@ jobs:
           test "$actual" = "$(cat motion-lab/asset-parts/motion.sha256)"
           actual="$(unzip -p "$apk" assets/arm_flow.pack | sha256sum | cut -d ' ' -f 1)"
           test "$actual" = "$(cat motion-lab/asset-parts/arm_flow.sha256)"
+          actual="$(unzip -p "$apk" assets/arm_repair.zip | sha256sum | cut -d ' ' -f 1)"
+          test "$actual" = "$(cat motion-lab/asset-parts/arm_repair.sha256)"
       - name: Keep the isolated motion APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

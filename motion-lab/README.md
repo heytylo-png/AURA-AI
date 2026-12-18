@@ -1,8 +1,24 @@
-# Starai Native Motion Lab 4.7
-Independent Android app, applicationId com.starai.motionlab.v47. Side-by-side installation with V4.5, V4.6 and Aura. No internet permission, relay, Firebase, Room, user data access or production renderer changes. Default throwaway CI debug signing key.
+# Starai Native Motion Lab 4.7.1
+Independent Android app, applicationId com.starai.motionlab.v471. Side-by-side installation with V4.5, V4.6, V4.7 and Aura. No internet permission, relay, Firebase, Room, user data access or production renderer changes. Default throwaway CI debug signing key.
 
 ## Phone A/B
-Install **starai-motion-lab-apk** from this draft PR's Starai Motion Lab APK workflow. Open **Starai Motion Lab 4.7**. Leave V4.7 checked for the new mode. Enable Loop, scripted speech (silent) and auto blink. Compare checked vs unchecked at 0.5× and 1×, using the same speed and pose; unchecked restores V4.6 continuous interpolation and live secondary motion; both modes use identical art and meshes. Then disable Loop, enable Hold at grip and play. While held, look for subtle continuing motion, stable hand contact, and independent blink/mouth motion; tap Release. Seek manually to inspect a transition or reset. Keep the phone cool, and report perceived smoothness, any ghosting, seam movement, or contact drift, and diagnostics in both modes. Use the standalone V4.6 APK for an exact build baseline.
+Install **starai-motion-lab-apk** from this draft PR's Starai Motion Lab APK workflow. Open **Starai Motion Lab 4.7.1**. Leave V4.7 checked for the new mode. Enable Loop, scripted speech (silent) and auto blink. Compare checked vs unchecked at 0.5× and 1×, using the same speed and pose; unchecked restores V4.6 continuous interpolation and live secondary motion; both modes use identical art and meshes. Then disable Loop, enable Hold at grip and play. While held, look for subtle continuing motion, stable hand contact, and independent blink/mouth motion; tap Release. Seek manually to inspect a transition or reset. Keep the phone cool, and report perceived smoothness, any ghosting, seam movement, or contact drift, and diagnostics in both modes. Use the standalone V4.6 APK for an exact build baseline.
+
+## V4.7.1 targeted art correction
+- The reported pose 24 (p=.2875) lost fingertips before rendering: the offline arm inverse-warp output rectangle was bounded by contour landmarks, not by the wrist-local layer's full silhouette. Expand the working rectangle before the render, restore full tips, and include transparent guard pixels.
+- The resting sleeve/hand was registered inward relative to the user-supplied base. Keep the shoulder apex pinned, use the same art at native resolution, and smoothly relocate the lower sleeve and hand outward (measured median x 304 to 233 in y=1200–1290; 71 source pixels left). Taper the correction out by p=.27 to preserve the grip. Pose 24 gained 25 vertical source pixels and 1,207 opaque pixels outside the previous silhouette; all 36 repaired images have transparent boundaries. These are offline checks, not phone validation.
+- Overlay zip replaces exactly 36 of 85 arm images; other art, facial layers, V4.7 timing and grip/hold artwork (p>=.69) remain byte-identical. The matching arm correspondence is regenerated; original flow pair bytes p>=.69 retained. All tested mesh cell orientations pass; max displacement 23.55 source px.
+- The repaired app uses the corrected art in both V4.7 and V4.6 comparison modes. Use the standalone 4.7 APK to compare before/after artwork. Check poses 1, 23–25 (0.17 s and 4.16 s in the report) and then play in both directions. No independent finger redraw or new full-body art. Only old pose variants are skipped during bitmap decoding; a larger package may increase startup time and changed patch dimensions may change decoded memory.
+- Regeneration from the extracted original landmark source and the original uncompressed V4.6 correspondence:
+```sh
+export STARAI_SOURCE_ROOT=/path/to/source
+export STARAI_MOTION_ZIP="$PWD/motion-lab/src/main/assets/motion.zip"
+export STARAI_ORIGINAL_FLOW=/path/to/original/arm_flow.bin
+export STARAI_REPAIR_OUTPUT=/tmp/starai-repair
+python motion-lab/tools/arm-repair/repair_poses.py
+python motion-lab/tools/arm-repair/repair_flow.py
+```
+Python requires NumPy, SciPy, Pillow and contourpy. Output overlays and matching flow must be versioned together.
 
 ## Runtime architecture
 - V4.7 adds monotone retiming of the existing reach/return sections with fixed endpoints and matching endpoint slopes. Grip remains exactly at 2.32 s. Release after a hold ramps speed smoothly over 240 ms of foreground time. The face clock stays independent. Explicit pause freezes the visible body geometry; seeking resets the dynamics.
@@ -25,4 +41,4 @@ gzip -n -c /tmp/arm_flow.bin > motion-lab/src/main/assets/arm_flow.pack
 The packaged gzip hash is pinned; compare uncompressed contents before intentionally changing the compressed hash. The original offline art source is not bundled as part of the APK.
 
 ## Local APK build
-From repository root, run `bash motion-lab/prepare-assets.sh` then `gradle --no-daemon :motion-lab:assembleDebug`. CI verifies both packed asset hashes.
+From repository root, run `bash motion-lab/prepare-assets.sh` then `gradle --no-daemon :motion-lab:assembleDebug`. CI verifies all three packed asset hashes and the replacement metadata.

@@ -25,21 +25,43 @@ final class MotionAssets {
     final double[] speechTimes;final int[] speechMouths;
     final long bytes;
     MotionAssets(AssetManager manager) throws IOException,JSONException {
-        Map<String,Bitmap> images=new HashMap<>();String manifest=null;long decoded=0;
+        Map<String,Bitmap> images=new HashMap<>();String manifest=null,repairManifest=null;long decoded=0;
+        // Only repaired arm textures are replaced; retain the original archive verbatim.
+        // Decode repaired patches first, then skip superseded original entries so only
+        // one copy of each texture is resident.
+        try(ZipInputStream zip=new ZipInputStream(manager.open("arm_repair.zip"))){
+            byte[] buffer=new byte[16384];
+            for(ZipEntry e;(e=zip.getNextEntry())!=null;){
+                String name=e.getName();byte[] content=entry(zip,buffer,name);
+                if(name.equals("repair.json")){if(repairManifest!=null)throw new IOException("Duplicate repair manifest");repairManifest=new String(content,java.nio.charset.StandardCharsets.UTF_8);}
+                else{
+                    if(!name.matches("arms/[0-9]{3}\\.webp")||images.containsKey(name))throw new IOException("Unexpected arm repair "+name);
+                    Bitmap b=decode(content,name);images.put(name,b);decoded+=b.getAllocationByteCount();
+                    if(decoded>110L*1024*1024)throw new IOException("Motion cache exceeds 110 MiB");
+                }
+                zip.closeEntry();
+            }
+        }
+        if(repairManifest==null)throw new IOException("Missing arm repair manifest");
+        Map<String,JSONObject> repairs=new HashMap<>();JSONArray fixed=new JSONObject(repairManifest).getJSONArray("arms");
+        for(int i=0;i<fixed.length();i++){
+            JSONObject row=fixed.getJSONObject(i);String name=row.getString("image");
+            if(!images.containsKey(name)||repairs.put(name,row)!=null||row.getDouble("p")>=.69)throw new IOException("Unexpected repair row "+name);
+        }
+        if(repairs.size()!=images.size())throw new IOException("Unlisted repair image");
         try(ZipInputStream zip=new ZipInputStream(manager.open("motion.zip"))){
             byte[] buffer=new byte[16384];
             for(ZipEntry e;(e=zip.getNextEntry())!=null;){
-                String name=e.getName();ByteArrayOutputStream out=new ByteArrayOutputStream();
-                for(int n;(n=zip.read(buffer))!=-1;){out.write(buffer,0,n);if(out.size()>8_000_000)throw new IOException("Oversized asset "+name);}
-                byte[] data=out.toByteArray();
-                if(name.equals("motion.json"))manifest=new String(data,java.nio.charset.StandardCharsets.UTF_8);
-                else {
-                    BitmapFactory.Options opt=new BitmapFactory.Options();opt.inPreferredConfig=Bitmap.Config.ARGB_8888;opt.inScaled=false;
-                    Bitmap b=BitmapFactory.decodeByteArray(data,0,data.length,opt);
-                    if(b==null)throw new IOException("Cannot decode "+name);
-                    decoded+=b.getAllocationByteCount();
-                    if(decoded>110L*1024*1024)throw new IOException("Motion cache exceeds 110 MiB");
-                    images.put(name,b);
+                String name=e.getName();
+                if(!repairs.containsKey(name)){
+                    byte[] content=entry(zip,buffer,name);
+                    if(name.equals("motion.json"))manifest=new String(content,java.nio.charset.StandardCharsets.UTF_8);
+                    else {
+                        if(images.containsKey(name))throw new IOException("Duplicate asset "+name);
+                        Bitmap b=decode(content,name);decoded+=b.getAllocationByteCount();
+                        if(decoded>110L*1024*1024)throw new IOException("Motion cache exceeds 110 MiB");
+                        images.put(name,b);
+                    }
                 }
                 zip.closeEntry();
             }
@@ -48,7 +70,14 @@ final class MotionAssets {
         JSONObject m=new JSONObject(manifest);body=images.get("body.png");
         if(body==null||body.getWidth()!=1024||body.getHeight()!=1536)throw new IOException("Bad body size");
         JSONArray a=m.getJSONArray("arms");arms=new Patch[a.length()];
-        for(int i=0;i<arms.length;i++){JSONObject e=a.getJSONObject(i);arms[i]=patch(images,e,(float)e.getDouble("p"));if(arms[i].bitmap.getWidth()!=e.getInt("w")||arms[i].bitmap.getHeight()!=e.getInt("h"))throw new IOException("Wrong arm dimensions");}
+        for(int i=0;i<arms.length;i++){
+            JSONObject e=a.getJSONObject(i);double p=e.getDouble("p");
+            JSONObject replacement=repairs.remove(e.getString("image"));
+            if(replacement!=null){if(Math.abs(replacement.getDouble("p")-p)>1e-7)throw new IOException("Repair progress mismatch");e=replacement;}
+            arms[i]=patch(images,e,(float)p);
+            if(arms[i].bitmap.getWidth()!=e.getInt("w")||arms[i].bitmap.getHeight()!=e.getInt("h"))throw new IOException("Wrong arm dimensions");
+        }
+        if(!repairs.isEmpty())throw new IOException("Unmatched repair row");
         flow=new ArmFlow(manager.open("arm_flow.pack"),arms.length);
         eyes=new Patch[]{null,patch(images,m.getJSONObject("blink").getJSONObject("half"),0),patch(images,m.getJSONObject("blink").getJSONObject("closed"),0)};
         mouths=new Patch[MOUTHS.length];
@@ -64,6 +93,17 @@ final class MotionAssets {
         JSONArray speech=m.getJSONArray("speechTrack");speechTimes=new double[speech.length()];speechMouths=new int[speech.length()];
         for(int i=0;i<speech.length();i++){JSONObject e=speech.getJSONObject(i);speechTimes[i]=e.getDouble("time");int j=Arrays.asList(MOUTHS).indexOf(e.getString("viseme"));speechMouths[i]=Math.max(0,j);}
         bytes=decoded;
+    }
+    private static byte[] entry(ZipInputStream zip,byte[] buffer,String name)throws IOException{
+        ByteArrayOutputStream out=new ByteArrayOutputStream();
+        for(int n;(n=zip.read(buffer))!=-1;){out.write(buffer,0,n);if(out.size()>8_000_000)throw new IOException("Oversized asset "+name);}
+        return out.toByteArray();
+    }
+    private static Bitmap decode(byte[] content,String name)throws IOException{
+        BitmapFactory.Options opt=new BitmapFactory.Options();opt.inPreferredConfig=Bitmap.Config.ARGB_8888;opt.inScaled=false;
+        Bitmap b=BitmapFactory.decodeByteArray(content,0,content.length,opt);
+        if(b==null)throw new IOException("Cannot decode "+name);
+        return b;
     }
     private static Patch patch(Map<String,Bitmap> images,JSONObject e,float p) throws JSONException,IOException {
         Bitmap b=images.get(e.getString("image"));if(b==null)throw new IOException("Missing bitmap "+e.getString("image"));

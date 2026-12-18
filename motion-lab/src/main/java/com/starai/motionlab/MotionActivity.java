@@ -27,7 +27,7 @@ public final class MotionActivity extends Activity {
             // System bars are always kept outside controls, including target-SDK edge-to-edge.
             v.setPadding(insets.getSystemWindowInsetLeft()+dp(10),insets.getSystemWindowInsetTop()+dp(6),insets.getSystemWindowInsetRight()+dp(10),insets.getSystemWindowInsetBottom()+dp(6));return insets;
         });
-        root.addView(text("Starai · Motion Lab 4.7",20));
+        root.addView(text("Starai · Motion Lab 4.7.1",20));
         status=text("Loading native-resolution assets…",13);root.addView(status);
         motion=new MotionView(this);root.addView(motion,new LinearLayout.LayoutParams(-1,0,1));
         metrics=text("Canvas diagnostics will appear here",12);root.addView(metrics);
