@@ -20,10 +20,11 @@ final class MeshMath {
         return in?1:1-ss((float)Math.sqrt(best)/36);
     }
     static final class Map {
-        final float[] s; final float ct,st,ch,sh; float neckX,neckY;
+        final float[] s; final float ct,st,ch,sh,bagSway; float neckX,neckY;
         final float[] cs=new float[20],sn=new float[20];
-        Map(float[] state){
-            s=state;ct=(float)Math.cos(radians(s[1]));st=(float)Math.sin(radians(s[1]));
+        Map(float[] state){this(state,0);}
+        Map(float[] state,float sway){
+            s=state;bagSway=sway;ct=(float)Math.cos(radians(s[1]));st=(float)Math.sin(radians(s[1]));
             ch=(float)Math.cos(radians(s[5]));sh=(float)Math.sin(radians(s[5]));
             for(int i=11;i<20;i++){cs[i]=(float)Math.cos(radians(s[i]));sn[i]=(float)Math.sin(radians(s[i]));}
             neckX=bodyX(543,446);neckY=bodyY(543,446);
@@ -69,6 +70,7 @@ final class MeshMath {
                 float sw=lateral*ss((y-815)/50)*(1-ss((y-1035)/30));
                 float bx=s[15]+(cs[17]-1)*u-sn[17]*v,by=s[16]+sn[17]*u+(cs[17]-1)*v;
                 float sx=(s[15]*k-sn[17]*v*near*k)*sw,sy=(s[16]*k+sn[17]*u*near*k)*sw;
+                if(bagSway!=0)x+=Motion48.bagOffset(x,y,bw,bagSway);
                 x+=bx*bw+sx*(1-bw);y+=by*bw+sy*(1-bw);
             }
             float hWeight=1-ss((y-408)/87);

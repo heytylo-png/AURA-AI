@@ -24,10 +24,11 @@ jobs:
       - name: Test native transport and geometry
         run: |
           mkdir -p /tmp/native-tests
-          javac -d /tmp/native-tests motion-lab/src/main/java/com/starai/motionlab/{Transport,MeshMath,ArmFlow,LiveMotion,CoordinatedMotion}.java motion-lab/tests/*.java
+          javac -d /tmp/native-tests motion-lab/src/main/java/com/starai/motionlab/{Transport,MeshMath,ArmFlow,LiveMotion,CoordinatedMotion,Motion48,Motion48Anchors}.java motion-lab/tests/*.java
           java -cp /tmp/native-tests com.starai.motionlab.MotionTest
           java -cp /tmp/native-tests com.starai.motionlab.Motion46Test motion-lab/src/main/assets/arm_flow.pack
           java -cp /tmp/native-tests com.starai.motionlab.Motion47Test
+          java -cp /tmp/native-tests com.starai.motionlab.Motion48Test motion-lab/src/main/assets/arm_flow.pack
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: platform-tools
