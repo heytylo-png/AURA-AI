@@ -19,6 +19,7 @@ final class MotionAssets {
         Patch(Bitmap b,float x,float y,float p){bitmap=b;this.x=x;this.y=y;this.p=p;}
     }
     final Bitmap body;
+    final ArmFlow flow;
     final Patch[] arms,eyes,mouths;
     final float[][] track,face;
     final double[] speechTimes;final int[] speechMouths;
@@ -48,6 +49,7 @@ final class MotionAssets {
         if(body==null||body.getWidth()!=1024||body.getHeight()!=1536)throw new IOException("Bad body size");
         JSONArray a=m.getJSONArray("arms");arms=new Patch[a.length()];
         for(int i=0;i<arms.length;i++){JSONObject e=a.getJSONObject(i);arms[i]=patch(images,e,(float)e.getDouble("p"));if(arms[i].bitmap.getWidth()!=e.getInt("w")||arms[i].bitmap.getHeight()!=e.getInt("h"))throw new IOException("Wrong arm dimensions");}
+        flow=new ArmFlow(manager.open("arm_flow.bin.gz"),arms.length);
         eyes=new Patch[]{null,patch(images,m.getJSONObject("blink").getJSONObject("half"),0),patch(images,m.getJSONObject("blink").getJSONObject("closed"),0)};
         mouths=new Patch[MOUTHS.length];
         for(int i=1;i<mouths.length;i++)mouths[i]=patch(images,m.getJSONObject("mouths").getJSONObject(MOUTHS[i]),0);
@@ -73,9 +75,13 @@ final class MotionAssets {
         for(int i=0;i<20;i++)state[i]=track[a][i]+(track[b][i]-track[a][i])*p;
         for(int i=0;i<6;i++)affine[i]=face[a][i]+(face[b][i]-face[a][i])*p;
     }
-    int arm(float p){
+    int armLower(float p){
         int lo=0,hi=arms.length-1;
         while(hi-lo>1){int mid=(hi+lo)/2;if(arms[mid].p<=p)lo=mid;else hi=mid;}
+        return lo;
+    }
+    int arm(float p){
+        int lo=armLower(p),hi=lo+1;
         return p-arms[lo].p<=arms[hi].p-p?lo:hi;
     }
     int speech(double t){

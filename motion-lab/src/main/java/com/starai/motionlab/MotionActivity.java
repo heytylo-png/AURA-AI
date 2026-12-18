@@ -11,7 +11,7 @@ import java.util.concurrent.*;
 public final class MotionActivity extends Activity {
     final ExecutorService worker=Executors.newSingleThreadExecutor();
     MotionView motion; Button play,release,reset,blink; TextView status,metrics; SeekBar timeline,speed;
-    CheckBox hold,loop,auto; Spinner mouth;
+    CheckBox hold,loop,auto,smooth; Spinner mouth;
     boolean destroyed,updating,resumed;
     static final String[] MOUTH_LABELS={"Rest","Scripted speech (silent)","Closed","Wide","Open","Round","Mid","Consonant","F / V"};
     int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
@@ -27,24 +27,25 @@ public final class MotionActivity extends Activity {
             // System bars are always kept outside controls, including target-SDK edge-to-edge.
             v.setPadding(insets.getSystemWindowInsetLeft()+dp(10),insets.getSystemWindowInsetTop()+dp(6),insets.getSystemWindowInsetRight()+dp(10),insets.getSystemWindowInsetBottom()+dp(6));return insets;
         });
-        root.addView(text("Starai · Native Motion Lab",20));
+        root.addView(text("Starai · Motion Lab 4.6",20));
         status=text("Loading native-resolution assets…",13);root.addView(status);
         motion=new MotionView(this);root.addView(motion,new LinearLayout.LayoutParams(-1,0,1));
         metrics=text("Canvas diagnostics will appear here",12);root.addView(metrics);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);
         LinearLayout controls=new LinearLayout(this);controls.setOrientation(LinearLayout.VERTICAL);scroll.addView(controls);
         LinearLayout actions=row();
-        play=button("Play",()->motion.control.toggle());release=button("Release",()->motion.control.release());reset=button("Reset",()->motion.control.reset());
+        play=button("Play",()->motion.control.toggle());release=button("Release",()->motion.control.release());reset=button("Reset",()->motion.resetGesture());
         equal(actions,play);equal(actions,release);equal(actions,reset);controls.addView(actions);
         LinearLayout toggles=row();
         hold=new CheckBox(this);hold.setText("Hold at grip");hold.setOnCheckedChangeListener((v,b)->{motion.control.setHold(b);refresh();});
         loop=new CheckBox(this);loop.setText("Loop");loop.setOnCheckedChangeListener((v,b)->motion.control.loop=b);
-        equal(toggles,hold);equal(toggles,loop);controls.addView(toggles);
+        smooth=new CheckBox(this);smooth.setText("V4.6");smooth.setChecked(true);smooth.setOnCheckedChangeListener((v,b)->{motion.setEnhanced(b);refresh();});
+        equal(toggles,hold);equal(toggles,loop);equal(toggles,smooth);controls.addView(toggles);
         timeline=new SeekBar(this);timeline.setMax(5800);controls.addView(timeline);
         timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onStartTrackingTouch(SeekBar s){}
             public void onStopTrackingTouch(SeekBar s){}
-            public void onProgressChanged(SeekBar s,int p,boolean from){if(from&&!updating){motion.control.seek(p/1000.0);refresh();motion.invalidate();}}
+            public void onProgressChanged(SeekBar s,int p,boolean from){if(from&&!updating){motion.seek(p/1000.0);refresh();motion.invalidate();}}
         });
         LinearLayout pace=row();TextView speedLabel=text("Speed 1.00×",12);pace.addView(speedLabel);
         speed=new SeekBar(this);speed.setMax(20);speed.setProgress(10);pace.addView(speed,new LinearLayout.LayoutParams(0,-2,1));
@@ -65,14 +66,14 @@ public final class MotionActivity extends Activity {
             catch(Exception ex){runOnUiThread(()->{if(!destroyed)status.setText("Asset load failed: "+ex.getMessage());});}
         });
     }
-    void setControls(boolean b){for(View v:new View[]{play,release,reset,blink,hold,loop,auto,mouth,timeline,speed})v.setEnabled(b);}
+    void setControls(boolean b){for(View v:new View[]{play,release,reset,blink,hold,loop,auto,smooth,mouth,timeline,speed})v.setEnabled(b);}
     void refresh(){
         if(destroyed||motion==null||motion.data==null)return;
         Transport.Mode mode=motion.control.mode;
-        status.setText(String.format(Locale.US,"%s  ·  %.2f / 5.80 s  ·  pose %d/%d",mode,motion.control.time,motion.armIndex+1,motion.data.arms.length));
-        play.setText(mode==Transport.Mode.PLAYING?"Pause":mode==Transport.Mode.HELD?"Release":mode==Transport.Mode.PAUSED?"Resume":"Play");
-        release.setEnabled(mode==Transport.Mode.HELD);updating=true;timeline.setProgress((int)(motion.control.time*1000));updating=false;
-        metrics.setText(String.format(Locale.US,"%s Canvas · %.0f draws/s · CPU %.2f ms · wall %.2f ms\nDecoded art %.1f MiB · not GPU/presentation timing",motion.isHardwareAccelerated()?"HW":"SW",motion.rate,motion.cpuMs,motion.wallMs,motion.data.bytes/1048576.0));
+        status.setText(String.format(Locale.US,"%s · %s · %.2f / 5.80 s · pose %d/%d",motion.enhanced?"4.6":"4.5 pose",mode,motion.control.time,motion.armIndex+1,motion.data.arms.length));
+        play.setText(mode==Transport.Mode.PLAYING?"Pause":mode==Transport.Mode.HELD?"Held":mode==Transport.Mode.PAUSED?"Resume":"Play");
+        play.setEnabled(mode!=Transport.Mode.HELD);release.setEnabled(mode==Transport.Mode.HELD);updating=true;timeline.setProgress((int)(motion.control.time*1000));updating=false;
+        metrics.setText(String.format(Locale.US,"%s Canvas · %.0f draws/s · CPU %.2f ms · wall %.2f ms (max %.2f)\nArt %.1f MiB + 1.04 MiB flow · not GPU/presentation",motion.isHardwareAccelerated()?"HW":"SW",motion.rate,motion.cpuMs,motion.wallMs,motion.peakMs,motion.data.bytes/1048576.0));
     }
     @Override public void onResume(){super.onResume();resumed=true;if(motion!=null){motion.setActive(true);refresh();}}
     @Override public void onPause(){resumed=false;if(motion!=null)motion.setActive(false);super.onPause();}

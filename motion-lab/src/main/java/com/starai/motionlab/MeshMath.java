@@ -41,7 +41,7 @@ final class MeshMath {
             return y+(st*u+(ct-1)*v-s[3]-s[7])*w+s[4]*band(y)*(-active(x)+.24f*passive(x));
         }
         void map(float x,float y,float bw,boolean accessories,float[] out,int o){
-            if(accessories){
+            if(accessories&&y<600){
                 float a=win(x,260,295,335,530)*win(y,0,15,173,214)*(1-ss((x-380)/130));
                 x+=a*s[8];y+=a*s[8]*.23f;
                 a=win(x,270,310,375,427)*win(y,155,240,405,450)*ss((y-155)/134);
@@ -57,7 +57,9 @@ final class MeshMath {
                 float ul=x-542,ur=x-558;v=y-515;
                 x+=((cs[13]-1)*ul-sn[13]*v)*wl+((cs[14]-1)*ur-sn[14]*v)*wr;
                 y+=(sn[13]*ul+(cs[13]-1)*v)*wl+(sn[14]*ur+(cs[14]-1)*v)*wr;
-                w=win(x,137,155,221,241)*win(y,1130,1155,1300,1320);u=x-210;v=y-1135;
+            }
+            if(accessories&&y>=790&&y<=1360&&x<620){
+                float w=win(x,137,155,221,241)*win(y,1130,1155,1300,1320),u=x-210,v=y-1135;
                 x+=((cs[18]-1)*u-sn[18]*v)*w;y+=(sn[18]*u+(cs[18]-1)*v)*w;
                 w=win(x,294,312,369,389)*win(y,1090,1128,1241,1265);u=x-339;v=y-1098;
                 x+=((cs[19]-1)*u-sn[19]*v)*w;y+=(sn[19]*u+(cs[19]-1)*v)*w;
@@ -69,10 +71,23 @@ final class MeshMath {
                 float sx=(s[15]*k-sn[17]*v*near*k)*sw,sy=(s[16]*k+sn[17]*u*near*k)*sw;
                 x+=bx*bw+sx*(1-bw);y+=by*bw+sy*(1-bw);
             }
-            float bX=bodyX(x,y),bY=bodyY(x,y),u=x-543,v=y-446;
+            float hWeight=1-ss((y-408)/87);
+            // Rigid head and anchored lower body avoid redundant torso evaluation.
+            float u=x-543,v=y-446;
             float hX=ch*u-sh*v+neckX,hY=sh*u+ch*v+neckY+s[6];
-            float w=1-ss((y-408)/87);
-            out[o]=bX*(1-w)+hX*w;out[o+1]=bY*(1-w)+hY*w;
+            if(hWeight>=1){out[o]=hX;out[o+1]=hY;return;}
+            float bodyWeight=weight(y);
+            if(bodyWeight==0&&hWeight==0){out[o]=x;out[o+1]=y;return;}
+            float shoulder=s[4]*band(y),a=0,p=0;
+            if(shoulder!=0){a=active(x);p=passive(x);}
+            float lowerV=y-1005;
+            float bX=x+((ct-1)*u-st*lowerV+s[2])*bodyWeight+shoulder*(.16f*a-.055f*p);
+            float bY=y+(st*u+(ct-1)*lowerV-s[3]-s[7])*bodyWeight+shoulder*(-a+.24f*p);
+            out[o]=bX*(1-hWeight)+hX*hWeight;out[o+1]=bY*(1-hWeight)+hY*hWeight;
+        }
+        void headAffine(float[] out){
+            out[0]=ch;out[1]=sh;out[2]=-sh;out[3]=ch;
+            out[4]=neckX-ch*543+sh*446;out[5]=neckY+s[6]-sh*543-ch*446;
         }
     }
 }

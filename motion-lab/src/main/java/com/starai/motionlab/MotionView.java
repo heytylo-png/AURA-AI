@@ -5,48 +5,76 @@ import android.graphics.*;
 import android.os.Debug;
 import android.view.View;
 
-/** Hardware Canvas, cached independent body/arm/face textures, native mesh vertices per frame. */
+/** Cached original artwork, continuous arm correspondence and independent live secondary motion. */
 final class MotionView extends View {
-    static final int BW=64,BH=96,AW=24,AH=36;
+    static final int BW=64,BH=96,AW=ArmFlow.W,AH=ArmFlow.H;
+    static final int FLAGS=Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG|Paint.DITHER_FLAG;
     final Transport control=new Transport();
-    final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG|Paint.DITHER_FLAG);
-    final float[] bodyVerts=new float[2*(BW+1)*(BH+1)],armVerts=new float[2*(AW+1)*(AH+1)];
+    final LiveMotion live=new LiveMotion();
+    final Paint paint=new Paint(FLAGS),blendA=new Paint(FLAGS),blendB=new Paint(FLAGS);
+    final float[] bodyVerts=new float[2*(BW+1)*(BH+1)],armVerts=new float[ArmFlow.COORDS],armVertsB=new float[ArmFlow.COORDS];
     final float[] bagWeight=new float[(BW+1)*(BH+1)],state=new float[20],affine=new float[6],matrixValues=new float[9];
-    final Matrix faceMatrix=new Matrix();
-    MotionAssets data; boolean active; long last,metricStart; int frames; double cpuSum,wallSum; double cpuMs,wallMs,rate;
-    Runnable report; int armIndex; double geometryTime=Double.NaN;
+    final Matrix faceMatrix=new Matrix();final RectF blendBounds=new RectF();
+    MotionAssets data; boolean active,enhanced=true,resetLive=true;
+    long last,metricStart; int frames; double cpuSum,wallSum,wallMax,cpuMs,wallMs,peakMs,rate;
+    Runnable report; int armIndex,armA,armB; float armMix; double geometryTime=Double.NaN;
+    Transport.Mode geometryMode;
     MotionView(Context c) {
         super(c);setBackgroundColor(Color.rgb(34,37,45));
+        blendB.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD));
         int k=0;for(int j=0;j<=BH;j++)for(int i=0;i<=BW;i++)bagWeight[k++]=MeshMath.bagWeight(i*1024f/BW,j*1536f/BH);
     }
     void install(MotionAssets a){data=a;last=0;invalidate();}
+    void resetMetrics(){metricStart=0;frames=0;cpuSum=wallSum=wallMax=cpuMs=wallMs=peakMs=rate=0;}
+    void setEnhanced(boolean b){if(enhanced==b)return;enhanced=b;resetLive=true;geometryTime=Double.NaN;resetMetrics();invalidate();}
+    void resetGesture(){control.reset();resetLive=true;geometryTime=Double.NaN;resetMetrics();invalidate();}
+    void seek(double time){control.seek(time);resetLive=true;geometryTime=Double.NaN;resetMetrics();invalidate();}
     void setActive(boolean b){
-        active=b;last=0;metricStart=0;frames=0;cpuSum=wallSum=0;
+        active=b;last=0;resetMetrics();
         if(!b)control.suspend();else invalidate();
     }
     @Override protected void onDraw(Canvas c){
         super.onDraw(c);
         if(data==null)return;
         long now=System.nanoTime(),cpu=Debug.threadCpuTimeNanos();
-        Transport.Mode prev=control.mode;
-        if(active&&last!=0)control.tick((now-last)/1e9);last=now;
-        if(prev!=control.mode&&report!=null)post(report);
-        if(control.time!=geometryTime){
-        geometryTime=control.time;
-        data.sample(control.time,state,affine);
-        MeshMath.Map mesh=new MeshMath.Map(state);
-        int k=0;for(int j=0;j<=BH;j++)for(int i=0;i<=BW;i++,k++)mesh.map(i*1024f/BW,j*1536f/BH,bagWeight[k],true,bodyVerts,k*2);
-        armIndex=data.arm(state[0]);MotionAssets.Patch arm=data.arms[armIndex];k=0;
-        for(int j=0;j<=AH;j++)for(int i=0;i<=AW;i++,k++){
-            mesh.map(arm.x+i*(float)arm.bitmap.getWidth()/AW,arm.y+j*(float)arm.bitmap.getHeight()/AH,0,false,armVerts,k*2);
+        double dt=active&&last!=0?Math.max(0,Math.min(.1,(now-last)/1e9)):0;
+        if(active)control.tick(dt);last=now;
+        if(geometryMode!=control.mode){resetMetrics();if(report!=null)post(report);}
+        if(control.time!=geometryTime||geometryMode!=control.mode||resetLive||enhanced&&active&&control.mode!=Transport.Mode.PAUSED){
+            geometryTime=control.time;geometryMode=control.mode;
+            data.sample(control.time,state,affine);
+            if(resetLive){live.reset(state);resetLive=false;}
+            if(enhanced)live.apply(state,dt,control.mode,control.speed);
+            MeshMath.Map mesh=new MeshMath.Map(state);
+            if(enhanced)mesh.headAffine(affine);
+            int k=0;for(int j=0;j<=BH;j++)for(int i=0;i<=BW;i++,k++)mesh.map(i*1024f/BW,j*1536f/BH,bagWeight[k],true,bodyVerts,k*2);
+            int lo=data.armLower(state[0]);
+            armMix=ArmFlow.mix(state[0],data.arms[lo].p,data.arms[lo+1].p);
+            armIndex=data.arm(state[0]);
+            if(!enhanced||Math.round(armMix*255)==0||Math.round(armMix*255)==255){
+                armA=armB=armIndex;armMix=0;
+                armMesh(mesh,data.arms[armA],armVerts,null,0,enhanced?AW:24,enhanced?AH:36);
+            }else{
+                armA=lo;armB=lo+1;
+                armMesh(mesh,data.arms[armA],armVerts,data.flow.forward[lo],armMix,AW,AH);
+                armMesh(mesh,data.arms[armB],armVertsB,data.flow.backward[lo],1-armMix,AW,AH);
+                bounds();
+            }
         }
-        }
-        MotionAssets.Patch arm=data.arms[armIndex];
         float scale=Math.min(getWidth()/1024f,getHeight()/1536f);
         c.save();c.translate((getWidth()-1024*scale)/2,(getHeight()-1536*scale)/2);c.scale(scale,scale);
         c.drawBitmapMesh(data.body,BW,BH,bodyVerts,0,null,0,paint);
-        c.drawBitmapMesh(arm.bitmap,AW,AH,armVerts,0,null,0,paint);
-        // Open/rest face is in body art; transparent patches use the common head affine.
+        if(armA==armB)c.drawBitmapMesh(data.arms[armA].bitmap,enhanced?AW:24,enhanced?AH:36,armVerts,0,null,0,paint);
+        else {
+            // Complementary premultiplied weights on an isolated layer, NOT two
+            // source-over fades (which would make the cardigan/hand translucent).
+            int a2=Math.round(armMix*255);
+            blendA.setAlpha(255-a2);blendB.setAlpha(a2);
+            int layer=c.saveLayer(blendBounds,null);
+            c.drawBitmapMesh(data.arms[armA].bitmap,AW,AH,armVerts,0,null,0,blendA);
+            c.drawBitmapMesh(data.arms[armB].bitmap,AW,AH,armVertsB,0,null,0,blendB);
+            c.restoreToCount(layer);
+        }
         matrixValues[0]=affine[0];matrixValues[1]=affine[2];matrixValues[2]=affine[4];
         matrixValues[3]=affine[1];matrixValues[4]=affine[3];matrixValues[5]=affine[5];
         matrixValues[6]=0;matrixValues[7]=0;matrixValues[8]=1;
@@ -57,12 +85,29 @@ final class MotionView extends View {
         c.restore();
         long end=System.nanoTime();long scheduled=Debug.threadCpuTimeNanos()-cpu;
         if(metricStart==0)metricStart=now;
-        frames++;cpuSum+=Math.max(0,scheduled)/1e6;wallSum+=(end-now)/1e6;
+        double wall=(end-now)/1e6;
+        frames++;cpuSum+=Math.max(0,scheduled)/1e6;wallSum+=wall;wallMax=Math.max(wallMax,wall);
         if(end-metricStart>=1_000_000_000L){
-            rate=frames*1e9/(end-metricStart);cpuMs=cpuSum/frames;wallMs=wallSum/frames;
-            frames=0;cpuSum=wallSum=0;metricStart=end;if(report!=null)report.run();
+            rate=frames*1e9/(end-metricStart);cpuMs=cpuSum/frames;wallMs=wallSum/frames;peakMs=wallMax;
+            frames=0;cpuSum=wallSum=wallMax=0;metricStart=end;if(report!=null)report.run();
         }
         if(active)postInvalidateOnAnimation();
+    }
+    private void armMesh(MeshMath.Map mesh,MotionAssets.Patch a,float[] out,short[] flow,float f,int w,int h){
+        int k=0;float dx=a.bitmap.getWidth()/(float)w,dy=a.bitmap.getHeight()/(float)h;
+        for(int j=0;j<=h;j++)for(int i=0;i<=w;i++,k++){
+            float x=a.x+i*dx,y=a.y+j*dy;
+            if(flow!=null){x+=flow[k*2]*f/64f;y+=flow[k*2+1]*f/64f;}
+            mesh.map(x,y,0,false,out,k*2);
+        }
+    }
+    private void bounds(){
+        float left=Float.POSITIVE_INFINITY,top=left,right=Float.NEGATIVE_INFINITY,bottom=right;
+        for(int i=0;i<armVerts.length;i+=2){
+            left=Math.min(left,Math.min(armVerts[i],armVertsB[i]));right=Math.max(right,Math.max(armVerts[i],armVertsB[i]));
+            top=Math.min(top,Math.min(armVerts[i+1],armVertsB[i+1]));bottom=Math.max(bottom,Math.max(armVerts[i+1],armVertsB[i+1]));
+        }
+        blendBounds.set(left-2,top-2,right+2,bottom+2);
     }
     private void draw(Canvas c,MotionAssets.Patch p){if(p!=null)c.drawBitmap(p.bitmap,p.x,p.y,paint);}
 }

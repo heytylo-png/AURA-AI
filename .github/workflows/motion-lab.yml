@@ -24,8 +24,9 @@ jobs:
       - name: Test native transport and geometry
         run: |
           mkdir -p /tmp/native-tests
-          javac -d /tmp/native-tests motion-lab/src/main/java/com/starai/motionlab/{Transport,MeshMath}.java motion-lab/tests/MotionTest.java
+          javac -d /tmp/native-tests motion-lab/src/main/java/com/starai/motionlab/{Transport,MeshMath,ArmFlow,LiveMotion}.java motion-lab/tests/*.java
           java -cp /tmp/native-tests com.starai.motionlab.MotionTest
+          java -cp /tmp/native-tests com.starai.motionlab.Motion46Test motion-lab/src/main/assets/arm_flow.bin.gz
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
         with:
           packages: platform-tools
@@ -48,6 +49,8 @@ jobs:
           test -n "$apk"
           actual="$(unzip -p "$apk" assets/motion.zip | sha256sum | cut -d ' ' -f 1)"
           test "$actual" = "$(cat motion-lab/asset-parts/motion.sha256)"
+          actual="$(unzip -p "$apk" assets/arm_flow.bin.gz | sha256sum | cut -d ' ' -f 1)"
+          test "$actual" = "$(cat motion-lab/asset-parts/arm_flow.sha256)"
       - name: Keep the isolated motion APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
