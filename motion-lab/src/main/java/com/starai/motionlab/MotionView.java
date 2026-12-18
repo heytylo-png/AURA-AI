@@ -11,6 +11,7 @@ final class MotionView extends View {
     static final int FLAGS=Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG|Paint.DITHER_FLAG;
     final Transport control=new Transport();
     final LiveMotion live=new LiveMotion();
+    final CoordinatedMotion coordination=new CoordinatedMotion();
     final Paint paint=new Paint(FLAGS),blendA=new Paint(FLAGS),blendB=new Paint(FLAGS);
     final float[] bodyVerts=new float[2*(BW+1)*(BH+1)],armVerts=new float[ArmFlow.COORDS],armVertsB=new float[ArmFlow.COORDS];
     final float[] bagWeight=new float[(BW+1)*(BH+1)],state=new float[20],affine=new float[6],matrixValues=new float[9];
@@ -20,13 +21,13 @@ final class MotionView extends View {
     Runnable report; int armIndex,armA,armB; float armMix; double geometryTime=Double.NaN;
     Transport.Mode geometryMode;
     MotionView(Context c) {
-        super(c);setBackgroundColor(Color.rgb(34,37,45));
+        super(c);control.coordinated=true;setBackgroundColor(Color.rgb(34,37,45));
         blendB.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.ADD));
         int k=0;for(int j=0;j<=BH;j++)for(int i=0;i<=BW;i++)bagWeight[k++]=MeshMath.bagWeight(i*1024f/BW,j*1536f/BH);
     }
     void install(MotionAssets a){data=a;last=0;invalidate();}
     void resetMetrics(){metricStart=0;frames=0;cpuSum=wallSum=wallMax=cpuMs=wallMs=peakMs=rate=0;}
-    void setEnhanced(boolean b){if(enhanced==b)return;enhanced=b;resetLive=true;geometryTime=Double.NaN;resetMetrics();invalidate();}
+    void setCoordinated(boolean b){if(control.coordinated==b)return;control.coordinated=b;control.releaseEaseTime=.24;resetLive=true;geometryTime=Double.NaN;resetMetrics();invalidate();}
     void resetGesture(){control.reset();resetLive=true;geometryTime=Double.NaN;resetMetrics();invalidate();}
     void seek(double time){control.seek(time);resetLive=true;geometryTime=Double.NaN;resetMetrics();invalidate();}
     void setActive(boolean b){
@@ -40,11 +41,15 @@ final class MotionView extends View {
         double dt=active&&last!=0?Math.max(0,Math.min(.1,(now-last)/1e9)):0;
         if(active)control.tick(dt);last=now;
         if(geometryMode!=control.mode){resetMetrics();if(report!=null)post(report);}
-        if(control.time!=geometryTime||geometryMode!=control.mode||resetLive||enhanced&&active&&control.mode!=Transport.Mode.PAUSED){
+        // V4.7 pause freezes the exact visible pose. Explicit seek/reset still rebuild.
+        boolean freeze=control.coordinated&&control.mode==Transport.Mode.PAUSED&&control.time==geometryTime&&!resetLive;
+        if(freeze)geometryMode=control.mode;
+        if(!freeze&&(control.time!=geometryTime||geometryMode!=control.mode||resetLive||enhanced&&active&&control.mode!=Transport.Mode.PAUSED)){
             geometryTime=control.time;geometryMode=control.mode;
-            data.sample(control.time,state,affine);
-            if(resetLive){live.reset(state);resetLive=false;}
+            data.sample(control.coordinated?CoordinatedMotion.tempo(control.time):control.time,state,affine);
+            if(resetLive){live.reset(state);coordination.reset(state[0]);resetLive=false;}
             if(enhanced)live.apply(state,dt,control.mode,control.speed);
+            if(control.coordinated)coordination.apply(state,control.time,dt,control.mode);
             MeshMath.Map mesh=new MeshMath.Map(state);
             if(enhanced)mesh.headAffine(affine);
             int k=0;for(int j=0;j<=BH;j++)for(int i=0;i<=BW;i++,k++)mesh.map(i*1024f/BW,j*1536f/BH,bagWeight[k],true,bodyVerts,k*2);
