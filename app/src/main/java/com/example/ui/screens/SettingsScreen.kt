@@ -496,7 +496,7 @@ fun SettingsScreen(
                             Text(
                                 text = "Starai sees everything the switches below would share: your profile and memories, open to-dos, every project, the Notebook and your library. " +
                                     "Her changes (adding, editing, completing, moving, saving) happen straight away without a card. Removing anything still asks you first. " +
-                                    "Memories set to Never still stay on this phone. Turn this off to choose each part with the switches below.",
+                                    "Memories set to Never still stay on this phone. Video audio analysis still requires its separate switch. Turn this off to choose each part with the switches below.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -559,6 +559,31 @@ fun SettingsScreen(
                             enabled = cloudChatEnabled,
                             colors = auraSwitchColors(),
                             modifier = Modifier.testTag("share_library_pictures_switch")
+                        )
+                    }
+
+                    val shareLibraryVideos by viewModel.shareLibraryVideos.collectAsState()
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Let Starai analyze library videos", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Requires library image viewing or Full Access. Only requested frames go to Claude, and selected audio (up to 60 seconds per request) goes to the OpenAI listener. The original video stays on this phone. Off by default; uses cloud AI limits.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = shareLibraryVideos,
+                            onCheckedChange = viewModel::setShareLibraryVideos,
+                            enabled = cloudChatEnabled && (shareLibraryPictures || fullAccess),
+                            colors = auraSwitchColors(),
+                            modifier = Modifier.testTag("share_library_videos_switch")
                         )
                     }
 

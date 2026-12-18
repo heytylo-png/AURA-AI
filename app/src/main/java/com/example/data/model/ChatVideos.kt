@@ -153,7 +153,29 @@ object ChatVideos {
     /** How big each frame is: full size for a few frames, smaller for a flipbook. */
     fun longEdgeFor(frameCount: Int): Int = if (frameCount > FEW_FRAMES) FLIPBOOK_LONG_EDGE else FRAME_LONG_EDGE
 
-    private fun frameAt(retriever: MediaMetadataRetriever, timeMs: Long, longEdge: Int): Bitmap? = runCatching {
+    /** Inspect a previously saved clip without copying or deleting the original. */
+    fun framesForWindow(file: File, times: List<Long>, check: () -> Unit): List<Frame> {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(file.path)
+            val edge = longEdgeFor(times.size)
+            return times.mapNotNull { time ->
+                check()
+                val bitmap = frameAt(retriever, time, edge, MediaMetadataRetriever.OPTION_CLOSEST)
+                    ?: return@mapNotNull null
+                try {
+                    Frame(time, toJpeg(bitmap, edge))
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    private fun frameAt(retriever: MediaMetadataRetriever, timeMs: Long, longEdge: Int,
+                        option: Int = MediaMetadataRetriever.OPTION_CLOSEST_SYNC): Bitmap? = runCatching {
         val us = timeMs * 1000
         val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
         val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
@@ -162,9 +184,9 @@ object ChatVideos {
         val (uw, uh) = if (rotation % 180 != 0) h to w else w to h
         if (Build.VERSION.SDK_INT >= 27 && uw > 0 && uh > 0) {
             val (tw, th) = frameSize(uw, uh, longEdge)
-            retriever.getScaledFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, tw, th)
+            retriever.getScaledFrameAtTime(us, option, tw, th)
         } else {
-            retriever.getFrameAtTime(us, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            retriever.getFrameAtTime(us, option)
         }
     }.getOrNull()
 
@@ -177,7 +199,11 @@ object ChatVideos {
     private fun toJpeg(frame: Bitmap, longEdge: Int): ByteArray {
         val (w, h) = frameSize(frame.width, frame.height, longEdge)
         val scaled = if (w == frame.width && h == frame.height) frame else Bitmap.createScaledBitmap(frame, w, h, true)
-        return ByteArrayOutputStream().also { scaled.compress(Bitmap.CompressFormat.JPEG, ChatImages.JPEG_QUALITY, it) }.toByteArray()
+        return try {
+            ByteArrayOutputStream().also { scaled.compress(Bitmap.CompressFormat.JPEG, ChatImages.JPEG_QUALITY, it) }.toByteArray()
+        } finally {
+            if (scaled !== frame) scaled.recycle()
+        }
     }
 
     /** Gives a prepared video its final name; returns the name to keep with the message. */

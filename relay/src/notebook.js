@@ -6,7 +6,7 @@
 // the phone already has open. The read tool itself is not forwarded: the phone treats the first
 // tool call it sees as an approval card.
 
-import { isViewBlock } from "./library-view.js";
+import { isViewBlock, VIDEO_LIBRARY_NAME } from "./library-view.js";
 
 export const READ_NOTEBOOK_ENTRY_NAME = "read_notebook_entry";
 
@@ -450,7 +450,7 @@ function toolResultBlock(id, body) {
  * At most MAX_FULL_NOTEBOOK_READS bodies are returned; after that (or after MAX_NOTEBOOK_READ_ROUNDS
  * tool runs) the read tool is left off so Claude answers from what she has.
  */
-export function notebookReadStream({ firstResponse, entries, messages, callModel, viewEnabled = false, pauseForViews, initialFullReads = 0, initialRounds = 0 }) {
+export function notebookReadStream({ firstResponse, entries, messages, callModel, viewEnabled = false, videoEnabled = false, pauseForViews, initialFullReads = 0, initialRounds = 0 }) {
   const encoder = new TextEncoder();
   let cancelled = false;
   let reader = null;
@@ -464,7 +464,9 @@ export function notebookReadStream({ firstResponse, entries, messages, callModel
         let history = messages;
         let fullReads = initialFullReads;
         let rounds = initialRounds;
-        const handles = (block) => isReadBlock(block) || (viewEnabled && isViewBlock(block));
+        const isAllowedView = (block) => viewEnabled && isViewBlock(block) &&
+          (block.name !== VIDEO_LIBRARY_NAME || videoEnabled);
+        const handles = (block) => isReadBlock(block) || isAllowedView(block);
         let forwardedText = "";
         for (;;) {
           const outcome = await pipeResponse(response, send, () => cancelled, (next) => { reader = next; }, handles);
@@ -472,7 +474,7 @@ export function notebookReadStream({ firstResponse, entries, messages, callModel
           if (outcome.failed || !outcome.holding || cancelled) break;
 
           const readCalls = outcome.blocks.filter(isReadBlock);
-          const viewCalls = viewEnabled ? outcome.blocks.filter(isViewBlock) : [];
+          const viewCalls = outcome.blocks.filter(isAllowedView);
           if ((!readCalls.length && !viewCalls.length) || (readCalls.length && rounds >= MAX_NOTEBOOK_READ_ROUNDS && !viewCalls.length)) {
             send(sseError("The notebook read didn't finish."));
             break;
@@ -485,7 +487,7 @@ export function notebookReadStream({ firstResponse, entries, messages, callModel
           });
           const pending = [];
           for (const call of assistantBlocks.filter((block) => block.type === "tool_use")) {
-            if (viewEnabled && isViewBlock(call)) {
+            if (isAllowedView(call)) {
               pending.push({ id: call.id, view: true, name: call.name, input: call.invalid ? null : call.input });
             } else if (isReadBlock(call)) {
               const ran = rounds >= MAX_NOTEBOOK_READ_ROUNDS

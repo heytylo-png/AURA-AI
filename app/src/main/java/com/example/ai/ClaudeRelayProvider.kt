@@ -106,6 +106,7 @@ class ClaudeRelayProvider(
             .apply { if (request.quick) put("quick", true) }
             .apply { if (request.allowSavePicture) put("madePicture", true) }
             .apply { if (request.libraryView != null) put("view_library", true) }
+            .apply { if (request.libraryView?.canViewVideo == true) put("view_library_video", true) }
             .apply {
                 // Full entries for the read tool. The shortened preview stays in the system prompt only.
                 if (request.notebookEntries.isNotEmpty()) {
@@ -201,9 +202,14 @@ class ClaudeRelayProvider(
                                 return@flow
                             }
                             val result = try {
-                                // Older relays don't name the tool; every request they send is a view.
-                                if (call.optString("name") == LibraryImageView.INFO_TOOL) lookup.info(call.optJSONObject("input"))
-                                else lookup.view(call.optJSONObject("input"))
+                                // Older relays don't name the tool; every request they send is an image view.
+                                when (call.optString("name")) {
+                                    LibraryImageView.INFO_TOOL -> lookup.info(call.optJSONObject("input"))
+                                    LibraryImageView.VIDEO_TOOL -> if (lookup.canViewVideo) lookup.video(call.optJSONObject("input"))
+                                        else LibraryViewResult.error("Library video analysis is off. No video or audio was sent.")
+                                    "", LibraryImageView.VIEW_TOOL -> lookup.view(call.optJSONObject("input"))
+                                    else -> LibraryViewResult.error("Unknown library tool.")
+                                }
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {

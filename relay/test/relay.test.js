@@ -1596,6 +1596,53 @@ test("view library tool is opt-in and five pixels survive another view and final
   assert.ok(!(anthropicBodies(off.calls)[0].tools || []).some((t) => t.name === "view_library_image"));
 });
 
+test("video tool requires independent opt-in, and returns timestamped frames and listener text", async () => {
+  const token = await makeToken();
+  for (const body of [{ ...chatBody }, { ...chatBody, view_library: true }]) {
+    const off = setup();
+    await post(off.handle, off.env, { token, body });
+    assert.ok(!(anthropicBodies(off.calls)[0].tools || []).some((t) => t.name === "view_library_video"));
+  }
+  const invalid = setup();
+  for (const fields of [{ view_library_video: true }, { view_library: true, view_library_video: "true" }]) {
+    const res = await post(invalid.handle, invalid.env, { token, body: { ...chatBody, ...fields } });
+    assert.equal(res.status, 400);
+  }
+  const input = { picture_id: 42, start_ms: 65_000, end_ms: 70_000, mode: "both", frame_count: 5 };
+  const { handle, env, calls } = setup({ upstream: () => {
+    if (anthropicBodies(calls).length === 1)
+      return claudeReply({ tool: { name: "view_library_video", id: "video1", input } });
+    return claudeReply({ text: "A bell rings near 1:07." });
+  } });
+  const pause = libraryPause(await (await post(handle, env, {
+    token, body: { ...chatBody, view_library: true, view_library_video: true },
+  })).text());
+  assert.ok(anthropicBodies(calls)[0].tools.some(t => t.name === "view_library_video"));
+  assert.deepEqual(pause.requests, [{ id: "video1", name: "view_library_video", input }]);
+  const content = [
+    { type: "text", text: "Frame near 66000 ms" }, testImage(1),
+    { type: "text", text: "OpenAI listener: 0:02 bell rings; clip begins at 65000 ms." },
+  ];
+  const finished = await post(handle, env, {
+    token, body: { view_continuation: pause.continuation, view_results: [{ id: "video1", content }] },
+  });
+  assert.match(await finished.text(), /A bell rings near 1:07/);
+  assert.deepEqual(anthropicBodies(calls)[1].messages.at(-1).content[0].content, content);
+  assert.ok(anthropicBodies(calls)[1].tools.some(t => t.name === "view_library_video"));
+});
+
+test("video listener requests timeline analysis without changing ordinary clips", async () => {
+  const { handle, env, calls } = setup({ openaiUpstream: () => listenerReply("TRANSCRIPT: none\nSOUND: 0:02 bell." ) });
+  env.OPENAI_API_KEY = "sk-openai";
+  const result = await listen(handle, env, { audio: "UklGRg==", format: "wav", timeline: true });
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), { transcript: "", sound: "0:02 bell." });
+  const request = JSON.parse(calls.find(c => c.url.endsWith("/chat/completions")).init.body);
+  assert.match(request.messages[0].content[0].text, /clip-relative timestamps/);
+  const rejected = await listen(handle, env, { audio: "UklGRg==", format: "wav", timeline: "yes" });
+  assert.equal(rejected.status, 400);
+});
+
 test("library continuation rejects wrong UID, tampering and unexpected result IDs", async () => {
   const { handle, env, calls } = setup({ upstream: () => claudeReply({ tool: {
     name: "view_library_image", id: "view1", input: { picture_id: 7 },
