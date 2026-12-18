@@ -17,7 +17,7 @@ Install **starai-motion-lab-apk** from this draft PR's Starai Motion Lab APK wor
 The field was exported from the original V4.4 landmark/finger guide morph code (not image generation or optical flow). With the extracted original source tree containing starai_motion_v44, Python NumPy/SciPy/Pillow, and the prepared motion archive:
 ```sh
 python motion-lab/tools/export_interpolation.py --source-root /path/to/source --asset-zip motion-lab/src/main/assets/motion.zip --output /tmp/arm_flow.bin
-gzip -n -c /tmp/arm_flow.bin > motion-lab/src/main/assets/arm_flow.bin.gz
+gzip -n -c /tmp/arm_flow.bin > motion-lab/src/main/assets/arm_flow.pack
 ```
 The packaged gzip hash is pinned; compare uncompressed contents before intentionally changing the compressed hash. The original offline art source is not bundled as part of the APK.
 

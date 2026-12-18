@@ -49,7 +49,7 @@ final class MotionAssets {
         if(body==null||body.getWidth()!=1024||body.getHeight()!=1536)throw new IOException("Bad body size");
         JSONArray a=m.getJSONArray("arms");arms=new Patch[a.length()];
         for(int i=0;i<arms.length;i++){JSONObject e=a.getJSONObject(i);arms[i]=patch(images,e,(float)e.getDouble("p"));if(arms[i].bitmap.getWidth()!=e.getInt("w")||arms[i].bitmap.getHeight()!=e.getInt("h"))throw new IOException("Wrong arm dimensions");}
-        flow=new ArmFlow(manager.open("arm_flow.bin.gz"),arms.length);
+        flow=new ArmFlow(manager.open("arm_flow.pack"),arms.length);
         eyes=new Patch[]{null,patch(images,m.getJSONObject("blink").getJSONObject("half"),0),patch(images,m.getJSONObject("blink").getJSONObject("closed"),0)};
         mouths=new Patch[MOUTHS.length];
         for(int i=1;i<mouths.length;i++)mouths[i]=patch(images,m.getJSONObject("mouths").getJSONObject(MOUTHS[i]),0);
