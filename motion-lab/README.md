@@ -12,3 +12,6 @@ Install the **starai-motion-lab-apk** artifact from this draft PR's Starai Motio
 - CPU scheduled and wall draw duration include mesh evaluation and Canvas submission, not compositor/GPU; draws/sec is not presented FPS. Report valid only for this native lab; no performance approval.
 - Transport/geometry pure Java host tests pass; Android build and phone behavior require CI and device.
 - No production changes aside from adding an independent Gradle module; no production APK publishing.
+
+## Local APK build
+From repository root, run `bash motion-lab/prepare-assets.sh` then `gradle --no-daemon :motion-lab:assembleDebug`. CI verifies the assembled APK contains the exact motion archive.

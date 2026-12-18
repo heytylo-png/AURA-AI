@@ -39,8 +39,15 @@ jobs:
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
         with:
           gradle-version: ${{ steps.gradle-version.outputs.version }}
+      - name: Prepare native art
+        run: bash motion-lab/prepare-assets.sh
       - name: Build isolated motion APK
-        run: gradle --no-daemon :motion-lab:assembleDebug
+        run: |
+          gradle --no-daemon :motion-lab:assembleDebug
+          apk="$(find motion-lab/build/outputs/apk/debug -name '*.apk' -type f -print -quit)"
+          test -n "$apk"
+          actual="$(unzip -p "$apk" assets/motion.zip | sha256sum | cut -d ' ' -f 1)"
+          test "$actual" = "$(cat motion-lab/asset-parts/motion.sha256)"
       - name: Keep the isolated motion APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
