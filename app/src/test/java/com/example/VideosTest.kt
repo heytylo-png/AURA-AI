@@ -39,6 +39,18 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class VideosTest {
+    @Test fun speechTimeline() {
+        val words = listOf(com.example.data.model.ChatAudio.Word("clip", 800, 980))
+        val sound = com.example.data.model.ChatAudio.Heard(1000, "clip", "quiet", words = words)
+        val frames = listOf(ChatVideos.Frame(10_501, byteArrayOf(1)))
+        val timeline = ChatVideos.timeline(sound, frames, 10_000)
+        assertTrue(timeline, timeline.contains("0:10.501 frame 1\n0:10.800 –0:10.980 clip"))
+        assertTrue(ChatVideos.timeline(sound.copy(words = emptyList()), frames).contains("unavailable"))
+        assertEquals(listOf(890L), ChatVideos.extraTimes(listOf(500L), words, 1000, 2))
+        assertTrue(ChatVideos.extraTimes(listOf(500L), words, 1000, 1).isEmpty())
+        assertTrue(ChatVideos.extraTimes(listOf(850L), words, 1000, 2).isEmpty())
+    }
+
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val name = "vid_00000000-0000-0000-0000-000000000001.mp4"
     private val picture = "img_00000000-0000-0000-0000-000000000002.jpg"
@@ -101,7 +113,7 @@ class VideosTest {
         val note = ChatVideos.noteForClaude(6_000, frames, picturesBefore = 1)
         assertTrue(note, note.contains("0:06 long"))
         assertTrue(note, note.contains("The last 2 images are still frames"))
-        assertTrue(note, note.contains("taken at 0:01, 0:03"))
+        assertTrue(note, note.contains("sampled near 0:01.000, 0:03.000"))
         assertTrue(note, note.contains("can't hear its sound"))
         assertTrue(note, note.contains("like a flipbook"))
         assertTrue(ChatVideos.noteForClaude(1_000, frames.take(1), 0).contains("The image is a still frame"))

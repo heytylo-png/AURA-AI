@@ -191,7 +191,7 @@ class RelayMedia(
         val body = JSONObject()
             .put("audio", android.util.Base64.encodeToString(wav, android.util.Base64.NO_WRAP))
             .put("format", "wav")
-            .apply { if (timeline) put("timeline", true) }
+            .apply { if (timeline) put("timeline", true).put("wordTiming", true) }
         heard(execute(post("/v1/listen", body)), durationMs, null)
     }
 
@@ -216,7 +216,17 @@ class RelayMedia(
             sound = sound,
             voiceSample = sampleText != null,
             sampleText = sampleText.orEmpty(),
-            voice = voice
+            voice = voice,
+            words = json.optJSONArray("words")?.let { entries ->
+                (0 until minOf(entries.length(), 400)).mapNotNull { index ->
+                    val item = entries.optJSONObject(index) ?: return@mapNotNull null
+                    val word = item.optString("word").trim()
+                    val start = item.optLong("startMs", -1L)
+                    val end = item.optLong("endMs", -1L)
+                    if (word.isBlank() || start < 0 || end <= start || end > durationMs) null
+                    else com.example.data.model.ChatAudio.Word(word, start, end)
+                }
+            }.orEmpty()
         )
     }
 

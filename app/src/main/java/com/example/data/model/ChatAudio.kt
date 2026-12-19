@@ -33,13 +33,16 @@ object ChatAudio {
      * What the listener heard. [voiceSample]: this is Starai's own text-to-speech voice reading
      * [sampleText], with what ElevenLabs says about the voice in [voice].
      */
+    data class Word(val text: String, val startMs: Long, val endMs: Long)
+
     data class Heard(
         val durationMs: Long,
         val transcript: String,
         val sound: String,
         val voiceSample: Boolean = false,
         val sampleText: String = "",
-        val voice: String = ""
+        val voice: String = "",
+        val words: List<Word> = emptyList()
     )
 
     /** A clip longer than the limit, with a readable reason. */
@@ -169,7 +172,7 @@ object ChatAudio {
      */
     fun soundOfVideo(file: File): Pair<ByteArray, Long>? {
         val mono = try {
-            decode(file)
+            decode(file, endUs = MAX_SECONDS * 1_000_000L)
         } catch (e: IllegalArgumentException) {
             return null
         }
@@ -264,8 +267,18 @@ object ChatAudio {
                                         info.presentationTimeUs, rate, info.size / frameBytes, startUs, endUs
                                     )
                                     if (!indices.isEmpty()) {
-                                        val bytes = ByteArray(indices.count() * frameBytes)
-                                        out.position(info.offset + indices.first * frameBytes)
+                                        // Keep the video clock across delayed starts and gaps in the audio track.
+                                        val firstUs = info.presentationTimeUs + indices.first * 1_000_000L / rate
+                                        val target = ((firstUs - startUs).coerceIn(0L, endUs - startUs) * rate + 500_000) / 1_000_000
+                                        val gap = target - pcm.size() / frameBytes
+                                        if (gap > 0) {
+                                            val padding = gap * frameBytes
+                                            require(padding <= cap().toLong() - pcm.size())
+                                            pcm.write(ByteArray(padding.toInt()))
+                                        }
+                                        val skip = (-gap).coerceIn(0L, indices.count().toLong()).toInt()
+                                        val bytes = ByteArray((indices.count() - skip) * frameBytes)
+                                        out.position(info.offset + (indices.first + skip) * frameBytes)
                                         out.get(bytes)
                                         pcm.write(bytes)
                                     }
