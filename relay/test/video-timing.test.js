@@ -165,3 +165,23 @@ test("on timing failure the audio level report remains available", async () => {
   assert.match(heard.sound, /Quiet 0.60–1.00s/);
   assert.equal(heard.words, undefined);
 });
+
+test("compressed final word flags the shared boundary without redistributing time", async () => {
+  const { heard, calls } = await run([
+    { word: "a", start: 0.1, end: 0.54 },
+    { word: "clip", start: 0.54, end: 0.56 }
+  ], clip, "a clip");
+  assert.equal(calls, 1);
+  assert.deepEqual(heard.words, [
+    { word: "a", startMs: 100, endMs: 540 },
+    { word: "clip", startMs: 540, endMs: 560 }
+  ]);
+  assert.match(heard.sound, /^calm.*Very short word intervals at 0\.540s.*Adjacent boundaries/s);
+});
+
+test("short interval warning stops above 40ms", async () => {
+  for (const end of [0.04, 0.041]) {
+    const { heard } = await run([{ word: "Hi", start: 0, end }]);
+    assert.equal(heard.sound.includes("Very short"), end === 0.04);
+  }
+});
