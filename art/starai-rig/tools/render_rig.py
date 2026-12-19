@@ -394,7 +394,22 @@ def mouth_states(segments, n_frames, fps):
 class Layer:
     def __init__(self, spec, canvas, view):
         self.spec = spec
-        img = cv2.imread(os.path.join(ROOT, spec["file"]), cv2.IMREAD_UNCHANGED)
+        self.puppet, self.track = None, None
+        if "puppet" in spec:                       # the puppet face (tools/puppet.py): drawn from parameters each frame
+            import puppet as _P
+            self.puppet = _P.Puppet(spec["puppet"])
+            W_, H_ = canvas
+            img = np.zeros((H_, W_, 4), np.uint8)
+            # a pose can split the face over two layers: the face without its brows, and the brows alone above the hair
+            self.puppet_only, self.puppet_skip = spec.get("puppet_only"), tuple(spec.get("puppet_skip", ()))
+            rgb, a = self.puppet.render({}, only=self.puppet_only, skip=self.puppet_skip)
+            px0, py0, px1, py1 = self.puppet.box
+            img[py0:py1, px0:px1, :3] = np.clip(np.rint(rgb[..., ::-1]), 0, 255)
+            img[py0:py1, px0:px1, 3] = np.clip(np.rint(a * 255), 0, 255)
+            img[py0, px0, 3] = max(img[py0, px0, 3], 1)            # the layer's box covers the whole face box
+            img[py1 - 1, px1 - 1, 3] = max(img[py1 - 1, px1 - 1, 3], 1)
+        else:
+            img = cv2.imread(os.path.join(ROOT, spec["file"]), cv2.IMREAD_UNCHANGED)
         if img.shape[2] == 3:
             img = cv2.cvtColor(img, cv2.COLOR_BGR2BGRA)
         a = img[..., 3].astype(np.float32) / 255.0
@@ -477,7 +492,29 @@ class Layer:
             mx[cy0 - y0:cy1 - y0, cx0 - x0:cx1 - x0] += off
         return mx, my
 
+    def draw_puppet(self, motion, i):
+        """The puppet face at frame i's parameters, carried by the head like every other face layer."""
+        x0, y0, x1, y1 = self.box
+        params = self.track[i] if self.track is not None and i < len(self.track) else {}
+        rgb, a = self.puppet.render(params, only=self.puppet_only, skip=self.puppet_skip)
+        px0, py0, px1, py1 = self.puppet.box
+        pm = np.zeros((y1 - y0, x1 - x0, 3), np.float32)
+        al = np.zeros((y1 - y0, x1 - x0), np.float32)
+        ox0, oy0, ox1, oy1 = max(x0, px0), max(y0, py0), min(x1, px1), min(y1, py1)
+        sub_a = a[oy0 - py0:oy1 - py0, ox0 - px0:ox1 - px0]
+        pm[oy0 - y0:oy1 - y0, ox0 - x0:ox1 - x0] = rgb[oy0 - py0:oy1 - py0, ox0 - px0:ox1 - px0, ::-1] * sub_a[..., None]
+        al[oy0 - y0:oy1 - y0, ox0 - x0:ox1 - x0] = sub_a
+        if motion is not None and self.on_head:
+            qx, qy = head_inverse(self.gx, self.gy, motion, i)
+            pm = cv2.remap(pm, (qx - x0).astype(np.float32), (qy - y0).astype(np.float32), cv2.INTER_LINEAR,
+                           borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+            al = cv2.remap(al, (qx - x0).astype(np.float32), (qy - y0).astype(np.float32), cv2.INTER_LINEAR,
+                           borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        return pm, al
+
     def draw(self, angle, tip_angle, motion, i, rig_body, carry=None):
+        if self.puppet is not None:
+            return self.draw_puppet(motion, i)
         x0, y0, x1, y1 = self.box
         head_moves = motion is not None and self.on_head
         torso_moves = motion is not None and self.on_torso
@@ -768,6 +805,7 @@ def main():
     ap.add_argument("--say", default=None, help="a line she speaks (mouth flaps by syllable), e.g. \"I'm fine. Your move.\"")
     ap.add_argument("--say-at", type=float, default=1.0, help="when she starts speaking (seconds)")
     ap.add_argument("--mouth-track", default=None, help="JSON [[seconds, state], ...] to drive the mouth directly")
+    ap.add_argument("--puppet-track", default=None, help="JSON [[seconds, {param: value}], ...] for a puppet face")
     ap.add_argument("--pose", default=None, help="pose file under rig/ (default: the index's pose), e.g. poses/cardigan_front.json")
     args = ap.parse_args()
 
@@ -821,6 +859,19 @@ def main():
     if frames is not None and frames.blinks:
         starts = [b[0] for b in frames.blinks if b[0] < args.seconds]
         print(f"  blinks: {len(starts)} at " + ", ".join(f"{t:.2f}" for t in starts) + " s")
+    pups = [L for L in layers if L.puppet is not None]
+    if pups:                                       # blink, talk and the expression track -> face parameters
+        import puppet as _P
+        nf = int(args.seconds * args.fps)
+        track = json.load(open(args.puppet_track)) if args.puppet_track else None
+        eye_st = states.get("eyes") if states else None
+        mouth_st = states.get("mouth") if states else None
+        if args.motion == "off":
+            track = None
+        params = _P.frame_params(track, nf, args.fps, eye_st, mouth_st)
+        for L in pups:
+            L.track = params
+        print(f"  puppet face: {len(params)} frames of parameters" + (f" from {args.puppet_track}" if track else ""))
     for i in range(int(args.seconds * args.fps)):
         drawn = render_layers(layers, angles, frames, i, rig_body, states)
         tiles = [np.clip(composite(drawn, np.array(bgs[name][::-1], np.float32), view), 0, 255).astype(np.uint8)

@@ -1,0 +1,446 @@
+{
+  "about": "PUPPET (Phase B, cardigan): the cardigan rig with its face as a parameter-driven puppet (tools/puppet.py, parts from tools/face_cut.py) instead of blink, mouth and expression patches. Everything else (hair, accessories, body, physics) is the approved cardigan rig unchanged. The original pose (cardigan_front.json) stays as is.",
+  "outfit": "cardigan",
+  "canvas": [
+    1024,
+    1536
+  ],
+  "layers": [
+    {
+      "id": "body",
+      "file": "outfits/cardigan/face/base.png",
+      "label": "The cardigan face layer with its moving features lifted off (tools/face_cut.py; PLACEHOLDER fill until the approved paid fills)"
+    },
+    {
+      "id": "face",
+      "puppet": "cardigan",
+      "parent": "head",
+      "label": "Puppet face: ears, blush, eyes, lids, brows, mouth (tools/puppet.py)",
+      "puppet_skip": [
+        "brows"
+      ]
+    },
+    {
+      "id": "acc_bow_tail_r",
+      "file": "outfits/cardigan/acc_bow_tail_r.png",
+      "label": "Bow, her right tail: soft, swings about the knot.",
+      "parent": "torso",
+      "pivot": [
+        530,
+        503
+      ],
+      "bend": {
+        "start": 3,
+        "length": 64,
+        "curve": 1.25
+      }
+    },
+    {
+      "id": "acc_bow_tail_l",
+      "file": "outfits/cardigan/acc_bow_tail_l.png",
+      "label": "Bow, her left tail: soft, swings about the knot.",
+      "parent": "torso",
+      "pivot": [
+        547,
+        503
+      ],
+      "bend": {
+        "start": 3,
+        "length": 64,
+        "curve": 1.25
+      }
+    },
+    {
+      "id": "acc_bow_loop_r",
+      "file": "outfits/cardigan/acc_bow_loop_r.png",
+      "label": "Bow, her right loop: stiffer than the tails.",
+      "parent": "torso",
+      "pivot": [
+        525,
+        492
+      ],
+      "bend": {
+        "start": 3,
+        "length": 54,
+        "curve": 1.2
+      }
+    },
+    {
+      "id": "acc_bow_loop_l",
+      "file": "outfits/cardigan/acc_bow_loop_l.png",
+      "label": "Bow, her left loop: stiffer than the tails.",
+      "parent": "torso",
+      "pivot": [
+        552,
+        492
+      ],
+      "bend": {
+        "start": 3,
+        "length": 54,
+        "curve": 1.2
+      }
+    },
+    {
+      "id": "acc_bow_knot",
+      "file": "outfits/cardigan/acc_bow_knot.png",
+      "label": "Bow knot: anchored to the collar.",
+      "parent": "torso",
+      "anchor": [
+        538.5,
+        492
+      ]
+    },
+    {
+      "id": "acc_pendant",
+      "file": "outfits/cardigan/acc_pendant.png",
+      "label": "Eight-point star pendant: rigid, hangs from its bail on the chain.",
+      "parent": "torso",
+      "pivot": [
+        535.7,
+        581.0
+      ],
+      "rigid": true
+    },
+    {
+      "id": "acc_satchel",
+      "file": "outfits/cardigan/acc_satchel.png",
+      "label": "Satchel: rigid, hangs from the ring where the strap hooks on; behind her right arm.",
+      "parent": "torso",
+      "pivot": [
+        316.5,
+        1031.0
+      ],
+      "rigid": true
+    },
+    {
+      "id": "acc_tassel_red",
+      "file": "outfits/cardigan/acc_tassel_red.png",
+      "label": "Red tassel: rigid cap, soft strands; hangs from the satchel's buckle.",
+      "parent": "torso",
+      "pivot": [
+        179.0,
+        1141.0
+      ],
+      "bend": {
+        "start": 40,
+        "length": 150,
+        "curve": 1.3
+      },
+      "hangs_from": "acc_satchel",
+      "hangs_from_pivot": [
+        316.5,
+        1031.0
+      ]
+    },
+    {
+      "id": "acc_tassel_cream",
+      "file": "outfits/cardigan/acc_tassel_cream.png",
+      "label": "Cream tassel: rigid clasp and cap, soft strands; hangs from the satchel.",
+      "parent": "torso",
+      "pivot": [
+        316.0,
+        1089.0
+      ],
+      "bend": {
+        "start": 80,
+        "length": 110,
+        "curve": 1.3
+      },
+      "hangs_from": "acc_satchel",
+      "hangs_from_pivot": [
+        316.5,
+        1031.0
+      ]
+    },
+    {
+      "id": "occ_strap_end",
+      "file": "outfits/cardigan/occ_strap_end.png",
+      "label": "Occluder: the strap's end, in front of the satchel where it hooks on (static, from the master)."
+    },
+    {
+      "id": "occ_arm_r",
+      "file": "outfits/cardigan/occ_arm_r.png",
+      "label": "Occluder: her right forearm and hand, in front of the satchel and tassels (static, from the master)."
+    },
+    {
+      "id": "hair_side_tuft_r",
+      "file": "outfits/cardigan/hair_side_tuft_r.png",
+      "parent": "head",
+      "label": "Hair: her right side tuft",
+      "pivot": [
+        395,
+        182
+      ],
+      "bend": {
+        "start": 15,
+        "length": 265,
+        "curve": 1.6
+      }
+    },
+    {
+      "id": "hair_side_tuft_l",
+      "file": "outfits/cardigan/hair_side_tuft_l.png",
+      "parent": "head",
+      "label": "Hair: her left side tuft",
+      "pivot": [
+        655,
+        176
+      ],
+      "bend": {
+        "start": 15,
+        "length": 250,
+        "curve": 1.6
+      }
+    },
+    {
+      "id": "hair_front_lock_r",
+      "file": "outfits/cardigan/hair_front_lock_r.png",
+      "parent": "head",
+      "label": "Hair: her right front lock",
+      "pivot": [
+        425,
+        208
+      ],
+      "bend": {
+        "start": 10,
+        "length": 145,
+        "curve": 1.5
+      }
+    },
+    {
+      "id": "hair_front_lock_l",
+      "file": "outfits/cardigan/hair_front_lock_l.png",
+      "parent": "head",
+      "label": "Hair: her left front lock",
+      "pivot": [
+        619,
+        208
+      ],
+      "bend": {
+        "start": 10,
+        "length": 155,
+        "curve": 1.5
+      }
+    },
+    {
+      "id": "acc_earring_r",
+      "file": "outfits/cardigan/acc_earring_r.png",
+      "label": "Her right earring: rigid, hangs from the earlobe.",
+      "parent": "head",
+      "pivot": [
+        430.5,
+        340.0
+      ],
+      "rigid": true
+    },
+    {
+      "id": "acc_earring_l",
+      "file": "outfits/cardigan/acc_earring_l.png",
+      "label": "Her left earring: rigid, hangs from the earlobe.",
+      "parent": "head",
+      "pivot": [
+        615.0,
+        322.0
+      ],
+      "rigid": true
+    },
+    {
+      "id": "hair_over_earring_r_front_lock_r",
+      "file": "outfits/cardigan/hair_over_earring_r_front_lock_r.png",
+      "parent": "head",
+      "follows": "hair_front_lock_r",
+      "label": "The bit of hair: her right front lock over her right earring's hook: drawn above the earring, moves with its piece",
+      "pivot": [
+        425,
+        208
+      ],
+      "bend": {
+        "start": 10,
+        "length": 145,
+        "curve": 1.5
+      }
+    },
+    {
+      "id": "hair_over_earring_r_side_tuft_r",
+      "file": "outfits/cardigan/hair_over_earring_r_side_tuft_r.png",
+      "parent": "head",
+      "follows": "hair_side_tuft_r",
+      "label": "The bit of hair: her right side tuft over her right earring's hook: drawn above the earring, moves with its piece",
+      "pivot": [
+        395,
+        182
+      ],
+      "bend": {
+        "start": 15,
+        "length": 265,
+        "curve": 1.6
+      }
+    },
+    {
+      "id": "hair_over_earring_l_front_lock_l",
+      "file": "outfits/cardigan/hair_over_earring_l_front_lock_l.png",
+      "parent": "head",
+      "follows": "hair_front_lock_l",
+      "label": "The bit of hair: her left front lock over her left earring's hook: drawn above the earring, moves with its piece",
+      "pivot": [
+        619,
+        208
+      ],
+      "bend": {
+        "start": 10,
+        "length": 155,
+        "curve": 1.5
+      }
+    },
+    {
+      "id": "hair_bangs_center",
+      "file": "outfits/cardigan/face/hair_bangs_center.png",
+      "parent": "head",
+      "label": "Hair: bangs, with the strands that cross her brows (the puppet's copy without the brows' ink; tools/face_fixes.py)",
+      "pivot": [
+        532,
+        110
+      ],
+      "bend": {
+        "start": 25,
+        "length": 185,
+        "curve": 1.6
+      },
+      "tip_bend": {
+        "from": 0.45,
+        "curve": 1.4
+      }
+    },
+    {
+      "id": "face_brows",
+      "puppet": "cardigan",
+      "puppet_only": "brows",
+      "parent": "head",
+      "label": "The brows, above the hair that crosses them (her art draws them over the bangs)"
+    },
+    {
+      "id": "hair_ahoge",
+      "file": "outfits/cardigan/hair_ahoge.png",
+      "parent": "head",
+      "label": "Hair: ahoge",
+      "pivot": [
+        500,
+        62
+      ],
+      "bend": {
+        "start": 0,
+        "length": 250,
+        "curve": 1.2
+      }
+    }
+  ],
+  "body": {
+    "about": "Measured on the cardigan master (rig/body/body.json says how much it moves). The head (face, hair pieces, earrings) is rigid on its neck; the torso carries the breath fully above full_above_y and fades to nothing at still_below_y.",
+    "head": {
+      "neck_point": [
+        532,
+        425
+      ],
+      "chin_y": 412,
+      "hair_end_y": 470,
+      "neck_x": [
+        462,
+        605
+      ],
+      "blend_px": 70,
+      "side_blend_px": 60
+    },
+    "torso": {
+      "full_above_y": 470,
+      "still_below_y": 1060,
+      "hip_pivot": [
+        515,
+        1100
+      ]
+    },
+    "shoulders": {
+      "points": [
+        [
+          335,
+          520
+        ],
+        [
+          722,
+          520
+        ]
+      ],
+      "radius_px": 85
+    }
+  },
+  "views": {
+    "head": [
+      180,
+      0,
+      860,
+      680
+    ],
+    "upper": [
+      112,
+      0,
+      912,
+      1120
+    ],
+    "full": [
+      64,
+      0,
+      960,
+      1536
+    ],
+    "face": [
+      380,
+      180,
+      680,
+      406
+    ],
+    "lowerface": [
+      440,
+      320,
+      620,
+      410
+    ]
+  },
+  "validation": {
+    "about": "tools/validate_assets.py",
+    "master": "base/base_cardigan.png",
+    "solid_below_y": 520,
+    "attachments": [
+      {
+        "piece": "acc_pendant",
+        "to": "body",
+        "to_mask": "tools/masks/cardigan_chain.png",
+        "what": "its bail on the necklace chain",
+        "within_px": 3
+      },
+      {
+        "piece": "acc_satchel",
+        "to": "occ_strap_end",
+        "what": "its ring on the strap",
+        "within_px": 3
+      },
+      {
+        "piece": "acc_tassel_red",
+        "to": "acc_satchel",
+        "what": "its link on the satchel's buckle",
+        "within_px": 3
+      },
+      {
+        "piece": "acc_tassel_cream",
+        "to": "acc_satchel",
+        "what": "its clasp on the satchel",
+        "within_px": 3
+      }
+    ]
+  },
+  "status": "draft",
+  "view": [
+    180,
+    0,
+    860,
+    680
+  ]
+}

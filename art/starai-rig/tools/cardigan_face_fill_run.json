@@ -1,0 +1,22 @@
+{
+  "model": "gpt-image-2",
+  "quality": "medium",
+  "pieces": [
+    {
+      "piece": "cardigan_fill_skin",
+      "file": "outfits/cardigan/face/fill_skin_raw.png",
+      "regions": "tools/masks/cardigan_fill_skin.png"
+    },
+    {
+      "piece": "cardigan_fill_sockets",
+      "file": "outfits/cardigan/face/fill_sockets_raw.png",
+      "regions": "tools/masks/cardigan_fill_sockets.png"
+    },
+    {
+      "piece": "cardigan_fill_whites",
+      "file": "outfits/cardigan/face/fill_whites_raw.png",
+      "regions": "tools/masks/cardigan_fill_whites.png"
+    }
+  ],
+  "errors": []
+}

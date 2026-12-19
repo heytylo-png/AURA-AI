@@ -1,0 +1,12 @@
+[[0.0, {}],
+ [0.8, {"gaze_x": 0, "gaze_y": 0}],
+ [1.4, {"gaze_x": -0.9, "gaze_y": 0.1}],
+ [2.4, {"gaze_x": -0.9}],
+ [3.0, {"gaze_x": 0.8, "gaze_y": -0.3, "brow_raise_l": 0.0, "brow_inner_r": 0.0}],
+ [3.8, {"gaze_x": 0.2, "gaze_y": 0, "brow_raise_l": 0.9, "brow_inner_r": -0.5, "mouth_corner_l": 0.0}],
+ [5.0, {"brow_raise_l": 0.9, "mouth_corner_l": 0.9, "gaze_x": 0.0}],
+ [6.4, {"brow_raise_l": 0.9, "mouth_corner_l": 0.9, "brow_inner_r": -0.5, "mouth_form": 0, "eye_smile_r": 0, "eye_smile_l": 0, "brow_inner_l": 0, "blush": 0}],
+ [7.4, {"brow_raise_l": 0.1, "mouth_corner_l": 0.0, "brow_inner_r": 0.7, "brow_inner_l": 0.7, "mouth_form": 0.9, "eye_smile_r": 0.55, "eye_smile_l": 0.55, "blush": 0.5}],
+ [9.0, {"gaze_x": -0.5, "gaze_y": 0.4}],
+ [10.2, {"gaze_x": 0.4, "gaze_y": 0.0, "brow_raise_l": 0.1, "brow_inner_r": 0.7, "brow_inner_l": 0.7, "mouth_form": 0.9, "eye_smile_r": 0.55, "eye_smile_l": 0.55, "blush": 0.5}],
+ [11.4, {"gaze_x": 0.0, "brow_raise_l": 0, "brow_inner_r": 0, "brow_inner_l": 0, "mouth_form": 0, "eye_smile_r": 0, "eye_smile_l": 0, "blush": 0}]]
