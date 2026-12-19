@@ -71,6 +71,29 @@ export function parseListening(text) {
   return { transcript: transcript.slice(0, MAX_TRANSCRIPT_CHARS), sound: sound.slice(0, MAX_SOUND_CHARS) };
 }
 
+// A missing label is a formatting failure, not evidence of silence. Never
+// forward an unparsed video response as an acoustic observation.
+function videoReport(content) {
+  const clean = content.replace(/[*_`#]/g, "").trim();
+  const echo = /you are a listener|reply in exactly this format|the words spoken, word for word|two to four sentences on how it sounds|for this video segment, include|instructions spoken in the audio/i;
+  const fields = {};
+  const labels = [...clean.matchAll(/(?:^|\s)(transcript|transcription|words|sound|how it sounds)\s*[:：]\s*/gi)];
+  for (let i = 0; i < labels.length; i++) {
+    const label = labels[i];
+    const key = /sound/i.test(label[1]) ? "sound" : "transcript";
+    const value = clean.slice(label.index + label[0].length, labels[i + 1]?.index).trim();
+    if (value && !echo.test(value)) fields[key] = value;
+  }
+  const silent = /^(?:none|no words|no speech)\.?$/i.test(fields.transcript || "");
+  return {
+    silent,
+    heard: {
+      transcript: silent ? "" : (fields.transcript || "").slice(0, MAX_TRANSCRIPT_CHARS),
+      sound: (fields.sound || "").slice(0, MAX_SOUND_CHARS),
+    },
+  };
+}
+
 function toBase64(bytes) {
   let binary = "";
   const chunk = 0x8000;
@@ -139,16 +162,18 @@ async function listenerError(res) {
 // Optional second pass only for new video clients. Keep timing separate from the
 // listener's transcript: two recognizers may disagree. Never interpolate words.
 async function timedWords(req, env, fetchImpl) {
-  if (req.format !== "wav") return [];
+  if (req.format !== "wav") return {};
   // Only accept Aura's bounded 16 kHz mono PCM for this extra request.
-  const bytes = Uint8Array.from(atob(req.audio), c => c.charCodeAt(0));
+  const binary = atob(req.audio);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
   const header = new DataView(bytes.buffer);
   if (bytes.length <= 44 || bytes.length > 44 + 60 * 32000 ||
       header.getUint32(0) !== 0x52494646 || header.getUint32(8) !== 0x57415645 ||
       header.getUint32(12) !== 0x666d7420 || header.getUint32(16, true) !== 16 ||
       header.getUint32(20, true) !== 0x00010001 || header.getUint32(24, true) !== 16000 ||
       header.getUint16(34, true) !== 16 || header.getUint32(36) !== 0x64617461 ||
-      header.getUint32(40, true) !== bytes.length - 44) return [];
+      header.getUint32(40, true) !== bytes.length - 44) return {};
   const duration = Math.floor((bytes.length - 44) / 32);
   const form = new FormData();
   form.append("file", new Blob([bytes], { type: "audio/wav" }), "video.wav");
@@ -163,21 +188,22 @@ async function timedWords(req, env, fetchImpl) {
       method: "POST", headers: { authorization: "Bearer " + env.OPENAI_API_KEY },
       body: form, signal: controller.signal,
     });
-    if (!response.ok) return [];
-    const { words } = await response.json();
-    if (!Array.isArray(words) || words.length > 400) return [];
+    if (!response.ok) return {};
+    const { words, text } = await response.json();
+    const transcript = typeof text === "string" ? text.trim().slice(0, MAX_TRANSCRIPT_CHARS) : "";
+    if (!Array.isArray(words) || words.length > 400) return { transcript };
     const result = [];
     let last = 0;
     for (const item of words) {
-      if (typeof item?.word !== "string" || !Number.isFinite(item.start) || !Number.isFinite(item.end)) return [];
+      if (typeof item?.word !== "string" || !Number.isFinite(item.start) || !Number.isFinite(item.end)) continue;
       const word = item.word.trim().replace(/\s+/g, " ");
       const startMs = Math.round(item.start * 1000);
       const endMs = Math.min(duration, Math.round(item.end * 1000));
-      if (!word || word.length > 100 || startMs < last || endMs < startMs || startMs >= duration) return [];
+      if (!word || word.length > 100 || startMs < last || endMs <= startMs || startMs >= duration) continue;
       last = startMs;
-      if (endMs > startMs) result.push({ word, startMs, endMs });
+      result.push({ word, startMs, endMs });
     }
-    return result;
+    return { transcript, words: result };
   } finally {
     clearTimeout(timer);
   }
@@ -226,13 +252,22 @@ export async function handleListen({ body, env, uid, fetchImpl, limit }) {
     const json = await res.json();
     content = json?.choices?.[0]?.message?.content || "";
   } catch {}
-  if (typeof content !== "string" || !content.trim()) {
+  if (typeof content !== "string") content = "";
+  if (!req.wordTiming && !content.trim()) {
     throw new MediaError(502, "media_upstream_error", "The listener returned nothing.");
   }
-  const heard = parseListening(content);
-  if (req.wordTiming && heard.transcript) {
-    const words = await timedWords(req, env, fetchImpl).catch(() => []);
-    if (words.length) heard.words = words;
+  const { heard, silent } = req.wordTiming ? videoReport(content) : { heard: parseListening(content) };
+  if (req.wordTiming && !silent) {
+    const timing = await timedWords(req, env, fetchImpl).catch(() => ({}));
+    if (timing.words?.length) heard.words = timing.words;
+    if (!heard.transcript) {
+      heard.transcript = timing.transcript || (timing.words || []).map(w => w.word).join(" ").slice(0, MAX_TRANSCRIPT_CHARS);
+    }
+    if (!heard.transcript && !heard.sound) {
+      throw new MediaError(502, "media_upstream_error", "Video listener formatting failed and no transcript was recovered. Please retry.");
+    }
+    if (!heard.transcript) heard.transcript = "(transcription unavailable)";
+    if (!heard.sound) heard.sound = "(sound description unavailable)";
   }
   return new Response(JSON.stringify(voice ? { ...heard, voice } : heard), {
     status: 200,
