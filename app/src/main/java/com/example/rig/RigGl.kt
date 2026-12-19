@@ -158,8 +158,13 @@ class RigGlRenderer {
     /**
      * Draws [outfit] in [motion] into the bound framebuffer ([width] x [height] px), the canvas rect [view] scaled
      * to fit and centred; [alpha] fades the whole figure. Returns the scale (screen px per canvas px).
+     * [clothShift] (tests only) draws just the body, each pixel holding its cloth shift instead of colour (see
+     * RigShaders.LAYER_FRAG).
      */
-    fun draw(outfit: RigGlOutfit, motion: RigMotion, view: IntArray, width: Int, height: Int, alpha: Float = 1f): Float {
+    fun draw(
+        outfit: RigGlOutfit, motion: RigMotion, view: IntArray, width: Int, height: Int, alpha: Float = 1f,
+        clothShift: Boolean = false,
+    ): Float {
         val vw = (view[2] - view[0]).toFloat()
         val vh = (view[3] - view[1]).toFloat()
         val s = min(width / vw, height / vh)
@@ -179,11 +184,17 @@ class RigGlRenderer {
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, outfit.vbo)
         GLES30.glEnableVertexAttribArray(0)
         GLES30.glVertexAttribPointer(0, 2, GLES30.GL_FLOAT, false, 0, 0)
-        GLES30.glEnable(GLES30.GL_BLEND)
-        GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)    // premultiplied
+        GLES30.glUniform1i(loc("uDebug"), if (clothShift) 1 else 0)
+        if (clothShift) {
+            GLES30.glDisable(GLES30.GL_BLEND)
+        } else {
+            GLES30.glEnable(GLES30.GL_BLEND)
+            GLES30.glBlendFunc(GLES30.GL_ONE, GLES30.GL_ONE_MINUS_SRC_ALPHA)    // premultiplied
+        }
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
 
         outfit.pose.layers.forEachIndexed { i, l ->
+            if (clothShift && l.id != "body") return@forEachIndexed
             if (l.stateGroup != null && motion.state(l.stateGroup) != l.stateName) return@forEachIndexed
             val isBody = l.id == "body"
             GLES30.glUniform1i(loc("uBody"), if (isBody) 1 else 0)
@@ -194,6 +205,7 @@ class RigGlRenderer {
             GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, i * 4, 4)
         }
         GLES30.glBindVertexArray(0)
+        if (clothShift) GLES30.glUniform1i(loc("uDebug"), 0)
         return s
     }
 

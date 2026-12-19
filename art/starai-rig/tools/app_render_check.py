@@ -278,6 +278,15 @@ def main():
                 with open(os.path.join(OUT, key + ".json"), "w") as f:
                     json.dump(dict(st, outfit=outfit), f)
                 Image.fromarray(np.clip(np.rint(ref * 255), 0, 255).astype(np.uint8), "RGBA").save(os.path.join(OUT, key + ".png"))
+                if cloth_tex is not None:
+                    # the shader's cloth shift for every pixel of the cloth box, in 1/16 px (int32, little-endian,
+                    # deflated): RigGpuTest.theCoatShiftsLikeTheReference compares the GPU's shift with it
+                    cx0, cy0, cx1, cy1 = app_pose["cloth"]["box"]
+                    cgy, cgx = np.mgrid[cy0:cy1, cx0:cx1].astype(np.float64)
+                    shift = cloth_offset(cgx, cgy, app_pose["cloth"], *cloth_tex, st)
+                    q = np.floor(shift * 16 + 0.5).astype("<i4")
+                    with open(os.path.join(OUT, key + "_cloth.z"), "wb") as f:
+                        f.write(zlib.compress(q.tobytes(), 9))
     print(f"reference frames written to {os.path.relpath(OUT, REPO)}")
 
 
