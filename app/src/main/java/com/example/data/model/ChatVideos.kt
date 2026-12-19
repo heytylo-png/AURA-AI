@@ -125,7 +125,14 @@ object ChatVideos {
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             val times = frameTimes(duration)
             val edge = longEdgeFor(times.size)
-            val frames = times.mapNotNull { t -> frameAt(retriever, t, edge)?.let { Frame(t, toJpeg(it, edge)) } }
+            val frames = times.mapNotNull { t ->
+                val bitmap = frameAt(retriever, t, edge) ?: return@mapNotNull null
+                try {
+                    Frame(t, toJpeg(bitmap, edge))
+                } finally {
+                    bitmap.recycle()
+                }
+            }
             if (frames.isEmpty()) throw IllegalArgumentException("Couldn't read any pictures from that video.")
             // Some phones and formats don't report HAS_AUDIO, so also look for an audio track directly.
             val hasSound = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes" || hasAudioTrack(file)
@@ -161,7 +168,7 @@ object ChatVideos {
             val edge = longEdgeFor(times.size)
             return times.mapNotNull { time ->
                 check()
-                val bitmap = frameAt(retriever, time, edge, MediaMetadataRetriever.OPTION_CLOSEST)
+                val bitmap = frameAt(retriever, time, edge)
                     ?: return@mapNotNull null
                 try {
                     Frame(time, toJpeg(bitmap, edge))
@@ -174,8 +181,9 @@ object ChatVideos {
         }
     }
 
-    private fun frameAt(retriever: MediaMetadataRetriever, timeMs: Long, longEdge: Int,
-                        option: Int = MediaMetadataRetriever.OPTION_CLOSEST_SYNC): Bitmap? = runCatching {
+    private fun frameAt(retriever: MediaMetadataRetriever, timeMs: Long, longEdge: Int): Bitmap? = runCatching {
+        // Sparse keyframes can repeat a pose for seconds. Decode the nearest frame for both chat and library.
+        val option = MediaMetadataRetriever.OPTION_CLOSEST
         val us = timeMs * 1000
         val w = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
         val h = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
