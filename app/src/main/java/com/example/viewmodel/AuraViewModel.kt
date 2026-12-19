@@ -59,6 +59,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 
 class AuraViewModel @JvmOverloads constructor(
     application: Application,
@@ -2052,6 +2053,13 @@ class AuraViewModel @JvmOverloads constructor(
                 }
 
                 val references = referencesFor(text)
+                val sentFrames = video?.let { prepared ->
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        val videos = com.example.data.model.ChatVideos
+                        videos.chatFrames(prepared, videos.file(getApplication(), imageNames.last()),
+                            videoSound, images.size + references.size) { ensureActive() }
+                    }
+                }.orEmpty()
                 val memories = memoryRepository.getActiveMemories()
                 val projects = projectRepository.getAllProjectsSnapshot()
                 val sharedNotebook = if ((full || _shareNotebook.value) && !summarize) notebookDao.getAll() else emptyList()
@@ -2082,12 +2090,12 @@ class AuraViewModel @JvmOverloads constructor(
                     allowLinkReading = linkReading.value && !summarize,
                     allowMedia = mediaGeneration.value && !summarize,
                     allowLibrarySave = imageNames.isNotEmpty(),
-                    images = images.map { it.jpeg } + video?.frames.orEmpty().map { it.jpeg },
-                    videoFrames = video?.frames?.size ?: 0,
+                    images = images.map { it.jpeg } + sentFrames.map { it.jpeg },
+                    videoFrames = sentFrames.size,
                     videoSound = video != null && videoSound != null,
                     attachmentNote = listOfNotNull(
-                        video?.let {
-                            com.example.data.model.ChatVideos.noteForClaude(it.durationMs, it.frames, picturesBefore = images.size + references.size, sound = videoSound)
+                        video?.takeIf { sentFrames.isNotEmpty() }?.let {
+                            com.example.data.model.ChatVideos.noteForClaude(it.durationMs, sentFrames, picturesBefore = images.size + references.size, sound = videoSound)
                         },
                         programNote,
                         audio?.let { com.example.data.model.ChatAudio.noteForClaude(it) }

@@ -58,7 +58,7 @@ export function validateListenBody(body) {
   if (!BASE64_DATA.test(audio)) throw new MediaError(400, "invalid_request", "audio must be base64.");
   const format = body?.format;
   if (!LISTEN_FORMATS.includes(format)) throw new MediaError(400, "invalid_request", "format must be wav or mp3.");
-  return { voiceSample: false, audio, format, timeline: body.timeline === true };
+  return { voiceSample: false, audio, format, timeline: body.timeline === true, wordTiming: body.timeline === true && body.wordTiming === true };
 }
 
 /** Splits the listener's reply into its transcript and sound description, capped. */
@@ -136,6 +136,53 @@ async function listenerError(res) {
   return new MediaError(res.status === 403 ? 502 : res.status, "media_upstream_error", detail);
 }
 
+// Optional second pass only for new video clients. Keep timing separate from the
+// listener's transcript: two recognizers may disagree. Never interpolate words.
+async function timedWords(req, env, fetchImpl) {
+  if (req.format !== "wav") return [];
+  // Only accept Aura's bounded 16 kHz mono PCM for this extra request.
+  const bytes = Uint8Array.from(atob(req.audio), c => c.charCodeAt(0));
+  const header = new DataView(bytes.buffer);
+  if (bytes.length <= 44 || bytes.length > 44 + 60 * 32000 ||
+      header.getUint32(0) !== 0x52494646 || header.getUint32(8) !== 0x57415645 ||
+      header.getUint32(12) !== 0x666d7420 || header.getUint32(16, true) !== 16 ||
+      header.getUint32(20, true) !== 0x00010001 || header.getUint32(24, true) !== 16000 ||
+      header.getUint16(34, true) !== 16 || header.getUint32(36) !== 0x64617461 ||
+      header.getUint32(40, true) !== bytes.length - 44) return [];
+  const duration = Math.floor((bytes.length - 44) / 32);
+  const form = new FormData();
+  form.append("file", new Blob([bytes], { type: "audio/wav" }), "video.wav");
+  // Replace this adapter before whisper-1 retires on 2027-02-26.
+  form.append("model", "whisper-1");
+  form.append("response_format", "verbose_json");
+  form.append("timestamp_granularities[]", "word");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const response = await fetchImpl(OPENAI_URL + "/audio/transcriptions", {
+      method: "POST", headers: { authorization: "Bearer " + env.OPENAI_API_KEY },
+      body: form, signal: controller.signal,
+    });
+    if (!response.ok) return [];
+    const { words } = await response.json();
+    if (!Array.isArray(words) || words.length > 400) return [];
+    const result = [];
+    let last = 0;
+    for (const item of words) {
+      if (typeof item?.word !== "string" || !Number.isFinite(item.start) || !Number.isFinite(item.end)) return [];
+      const word = item.word.trim().replace(/\s+/g, " ");
+      const startMs = Math.round(item.start * 1000);
+      const endMs = Math.min(duration, Math.round(item.end * 1000));
+      if (!word || word.length > 100 || startMs < last || endMs < startMs || startMs >= duration) return [];
+      last = startMs;
+      if (endMs > startMs) result.push({ word, startMs, endMs });
+    }
+    return result;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** POST /v1/listen for a signed-in, allowed user (the OpenAI key is already known to be set). */
 export async function handleListen({ body, env, uid, fetchImpl, limit }) {
   const req = validateListenBody(body);
@@ -162,7 +209,7 @@ export async function handleListen({ body, env, uid, fetchImpl, limit }) {
           content: [
             { type: "text", text: LISTEN_INSTRUCTIONS + (req.timeline ?
               " For this video segment, include approximate clip-relative timestamps (0:00 is the beginning of the supplied audio) " +
-              "in the SOUND lines for important audible events or changes, and in the transcript where possible. " +
+              "in the SOUND lines for important audible events or changes, leave the transcript free of timestamps. " +
               "Do not invent timestamps, song titles, or events. Report uncertainty." : "") },
             { type: "input_audio", input_audio: { data: audio, format } },
           ],
@@ -183,6 +230,10 @@ export async function handleListen({ body, env, uid, fetchImpl, limit }) {
     throw new MediaError(502, "media_upstream_error", "The listener returned nothing.");
   }
   const heard = parseListening(content);
+  if (req.wordTiming && heard.transcript) {
+    const words = await timedWords(req, env, fetchImpl).catch(() => []);
+    if (words.length) heard.words = words;
+  }
   return new Response(JSON.stringify(voice ? { ...heard, voice } : heard), {
     status: 200,
     headers: { "content-type": "application/json", "cache-control": "no-store" },
