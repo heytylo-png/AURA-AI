@@ -100,6 +100,8 @@ def export_outfit(outfit, pose_file, index, physics, keys):
     R.attach_levers(pose, layers)
     exported, total, worst = [], 0, 0.0
     for spec, L in zip(pose["layers"], layers):
+        if "tone" in spec:          # talking shapes with an expression's curl: the app draws expressions in stage 2b
+            continue
         src = np.array(Image.open(os.path.join(ROOT, spec["file"])).convert("RGBA"))
         box = crop_box(src[..., 3])
         if box is None:
