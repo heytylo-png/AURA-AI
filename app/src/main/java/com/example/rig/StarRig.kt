@@ -49,6 +49,27 @@ class StarMotionPrefs private constructor(context: Context) {
     val motion: StateFlow<String> = _motion.asStateFlow()
     private val _showStats = MutableStateFlow(prefs.getBoolean(KEY_STATS, false))
     val showStats: StateFlow<Boolean> = _showStats.asStateFlow()
+    private val _gpuTimers = MutableStateFlow(prefs.getBoolean("gpu_timers", false))
+    val gpuTimers: StateFlow<Boolean> = _gpuTimers.asStateFlow()
+    private val _deterministicProfile = MutableStateFlow(prefs.getBoolean("deterministic_profile", false))
+    val deterministicProfile: StateFlow<Boolean> = _deterministicProfile.asStateFlow()
+    private val _lastIdleProfile = MutableStateFlow<String?>(null)
+    val lastIdleProfile: StateFlow<String?> = _lastIdleProfile.asStateFlow()
+    internal fun publishIdleProfile(report: String) { _lastIdleProfile.value = report }
+    private val _lastAvatarSize = MutableStateFlow<Pair<Int, Int>?>(null)
+    internal val lastAvatarSize: StateFlow<Pair<Int, Int>?> = _lastAvatarSize.asStateFlow()
+    internal fun recordAvatarSize(w: Int, h: Int) {
+        if (w > 0 && h > 0) _lastAvatarSize.value = w to h
+    }
+    fun setDeterministicProfile(on: Boolean) {
+        prefs.edit().putBoolean("deterministic_profile", on).apply()
+        _deterministicProfile.value = on
+    }
+
+    fun setGpuTimers(on: Boolean) {
+        prefs.edit().putBoolean("gpu_timers", on).apply()
+        _gpuTimers.value = on
+    }
 
     fun setMotion(value: String) {
         require(value in listOf(FULL, GENTLE, STILL))

@@ -37,7 +37,7 @@ jobs:
           packages: platform-tools
 
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
 
       # The Gradle version comes from gradle/wrapper/gradle-wrapper.properties, so an update to
       # it (by hand or by Dependabot) is what CI builds with.
@@ -107,7 +107,24 @@ jobs:
           AURA_KEYSTORE_PASSWORD: ${{ github.event_name == 'pull_request' && 'android' || secrets.AURA_KEYSTORE_PASSWORD }}
           # Claude relay address; empty for PR builds (secrets are not available there).
           AURA_RELAY_URL: ${{ github.event_name != 'pull_request' && secrets.AURA_RELAY_URL || '' }}
-        run: gradle --no-daemon :app:assembleDebug
+          RIG_PROFILE_SANDBOX: ${{ github.event_name == 'pull_request' && github.head_ref == 'nova/stage0a-baseline-tracing' }}
+        run: |
+          if [ "$RIG_PROFILE_SANDBOX" = "true" ]; then
+            gradle --no-daemon -Paura.rigProfileSandbox :app:assembleDebug
+          else
+            gradle --no-daemon :app:assembleDebug
+          fi
+
+      # Diagnostic PR APK: temporary signing, separate applicationId and no backend secrets.
+      # It is deliberately not the stable-key main APK and never published to latest-debug.
+      - name: Upload isolated rig profile APK
+        if: github.event_name == 'pull_request' && github.head_ref == 'nova/stage0a-baseline-tracing'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: aura-rig-profile-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
 
       # Also kept for manual runs, so a branch can be tried on the phone (same signing key) before
       # it is merged. Only main builds are published to the fixed "latest" link below.

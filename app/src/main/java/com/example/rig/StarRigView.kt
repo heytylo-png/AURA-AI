@@ -22,7 +22,7 @@ import kotlin.random.Random
 /** Frame timing over the last second, for the on-screen readout and the performance test. */
 data class RigStats(
     val fps: Float,
-    /** CPU time to step the motion and issue the draw (ms), average and worst */
+    /** Legacy elapsed frame latency including EGL swap (ms), average and worst; not CPU time. */
     val drawMsAvg: Float,
     val drawMsMax: Float,
     /** time between frames (ms), 95th percentile */
@@ -62,6 +62,28 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
     // ---- GL-thread state ----
     private var egl: Egl? = null
     private var renderer: RigGlRenderer? = null
+    // Latched at view creation; a new view is required to change profiling mode.
+    private val gpuTimingRequested = StarMotionPrefs.get(context).gpuTimers.value
+    private val profileClock = if (StarMotionPrefs.get(context).deterministicProfile.value) RigProfilingClock() else null
+    private var gpuQueries: GpuQueryPool? = null
+    private var gpuSampleCount = 0L
+    private var gpuDroppedClosed = 0L
+    private var gpuInvalidatedClosed = 0L
+    private val motionPrefs = StarMotionPrefs.get(context)
+    private var idleCapture: RigIdleCapture? = null
+    private var idleCaptureDone = false
+    private var idleCaptureRejected = false
+    private val gpuSample: (Long, Long) -> Unit = { frame, ns ->
+        gpuSampleCount++
+        idleCapture?.recordGpuSample(frame, ns)
+        if (android.os.Build.VERSION.SDK_INT >= 29 && android.os.Trace.isEnabled()) {
+            android.os.Trace.beginSection("Starai.gpu.result")
+            try {
+                android.os.Trace.setCounter("Starai.gpu.frame_time_ns", frame)
+                android.os.Trace.setCounter("Starai.gpu.elapsed_ns", ns)
+            } finally { android.os.Trace.endSection() }
+        }
+    }
     private var surfaceW = 0
     private var surfaceH = 0
     private var running = false
@@ -80,7 +102,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
     private var level = "full"
     private var firstFrameSent = false
     private var failed = false
-    private val rng = Random(SystemClock.elapsedRealtimeNanos())
+    private val rng = profileClock?.newRandom() ?: Random(SystemClock.elapsedRealtimeNanos())
 
     init {
         isOpaque = false
@@ -91,23 +113,27 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
 
     fun setOutfit(outfit: String) = gl.post {
         if (wantOutfit == outfit) return@post
+        if (wantOutfit != null) rejectIdleCapture("outfit changed")
         wantOutfit = outfit
         loadIfNeeded()
     }
 
     fun setPreset(name: String) = gl.post {
+        if (idleCapture != null && preset != name) rejectIdleCapture("preset changed")
         preset = name
         current?.engine?.setPreset(name)
     }
 
     /** "full", "reduced" or "off" (still: she rests, no hair or accessory motion, no blinks or breathing). */
     fun setMotionLevel(name: String) = gl.post {
+        if (idleCapture != null && level != name) rejectIdleCapture("motion level changed")
         level = name
         current?.engine?.setLevel(name)
     }
 
     /** She speaks [line]; with a voice level it drives her mouth, with a playback clock it stays on the audio. */
     fun speak(line: String, voiceLevel: FloatArray? = null, rateHz: Double = 0.0, clock: (() -> Double?)? = null) = gl.post {
+        rejectIdleCapture("speech started")
         current?.engine?.speak(line, voiceLevel, rateHz, clock)
     }
 
@@ -126,12 +152,24 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
     // ---- surface ----
 
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, w: Int, h: Int) {
+        motionPrefs.recordAvatarSize(w, h)
         gl.post {
             surfaceW = w; surfaceH = h
             if (failed) return@post
             try {
                 egl = Egl(surface)
+                // Probe/create on the fresh context before any renderer GL calls; these
+                // setup checks may consume GL error state. Hot-path timing never does.
+                if (gpuTimingRequested) {
+                    gpuQueries = try {
+                        NativeGpuQueryBackend.open()?.let { GpuQueryPool(it) }
+                    } catch (e: RuntimeException) {
+                        Log.w(TAG, "GPU timer pool unavailable", e); null
+                    }
+                    Log.i(TAG, "GPU timers requested; active=${gpuQueries != null}")
+                }
                 renderer = RigGlRenderer()
+                if (profileClock != null) Log.i(TAG, "Repeatable profiling: seed=${RigProfilingClock.SEED} stepHz=${RigProfilingClock.STEP_HZ} frame=${profileClock.frameIndex}")
                 current?.let { s -> reupload(s) }
                 loadIfNeeded()
                 startLoop()
@@ -142,6 +180,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
     }
 
     override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, w: Int, h: Int) {
+        motionPrefs.recordAvatarSize(w, h)
         gl.post { surfaceW = w; surfaceH = h; drewRest = false }
     }
 
@@ -217,7 +256,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
         current = Slot(s.outfit, RigGlOutfit(a), s.engine)
     }
 
-    private fun now() = (SystemClock.elapsedRealtimeNanos() - startNanos) / 1e9
+    private fun now() = profileClock?.seconds ?: (SystemClock.elapsedRealtimeNanos() - startNanos) / 1e9
 
     private val frame = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -237,12 +276,31 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
 
     private fun stopLoop() {
         if (!running) return
+        if (idleCapture != null) rejectIdleCapture("avatar hidden or surface lost")
         running = false
         pausedAtNanos = SystemClock.elapsedRealtimeNanos()
         Choreographer.getInstance().removeFrameCallback(frame)
     }
 
+    private fun closeGpuQueries() {
+        val pool = gpuQueries ?: return
+        gpuQueries = null
+        gpuDroppedClosed += pool.dropped
+        gpuInvalidatedClosed += pool.invalidated
+        Log.i(TAG, "GPU timer dropped=${pool.dropped} invalidated=${pool.invalidated}")
+        try { pool.close() } catch (e: RuntimeException) { Log.w(TAG, "GPU timer cleanup failed", e) }
+    }
+
+    private inline fun gpuOperation(block: (GpuQueryPool) -> Unit) {
+        val pool = gpuQueries ?: return
+        try { block(pool) } catch (e: RuntimeException) {
+            Log.w(TAG, "GPU timing disabled after error", e)
+            closeGpuQueries()
+        }
+    }
+
     private fun tearDown() {
+        closeGpuQueries()
         current?.gl?.release()
         leaving?.gl?.release()
         leaving = null
@@ -267,17 +325,59 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
     private var statStart = 0L
     private var late = 0
 
-    private fun drawFrame(frameTimeNanos: Long) {
+    // Keep tracing around the existing backend as well as the future experimental one.
+    // Trace sections are balanced even on early exits or failed GL calls.
+    private enum class TraceStage(val label: String) {
+        FRAME("Starai.frame.callback"),
+        MOTION_CURRENT("Starai.motion.current"),
+        MOTION_OUTGOING("Starai.motion.outgoing"),
+        DRAW_LAYERS("Starai.draw.layers"),
+        DRAW_CROSSFADE("Starai.draw.crossfade"),
+        PRESENTATION("Starai.presentation"),
+        SWAP("Starai.swap");
+
+        val cpuCounter = "$label.cpu_ns"
+        val elapsedCounter = "$label.elapsed_ns"
+    }
+
+    private inline fun <T> traceStage(stage: TraceStage, crossinline block: () -> T): T {
+        // API 29 adds public trace enablement and counters. Older devices retain slices only.
+        val counters = android.os.Build.VERSION.SDK_INT >= 29
+        if (counters && !android.os.Trace.isEnabled()) return block()
+        android.os.Trace.beginSection(stage.label)
+        val startWall = if (counters) SystemClock.elapsedRealtimeNanos() else 0L
+        val startCpu = if (counters) android.os.Debug.threadCpuTimeNanos() else -1L
+        try {
+            return block()
+        } finally {
+            val endCpu = if (counters) android.os.Debug.threadCpuTimeNanos() else -1L
+            val endWall = if (counters) SystemClock.elapsedRealtimeNanos() else 0L
+            android.os.Trace.endSection()
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.os.Trace.setCounter(stage.elapsedCounter, endWall - startWall)
+                // -1 means unsupported, not zero CPU cost.
+                android.os.Trace.setCounter(stage.cpuCounter,
+                    if (startCpu >= 0L && endCpu >= startCpu) endCpu - startCpu else -1L)
+            }
+        }
+    }
+
+    private fun drawFrame(frameTimeNanos: Long) = traceStage(TraceStage.FRAME) {
+        drawFrameMeasured(frameTimeNanos)
+    }
+
+    private fun drawFrameMeasured(frameTimeNanos: Long) {
         val e = egl ?: return
         val r = renderer ?: return
         val slot = current ?: return
+        gpuOperation { it.poll(gpuSample) }
         // about 60 frames a second whatever the screen's rate (90 Hz screens keep every frame, 120 Hz every other)
         val vsyncNanos = (1e9 / (display?.refreshRate ?: 60f)).toLong()
         if (lastDrawNanos != 0L && frameTimeNanos - lastDrawNanos < 16_666_667L - vsyncNanos / 2) return
         val t0 = SystemClock.elapsedRealtimeNanos()
         try {
             val t = now()
-            slot.engine.advanceTo(t)
+            traceStage(TraceStage.MOTION_CURRENT) { slot.engine.advanceTo(t) }
             val out = leaving
             if (out == null && slot.engine.atRest) {
                 if (drewRest) return
@@ -286,26 +386,49 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
                 drewRest = false
             }
             lastDrawNanos = frameTimeNanos
-            GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
-            GLES30.glViewport(0, 0, surfaceW, surfaceH)
-            if (out != null) {
-                out.engine.advanceTo(t)
-                val k = ((t - fadeStart) / fadeSeconds).coerceIn(0.0, 1.0)
-                val kk = (k * k * (3 - 2 * k)).toFloat()
-                r.drawCrossFade(out.gl, out.engine, slot.gl, slot.engine, shared.view, surfaceW, surfaceH, kk)
-                if (k >= 1.0) {
-                    out.gl.release(); leaving = null
+            // CPU motion advance precedes GPU measurement, including outfit transitions.
+            if (out != null) traceStage(TraceStage.MOTION_OUTGOING) { out.engine.advanceTo(t) }
+            var timed = false
+            gpuOperation { timed = it.begin(frameTimeNanos) }
+            try {
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
+                GLES30.glViewport(0, 0, surfaceW, surfaceH)
+                if (out != null) {
+                    val k = ((t - fadeStart) / fadeSeconds).coerceIn(0.0, 1.0)
+                    val kk = (k * k * (3 - 2 * k)).toFloat()
+                    traceStage(TraceStage.DRAW_CROSSFADE) {
+                        r.drawCrossFade(out.gl, out.engine, slot.gl, slot.engine, shared.view, surfaceW, surfaceH, kk)
+                    }
+                    if (k >= 1.0) {
+                        out.gl.release(); leaving = null
+                    }
+                } else {
+                    GLES30.glClearColor(0f, 0f, 0f, 0f)
+                    GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+                    traceStage(TraceStage.DRAW_LAYERS) {
+                        r.draw(slot.gl, slot.engine, shared.view, surfaceW, surfaceH)
+                    }
                 }
-            } else {
-                GLES30.glClearColor(0f, 0f, 0f, 0f)
-                GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
-                r.draw(slot.gl, slot.engine, shared.view, surfaceW, surfaceH)
+            } finally {
+                if (timed) gpuOperation { it.end() }
             }
-            e.swap()
+            traceStage(TraceStage.PRESENTATION) { e.setPresentationTime(frameTimeNanos) }
+            traceStage(TraceStage.SWAP) { e.swap() }
+            profileClock?.let { clock ->
+                if (android.os.Build.VERSION.SDK_INT >= 29 && android.os.Trace.isEnabled()) {
+                    android.os.Trace.beginSection("Starai.profile.submitted")
+                    try {
+                        android.os.Trace.setCounter("Starai.profile.frame_index", clock.frameIndex)
+                        android.os.Trace.setCounter("Starai.profile.frame_time_ns", frameTimeNanos)
+                    } finally { android.os.Trace.endSection() }
+                }
+                clock.advance()
+            }
         } catch (ex: Throwable) {
             fail(ex); return
         }
         val drawMs = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
+        recordIdleCapture(slot, frameTimeNanos, drawMs)
         if (!firstFrameSent) {
             firstFrameSent = true
             main.post { onFirstFrame?.invoke() }
@@ -329,7 +452,64 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
             val s = RigStats(statFrames / secs, (statDrawSum / statFrames).toFloat(), statDrawMax.toFloat(), p95, late,
                 surfaceW, surfaceH, slot.outfit, level)
             main.post { onStats?.invoke(s) }
+            if (gpuTimingRequested && android.os.Build.VERSION.SDK_INT >= 29 && android.os.Trace.isEnabled()) {
+                android.os.Trace.setCounter("Starai.gpu.samples", gpuSampleCount)
+                android.os.Trace.setCounter("Starai.gpu.dropped", gpuDroppedClosed + (gpuQueries?.dropped ?: 0L))
+                android.os.Trace.setCounter("Starai.gpu.invalidated", gpuInvalidatedClosed + (gpuQueries?.invalidated ?: 0L))
+                android.os.Trace.setCounter("Starai.gpu.active", if (gpuQueries != null) 1L else 0L)
+            }
+            idleCapture?.let { it.thermalMax = maxOf(it.thermalMax, thermalStatus(context)) }
             statFrames = 0; statDrawSum = 0.0; statDrawMax = 0.0; intervals.clear(); statStart = frameTimeNanos; late = 0
+        }
+    }
+
+    private fun rejectIdleCapture(reason: String) {
+        if (profileClock == null || idleCaptureDone || idleCaptureRejected) return
+        idleCaptureRejected = true
+        idleCapture = null
+        main.post { motionPrefs.publishIdleProfile("Idle capture incomplete — $reason. Reopen the avatar for a fresh run.") }
+    }
+
+    private fun recordIdleCapture(slot: Slot, frameNs: Long, drawMs: Double) {
+        val clock = profileClock ?: return
+        if (idleCaptureDone || idleCaptureRejected) return
+        val index = clock.frameIndex - 1L
+        if (index == 0L && level == "off") {
+            rejectIdleCapture("Still motion does not produce an idle workload")
+            return
+        }
+        val hz = display?.refreshRate ?: 60f
+        if (!hz.isFinite() || hz <= 0f || hz > 500f) {
+            rejectIdleCapture("unsupported display cadence")
+            return
+        }
+        val c = idleCapture ?: RigIdleCapture(slot.outfit, preset, level, surfaceW, surfaceH, hz,
+            gpuTimingRequested, thermalStatus(context)).also {
+            idleCapture = it
+            main.post { motionPrefs.publishIdleProfile("Capturing idle pacing — timers requested=$gpuTimingRequested. Leave the avatar visible until finished.") }
+        }
+        if (c.outfit != slot.outfit || c.preset != preset || c.level != level ||
+            c.width != surfaceW || c.height != surfaceH || kotlin.math.abs(c.refreshHz - hz) > 0.1f) {
+            rejectIdleCapture("workload or display changed")
+            return
+        }
+        if (c.thermalMax >= 3) {
+            rejectIdleCapture("device thermal status is severe or higher")
+            return
+        }
+        if (c.sample(index, frameNs, drawMs)) {
+            if (c.needsGpuTail(index, gpuQueries != null)) return
+            idleCaptureDone = true
+            idleCapture = null
+            val report = "${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.SDK_INT}\n" +
+                c.report(gpuQueries != null, gpuSampleCount,
+                    gpuDroppedClosed + (gpuQueries?.dropped ?: 0L),
+                    gpuInvalidatedClosed + (gpuQueries?.invalidated ?: 0L), thermalStatus(context))
+            Log.i(TAG, report)
+            main.post {
+                motionPrefs.publishIdleProfile(report)
+                android.widget.Toast.makeText(context, "Idle pacing capture finished. Copy the report in Settings.", android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -346,6 +526,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
         val display: EGLDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
         val context: EGLContext
         val window: EGLSurface
+        private var presentationTimeSupported = false
 
         init {
             val v = IntArray(2)
@@ -365,6 +546,20 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
             window = EGL14.eglCreateWindowSurface(display, configs[0], surface, intArrayOf(EGL14.EGL_NONE), 0)
             check(window != EGL14.EGL_NO_SURFACE) { "no window surface" }
             check(EGL14.eglMakeCurrent(display, window, window, context)) { "eglMakeCurrent failed" }
+            presentationTimeSupported = EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS)
+                ?.split(' ')?.contains("EGL_ANDROID_presentation_time") == true
+            Log.i(TAG, "EGL_ANDROID_presentation_time supported=$presentationTimeSupported")
+        }
+
+        // Choreographer timestamps use the monotonic clock expected by EGL.
+        // This is a producer timestamp, not proof of actual compositor presentation.
+        fun setPresentationTime(frameTimeNanos: Long) {
+            if (!presentationTimeSupported) return
+            if (!EGLExt.eglPresentationTimeANDROID(display, window, frameTimeNanos)) {
+                val error = EGL14.eglGetError()
+                Log.w(TAG, "Presentation timestamp rejected (EGL error $error); disabling for this context")
+                presentationTimeSupported = false
+            }
         }
 
         fun swap() {

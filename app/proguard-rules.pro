@@ -18,3 +18,6 @@
 -dontwarn org.spongycastle.**
 -dontwarn com.gemalto.jp2.**
 -dontwarn javax.xml.bind.**
+
+# JNI symbols for optional GPU profiling.
+-keep class com.example.rig.NativeGpuQueryBackend { *; }
