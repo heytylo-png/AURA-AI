@@ -9,7 +9,7 @@ wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34
 wav.write("data", 36); wav.writeUInt32LE(32000, 40);
 const clip = { audio: wav.toString("base64"), format: "wav", timeline: true, wordTiming: true };
 
-async function run(words, body = clip, transcript = "Hi", raw, text) {
+async function run(words, body = clip, transcript = "Hi", raw, text, segments) {
   let calls = 0;
   const response = await handleListen({ body, env: { OPENAI_API_KEY: "test" }, uid: "test",
     limit: async () => {}, fetchImpl: async (url, init) => {
@@ -18,11 +18,11 @@ async function run(words, body = clip, transcript = "Hi", raw, text) {
       });
       calls++;
       assert.ok(url.endsWith("/audio/transcriptions"));
-      assert.equal(init.body.get("timestamp_granularities[]"), "word");
+      assert.deepEqual(init.body.getAll("timestamp_granularities[]"), ["word", "segment"]);
       assert.equal(init.body.get("response_format"), "verbose_json");
       assert.equal(init.body.get("file").size, wav.length);
       if (!words) throw Error("offline");
-      return Response.json({ words, text });
+      return Response.json({ words, text, segments });
     } });
   return { calls, heard: await response.json() };
 }
@@ -71,4 +71,41 @@ test("a bad final interval does not erase earlier speech", async () => {
 });
 test("two failures never turn raw output into a sound report", async () => {
   await assert.rejects(run(null, clip, "", "arbitrary raw text"), /no transcript was recovered/);
+});
+
+test("sound survives missing word intervals, no phrase becomes a word", async () => {
+  const audio = JSON.stringify({ sound: "Warm and playful. No music.", transcript: "The stars!" });
+  const { calls, heard } = await run([{ word: "the", start: 0.01, end: 0.79 },
+    { word: "stars", start: 0.79, end: 0.79 }], clip, "", audio, "The stars!",
+    [{ text: "The stars!", start: 0, end: 1 }]);
+  assert.equal(calls, 1);
+  assert.equal(heard.transcript, "The stars!");
+  assert.deepEqual(heard.words, [{ word: "the", startMs: 10, endMs: 790 }]);
+  assert.match(heard.sound, /^Warm and playful\. No music\.\n\[Timing notes/);
+  assert.match(heard.sound, /caution at 0.010s/);
+  assert.match(heard.sound, /"stars" near 0.790s/);
+  assert.match(heard.sound, /Phrase only 0.000–1.000s.*"stars"/);
+});
+test("retain complete sound from truncated JSON, recover transcript separately", async () => {
+  const { heard } = await run([], clip, "", '{"sound":"Bright voice.","transcript":"Hey', "Hey there");
+  assert.deepEqual(heard, { transcript: "Hey there", sound: "Bright voice." });
+});
+test("voice notes survive alternative headings and silent music clips", async () => {
+  const { heard, calls } = await run([], clip, "", "Sound description: Quiet flute.\nTranscript: none");
+  assert.equal(calls, 0);
+  assert.deepEqual(heard, { transcript: "", sound: "Quiet flute." });
+});
+test("intersecting word ranges are flagged without changing speech times", async () => {
+  const { heard } = await run([{word:"Hi",start:0,end:0.4},{word:"there",start:0.35,end:0.6}],
+    clip, "Hi there", undefined, undefined, [{text:"Hi there.",start:0,end:0.6}]);
+  assert.match(heard.sound, /overlapping/);
+  assert.doesNotMatch(heard.sound, /Phrase only/);
+  assert.equal(heard.words[1].startMs, 350);
+});
+test("no speech timing fabricated from a segment alone", async () => {
+  const { heard } = await run([], clip, "Stars", undefined, undefined,
+    [{text:"Stars",start:0.2,end:0.95},{text:"bad",start:-1,end:0.5}]);
+  assert.equal(heard.words, undefined);
+  assert.match(heard.sound, /Phrase only 0.200–0.950s/);
+  assert.doesNotMatch(heard.sound, /bad/);
 });
