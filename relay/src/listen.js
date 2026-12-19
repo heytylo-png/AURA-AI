@@ -184,12 +184,12 @@ async function listenerError(res) {
   return new MediaError(res.status === 403 ? 502 : res.status, "media_upstream_error", detail);
 }
 
-// Optional second pass only for new video clients. Keep timing separate from the
-// listener's transcript: two recognizers may disagree. Never interpolate words.
-async function timedWords(req, env, fetchImpl) {
-  if (req.format !== "wav") return {};
+// Decode the bounded Android WAV once. Other formats retain ordinary listening.
+function videoWav(req) {
+  if (!req.wordTiming || req.format !== "wav") return null;
   // Only accept Aura's bounded 16 kHz mono PCM for this extra request.
-  const binary = atob(req.audio);
+  let binary;
+  try { binary = atob(req.audio); } catch { return null; }
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
   const header = new DataView(bytes.buffer);
@@ -198,8 +198,64 @@ async function timedWords(req, env, fetchImpl) {
       header.getUint32(12) !== 0x666d7420 || header.getUint32(16, true) !== 16 ||
       header.getUint32(20, true) !== 0x00010001 || header.getUint32(24, true) !== 16000 ||
       header.getUint16(34, true) !== 16 || header.getUint32(36) !== 0x64617461 ||
-      header.getUint32(40, true) !== bytes.length - 44) return {};
+      header.getUint32(40, true) !== bytes.length - 44 || bytes.length % 2 ||
+      header.getUint32(4, true) !== bytes.length - 8 || header.getUint32(28, true) !== 32000 ||
+      header.getUint16(32, true) !== 2) return null;
   const duration = Math.floor((bytes.length - 44) / 32);
+  // 20 ms RMS windows. Only exact digital silence bypasses recognition.
+  // Quiet passages can contain speech. Never derive word boundaries from energy.
+  const levels = [];
+  let peak = 0;
+  for (let offset = 44; offset < bytes.length; offset += 640) {
+    const end = Math.min(offset + 640, bytes.length);
+    let energy = 0;
+    for (let pos = offset; pos < end; pos += 2) {
+      const value = header.getInt16(pos, true);
+      energy += value * value;
+    }
+    const rms = Math.sqrt(energy / ((end - offset) / 2));
+    levels.push(rms);
+    peak = Math.max(peak, rms);
+  }
+  // At least 25 dB below the 90th percentile and below -40 dBFS.
+  const sorted = levels.slice().sort((a, b) => a - b);
+  const threshold = Math.min(327.68, sorted[Math.floor(sorted.length * 0.9)] * 0.056);
+  const quiet = [];
+  let start = 0;
+  for (let i = 0; i <= levels.length; i++) {
+    if (i < levels.length && levels[i] <= threshold) continue;
+    const end = Math.min(duration, i * 20);
+    if (end - start >= 300) quiet.push({ start, end });
+    start = (i + 1) * 20;
+  }
+  return { bytes, duration, quiet, silent: peak === 0 };
+}
+
+function levelNotes({ quiet }, words = []) {
+  if (!quiet.length) return "";
+  const ranges = quiet.slice(0, 5).map(q => (q.start / 1000).toFixed(2) + "–" + (q.end / 1000).toFixed(2) + "s");
+  const suspect = words.filter(w => quiet.some(q =>
+    Math.min(q.end, w.endMs) - Math.max(q.start, w.startMs) >= (w.endMs - w.startMs) / 2));
+  return "\n[Measured audio, clip-relative] Quiet " + ranges.join(", ") +
+    ". Low level alone cannot confirm a speech pause." + (suspect.length ?
+    " Check word times overlapping quiet audio at " + suspect.slice(0, 4).map(w => w.startMs + "ms").join(", ") + "." : "");
+}
+
+// Compare independent readings without silently replacing one with the other.
+function wordingNotes(listener, transcription) {
+  if (!listener || !transcription) return "";
+  const tokens = text => text.normalize("NFKC").toLowerCase().replace(/[’']/g, "").match(/[\p{L}\p{N}]+/gu) || [];
+  const a = tokens(listener);
+  const b = tokens(transcription);
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (i === a.length && i === b.length) return "";
+  const excerpt = list => JSON.stringify(list.slice(i, i + 4).join(" ").slice(0, 54) || "(end)");
+  return "\n[Transcript uncertainty] First difference at token " + (i + 1) +
+    ". Listener " + excerpt(a) + ", timing model " + excerpt(b) + ". Match only agreed words to frames.";
+}
+
+async function timedWords({ bytes, duration }, env, fetchImpl) {
   const form = new FormData();
   form.append("file", new Blob([bytes], { type: "audio/wav" }), "video.wav");
   // Replace this adapter before whisper-1 retires on 2027-02-26.
@@ -275,13 +331,21 @@ function timingNotes({ words = [], points = [], phrases = [], duration }) {
         "s, no matching individual time for " + JSON.stringify(missing.slice(0, 6).join(" ").slice(0, 70)) + ".");
     }
   }
-  return notes.length ? "\n[Timing notes, clip-relative] " + notes.join(" ") : "";
+  return notes.length ? "\n[Timing notes, clip-relative] " + notes.join("\n") : "";
 }
 
 /** POST /v1/listen for a signed-in, allowed user (the OpenAI key is already known to be set). */
 export async function handleListen({ body, env, uid, fetchImpl, limit }) {
   const req = validateListenBody(body);
   if (req.voiceSample) elevenLabsKey(env); // say "not configured" before anything is counted
+  const wav = videoWav(req);
+  const reply = data => new Response(JSON.stringify(data), {
+    status: 200,
+    headers: { "content-type": "application/json", "cache-control": "no-store" },
+  });
+  if (wav?.silent) return reply({ transcript: "", sound:
+    "Digital silence throughout the supplied audio. All decoded samples are zero. Check the source or decoder if sound was expected." });
+
   await limit("listen", Number(env.DAILY_LISTEN_LIMIT) || DEFAULT_DAILY_LISTEN_LIMIT);
 
   let audio = req.audio;
@@ -326,8 +390,11 @@ export async function handleListen({ body, env, uid, fetchImpl, limit }) {
     throw new MediaError(502, "media_upstream_error", "The listener returned nothing.");
   }
   const { heard, silent } = req.wordTiming ? videoReport(content) : { heard: parseListening(content) };
+  let timing = {};
+  let difference = "";
   if (req.wordTiming && !silent) {
-    const timing = await timedWords(req, env, fetchImpl).catch(() => ({}));
+    if (wav) timing = await timedWords(wav, env, fetchImpl).catch(() => ({}));
+    difference = wordingNotes(heard.transcript, timing.transcript);
     if (timing.words?.length) heard.words = timing.words;
     if (!heard.transcript) {
       heard.transcript = timing.transcript || (timing.words || []).map(w => w.word).join(" ").slice(0, MAX_TRANSCRIPT_CHARS);
@@ -336,12 +403,21 @@ export async function handleListen({ body, env, uid, fetchImpl, limit }) {
       throw new MediaError(502, "media_upstream_error", "Video listener formatting failed and no transcript was recovered. Please retry.");
     }
     if (!heard.transcript) heard.transcript = "(transcription unavailable)";
-    const notes = timingNotes(timing).slice(0, 600);
-    heard.sound = (heard.sound || "(sound description unavailable)").slice(0, MAX_SOUND_CHARS - notes.length) + notes;
   }
-  if (silent && !heard.sound) heard.sound = "(sound description unavailable)";
-  return new Response(JSON.stringify(voice ? { ...heard, voice } : heard), {
-    status: 200,
-    headers: { "content-type": "application/json", "cache-control": "no-store" },
-  });
+  if (req.wordTiming) {
+    const notes = difference + (wav ? levelNotes(wav, timing.words) : "") + timingNotes(timing);
+    // Preserve room for the original sound description and whole notes.
+    const report = heard.sound || "(sound description unavailable)";
+    const lines = notes.split("\n").filter(Boolean);
+    const keep = [];
+    let room = MAX_SOUND_CHARS - Math.min(400, report.length);
+    for (const line of lines) {
+      if (line.length + 1 > room) continue;
+      keep.push(line);
+      room -= line.length + 1;
+    }
+    const suffix = keep.map(line => "\n" + line).join("");
+    heard.sound = report.slice(0, MAX_SOUND_CHARS - suffix.length) + suffix;
+  }
+  return reply(voice ? { ...heard, voice } : heard);
 }
