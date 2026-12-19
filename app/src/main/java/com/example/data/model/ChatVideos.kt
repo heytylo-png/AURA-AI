@@ -42,7 +42,7 @@ object ChatVideos {
     private val NAME = Regex("vid_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(mp4|webm|3gp|mkv|mov)")
 
     /** A still frame from a video, [timeMs] from its start. */
-    class Frame(val timeMs: Long, val jpeg: ByteArray)
+    class Frame(val timeMs: Long, val jpeg: ByteArray, internal val preview: IntArray? = null)
 
     /**
      * A picked video, copied into Aura's storage but not yet given to a message: [file] is a
@@ -128,7 +128,7 @@ object ChatVideos {
             val frames = times.mapNotNull { t ->
                 val bitmap = frameAt(retriever, t, edge) ?: return@mapNotNull null
                 try {
-                    Frame(t, toJpeg(bitmap, edge))
+                    Frame(t, toJpeg(bitmap, edge), runCatching { VideoMotion.preview(bitmap) }.getOrNull())
                 } finally {
                     bitmap.recycle()
                 }
@@ -280,13 +280,57 @@ object ChatVideos {
         return selected.drop(base.size).sorted()
     }
 
+    private fun motionPicks(file: File, base: List<Frame>, slots: Int, speech: List<Long>, check: () -> Unit): List<VideoMotion.Pick> {
+        if (Build.VERSION.SDK_INT < 27 || base.size < 2 || (slots == 1 && speech.isNotEmpty())) return emptyList()
+        val samples = base.associateBy { it.timeMs }
+        val times = base.map { it.timeMs }
+        val candidates = mutableListOf<VideoMotion.Pick>()
+        val deadline = android.os.SystemClock.elapsedRealtime() + 1500L
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(file.path)
+            val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: 0
+            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
+            if (width <= 0 || height <= 0) return emptyList()
+            for ((left, right) in VideoMotion.probes(times)) {
+                check()
+                if (android.os.SystemClock.elapsedRealtime() >= deadline) break
+                val a = samples[left]?.preview ?: continue
+                val b = samples[right]?.preview ?: continue
+                val index = times.indexOf(left)
+                val bitmap = frameAt(retriever, left + (right - left) / 2, 128) ?: continue
+                try {
+                    VideoMotion.candidate(left, right, a, VideoMotion.preview(bitmap), b,
+                        base.getOrNull(index - 1)?.preview, base.getOrNull(index + 2)?.preview)?.let { candidates.add(it) }
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        } finally {
+            runCatching { retriever.release() }
+        }
+        return VideoMotion.select(candidates, slots, speech)
+    }
+
     fun chatFrames(video: Prepared, saved: File?, sound: ChatAudio.Heard?, otherImages: Int, check: () -> Unit): List<Frame> {
         val budget = (20 - otherImages).coerceAtLeast(0)
         val base = if (video.frames.size <= budget) video.frames else List(budget) { index ->
             video.frames[((index + 0.5) * video.frames.size / budget).toInt()]
         }
-        if (sound == null || saved == null || base.size >= budget) return base
-        val times = extraTimes(base.map { it.timeMs }, sound.words, video.durationMs, budget)
+        if (saved == null || base.isEmpty()) return base
+        val words = sound?.words.orEmpty()
+        val original = base.map { it.timeMs }
+        val speech = extraTimes(original, words, video.durationMs, budget)
+        val motion = try {
+            motionPicks(saved, base, budget - base.size, speech, check)
+        } catch (e: java.util.concurrent.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val picks = motion.map { it.time }
+        val extraSpeech = if (picks.isEmpty()) speech else extraTimes(original + picks, words, video.durationMs, budget)
+        val times = (picks + extraSpeech).sorted()
         if (times.isEmpty()) return base
         val added = try {
             framesForWindow(saved, times, check, longEdgeFor(base.size + times.size))
@@ -295,7 +339,8 @@ object ChatVideos {
         } catch (_: Exception) {
             emptyList()
         }
-        return (base + added).sortedBy { it.timeMs }
+        val replaced = motion.filter { pick -> added.any { it.timeMs == pick.time } }.mapNotNull { it.replace }
+        return (base.filterNot { it.timeMs in replaced } + added).sortedBy { it.timeMs }
     }
 
     private fun preciseTime(ms: Long) = formatTime(ms) + "." + (ms % 1000).toString().padStart(3, '0')
@@ -319,7 +364,7 @@ object ChatVideos {
             picturesBefore == 0 -> "The ${frames.size} images are still frames, in order"
             else -> "The last ${frames.size} images are still frames, in order"
         }
-        val flipbook = if (frames.size > 1) " Read them like a flipbook to follow what moves and changes." else ""
+        val flipbook = if (frames.size > 1) " Read them like a flipbook to follow what moves and changes. Sampling can favor motion or speech. Use the timestamps for pace, and do not infer what happens between samples." else ""
         val heard = if (sound == null) {
             " You can't hear its sound or see what happens between the frames."
         } else {
