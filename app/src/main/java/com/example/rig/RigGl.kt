@@ -39,11 +39,22 @@ class RigArt(val pose: RigPose, val layers: Map<String, Bitmap>, val clothMasks:
                 check(data.size == bytes) { "$path: ${data.size} bytes, expected $bytes" }
                 return ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder()).put(data).also { it.position(0) }
             }
-            return RigArt(
-                pose, layers,
-                cloth?.let { raw("$dir/${it.masks}", it.width * it.height * 4) },
-                cloth?.let { raw("$dir/${it.runs}", it.width * it.height * it.regions.size * 4) },
-            )
+            if (cloth == null) return RigArt(pose, layers, null, null)
+            val stride = cloth.width * cloth.height * 4
+            val masks = raw("$dir/${cloth.masks}", stride)
+            val runs = raw("$dir/${cloth.runs}", stride * cloth.regions.size)
+            // Pack the first covering region's run into the spare GBA channels.
+            // Its bit is the lowest set bit, matching the shader's front-to-back loop.
+            // A stationary owner blocks the pixel before gap filling can occur.
+            for (p in 0 until stride step 4) {
+                val bits = masks.get(p).toInt() and 127
+                if (bits == 0) continue
+                val q = Integer.numberOfTrailingZeros(bits) * stride + p
+                masks.put(p + 1, runs.get(q))
+                masks.put(p + 2, runs.get(q + 1))
+                masks.put(p + 3, runs.get(q + 2))
+            }
+            return RigArt(pose, layers, masks, runs)
         }
     }
 }
@@ -171,7 +182,6 @@ class RigGlRenderer {
         GLES30.glUniform1f(loc("uAlpha"), alpha)
         GLES30.glUniform1i(loc("uTex"), 0)
         GLES30.glUniform1i(loc("uClothMask"), 1)
-        GLES30.glUniform1i(loc("uClothRuns"), 2)
         val b = outfit.pose.body
         GLES30.glUniform3f(loc("uHead"), motion.headX.toFloat(), motion.headY.toFloat(), motion.headRoll.toFloat())
         GLES30.glUniform2f(loc("uNeck"), b.neckPoint[0].toFloat(), b.neckPoint[1].toFloat())
@@ -260,8 +270,6 @@ class RigGlRenderer {
         }
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, outfit.clothMask)
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, outfit.clothRuns)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
     }
 

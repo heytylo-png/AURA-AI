@@ -182,6 +182,10 @@ class RigGpuTest {
                 val p = (y * c.width + x) * 4
                 if ((masks.get(p).toInt() and flag) == 0) continue
                 val q = p + region * c.height * c.width * 4
+                if (Integer.numberOfTrailingZeros(masks.get(p).toInt() and 127) == region) {
+                    check(masks.get(p + 1) == runs.get(q) && masks.get(p + 2) == runs.get(q + 1) &&
+                        masks.get(p + 3) == runs.get(q + 2)) { "Packed run mismatch at ($x,$y)" }
+                }
                 val high = runs.get(q + 2).toInt() and 255
                 val left = (runs.get(q).toInt() and 255) + (high and 15) * 256
                 val right = (runs.get(q + 1).toInt() and 255) + (high shr 4) * 256

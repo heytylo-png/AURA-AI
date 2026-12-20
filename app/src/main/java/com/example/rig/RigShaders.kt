@@ -52,7 +52,7 @@ uniform vec3 uBreath;       // lean (rad), lift (px), shoulder extra (px)
 uniform int uClothN;        // cloth regions in the body (0: none)
 uniform ivec4 uClothBox;    // x0, y0, width, height
 uniform highp sampler2D uClothMask;
-uniform highp sampler2D uClothRuns;
+
 uniform float uClothV[7];   // each region's swing x its sign (px)
 uniform float uClothFrom[7];
 uniform float uClothTo[7];
@@ -105,11 +105,12 @@ float clothOffset(vec2 g) {
     int W = uClothBox.z;
     int H = uClothBox.w;
     if (l.x < 0 || l.y < 0 || l.x >= W || l.y >= H) return 0.0;
-    int bits = maskAt(l.x, l.y);
+    ivec4 cell = fetchCloth(uClothMask, l.x, l.y, H);
+    int bits = cell.r;
     if ((bits & 128) != 0) return 0.0; // hands
 
     // Remember the first owner for a gap, but let any incoming region cover it.
-    int owner = -1;
+    bool owned = false;
     float shift = 0.0;
     for (int r = 0; r < 7; r++) {
         if (r >= uClothN) break;
@@ -122,25 +123,16 @@ float clothOffset(vec2 g) {
         }
         float d = v * ramp(r, float(p.y));
         int src = int(rintEven(float(l.x) - d));
-        int sourceBits = maskAt(clamp(src, 0, W - 1), l.y);
-        if (src >= 0 && src < W && (sourceBits & flag) != 0) return -d;
-        if (mine && owner < 0) {
-            owner = r;
+        if (src >= 0 && src < W && (maskAt(src, l.y) & flag) != 0) return -d;
+        if (mine && !owned) {
+            owned = true;
             shift = d;
         }
     }
-    if (owner < 0) return 0.0;
-    // A vacated edge needs the adjacent pixel. Avoid a second atlas
-    // lookup when the adjacent texel is already outside this region.
-    int stepX = shift > 0.0 ? -1 : 1;
-    int neighbor = l.x + stepX;
-    if (neighbor < 0 || neighbor >= W ||
-        (maskAt(clamp(neighbor, 0, W - 1), l.y) & (1 << owner)) == 0) return float(stepX);
-    // Use the same normalized, nearest-filtered lookup for the stacked
-    // atlas. The emulator can lose its graphics context with texelFetch.
-    ivec4 run = fetchCloth(uClothRuns, l.x, l.y + owner * H, H * uClothN);
-    int left = run.r + ((run.b & 15) << 8);
-    int right = run.g + ((run.b >> 4) << 8);
+    if (!owned) return 0.0;
+    // The first owner’s packed distances are in the same texel as its mask.
+    int left = cell.g + ((cell.a & 15) << 8);
+    int right = cell.b + ((cell.a >> 4) << 8);
     return float(shift > 0.0 ? -left : right);
 }
 
