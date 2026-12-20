@@ -1021,7 +1021,7 @@ fun ChatTopHeader(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${routingMode.label} ▾ · $archetype",
+                            text = "${routingMode.label} ▾",
                             style = MaterialTheme.typography.labelMedium,
                             color = StarAmber,
                             maxLines = 1,
@@ -1032,6 +1032,12 @@ fun ChatTopHeader(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false }
                     ) {
+                        Text(
+                            "$aiName · $archetype",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
                         HybridRoutingMode.values().forEach { mode ->
                             DropdownMenuItem(
                                 text = {
