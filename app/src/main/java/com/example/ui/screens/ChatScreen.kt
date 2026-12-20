@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.StarAmber
 import com.example.ui.theme.auraBackground
 import android.Manifest
 import android.content.pm.PackageManager
@@ -90,7 +91,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalDensity
+import com.example.ui.listeningHalo
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -122,7 +127,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun ChatScreen(viewModel: AuraViewModel) {
     val context = LocalContext.current
-    val isKeyboardVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val coroutineScope = rememberCoroutineScope()
     val identity by viewModel.identity.collectAsState()
     val messages by viewModel.chatMessages.collectAsState()
@@ -138,6 +142,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
     val activeProject by viewModel.activeProject.collectAsState()
     val routingMode by viewModel.routingMode.collectAsState()
     val taskActions by viewModel.allTaskActions.collectAsState()
+    val actionsById = remember(taskActions) { taskActions.associateBy { it.id } }
     val projectsForCards by viewModel.allProjects.collectAsState()
     val actionFailures by viewModel.actionFailures.collectAsState()
     val recentSessions by viewModel.recentSessions.collectAsState()
@@ -184,16 +189,9 @@ fun ChatScreen(viewModel: AuraViewModel) {
     val totalItemCount = messages.size + (if (isGenerating) 1 else 0) + (if (isGenerating && streamingActivity != null) 1 else 0)
     val lastItemIndex = (totalItemCount - 1).coerceAtLeast(0)
 
-    val isAtBottom by remember {
-        derivedStateOf {
-            val visibleItems = listState.layoutInfo.visibleItemsInfo
-            if (visibleItems.isEmpty()) true
-            else {
-                val lastVisible = visibleItems.last()
-                lastVisible.index >= totalItemCount - 1
-            }
-        }
-    }
+    val isAtBottom by remember { derivedStateOf { !listState.canScrollForward } }
+    val dragging by listState.interactionSource.collectIsDraggedAsState()
+    var followTail by remember(activeSession?.id, activeProject?.id) { mutableStateOf(true) }
 
     // Voice fills the box as you speak; the user reviews it and taps send (audit SEC-13).
     fun startVoiceInput() {
@@ -357,24 +355,30 @@ fun ChatScreen(viewModel: AuraViewModel) {
         }
     }
 
-    // Smoothly auto-scroll when new messages are added to the conversation
-    LaunchedEffect(messages.size) {
-        if (totalItemCount > 0) {
-            listState.animateScrollToItem(lastItemIndex)
-        }
+    // A drag pauses following immediately. Returning to the end or sending resumes it.
+    LaunchedEffect(dragging, isAtBottom) {
+        if (dragging) followTail = false else if (isAtBottom) followTail = true
     }
-
-    // Continuously keep active streaming responses in view without animation jitter
-    LaunchedEffect(isGenerating, currentStreamingText) {
-        if (isGenerating && totalItemCount > 0) {
-            listState.scrollToItem(lastItemIndex)
-        }
+    LaunchedEffect(messages.lastOrNull()?.id) {
+        if (messages.lastOrNull()?.sender == Sender.USER) followTail = true
     }
-
-    // Auto-scroll when active project conversation context changes
-    LaunchedEffect(activeProject?.id) {
-        if (totalItemCount > 0) {
-            listState.scrollToItem(lastItemIndex)
+    LaunchedEffect(listState, followTail, dragging, activeSession?.id, activeProject?.id) {
+        if (!followTail || dragging) return@LaunchedEffect
+        // Follow layout changes rather than restarting a scroll on every token.
+        snapshotFlow {
+            val info = listState.layoutInfo
+            Triple(info.totalItemsCount, info.viewportEndOffset, info.visibleItemsInfo.lastOrNull()?.let { it.index to it.size })
+        }.collectLatest { (count, _, _) ->
+            if (count > 0 && listState.canScrollForward) {
+                val tail = listState.layoutInfo.visibleItemsInfo.lastOrNull()
+                if (tail?.index != count - 1) {
+                    listState.scrollToItem(count - 1)
+                } else {
+                    val layout = listState.layoutInfo
+                    val overflow = tail.offset + tail.size + layout.afterContentPadding - layout.viewportEndOffset
+                    if (overflow > 0) listState.scrollBy(overflow.toFloat())
+                }
+            }
         }
     }
 
@@ -517,7 +521,8 @@ fun ChatScreen(viewModel: AuraViewModel) {
                     items(messages, key = { it.id }) { message ->
                         ChatMessageItem(
                             message = message,
-                            proposedAction = taskActions.firstOrNull { it.id == message.proposedActionId },
+                            modifier = Modifier.animateItem(fadeInSpec = tween(160), placementSpec = null, fadeOutSpec = null),
+                            proposedAction = message.proposedActionId?.let { actionsById[it] },
                             onApproveAction = { viewModel.approveAction(it) },
                             onDismissAction = { viewModel.dismissAction(it) },
                             onUndoAction = { viewModel.undoRemoval(it) },
@@ -563,7 +568,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
 
                 // Quick jump to bottom floating button when user has scrolled up
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = !isAtBottom && totalItemCount > 2,
+                    visible = !isAtBottom && !followTail,
                     enter = fadeIn(),
                     exit = fadeOut(),
                     modifier = Modifier
@@ -574,6 +579,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
                         onClick = {
                             coroutineScope.launch {
                                 listState.animateScrollToItem(lastItemIndex)
+                                followTail = true
                             }
                         },
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -826,15 +832,15 @@ fun ChatScreen(viewModel: AuraViewModel) {
                         modifier = Modifier
                             .weight(1f)
                             .testTag("chat_input_field"),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(24.dp),
                         minLines = 1,
                         maxLines = 4,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            focusedBorderColor = StarAmber,
                             unfocusedBorderColor = MaterialTheme.colorScheme.outline,
                             focusedContainerColor = MaterialTheme.colorScheme.surface,
                             unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                            cursorColor = MaterialTheme.colorScheme.primary
+                            cursorColor = StarAmber
                         )
                     )
 
@@ -870,15 +876,10 @@ fun ChatScreen(viewModel: AuraViewModel) {
                                 } else {
                                     send(null)
                                 }
-                                coroutineScope.launch {
-                                    if (totalItemCount > 0) {
-                                        listState.animateScrollToItem(lastItemIndex)
-                                    }
-                                }
                             },
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.primary)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(StarAmber)
                                 .testTag("send_message_button")
                         ) {
                             Icon(
@@ -907,10 +908,11 @@ fun ChatScreen(viewModel: AuraViewModel) {
                                 }
                             },
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .listeningHalo(voiceState == VoiceState.LISTENING)
+                                .clip(RoundedCornerShape(24.dp))
                                 .background(
                                     if (voiceState == VoiceState.IDLE) MaterialTheme.colorScheme.surfaceVariant
-                                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    else StarAmber.copy(alpha = 0.16f)
                                 )
                                 .testTag("mic_input_button")
                         ) {
@@ -972,7 +974,7 @@ fun ChatTopHeader(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 4.dp, vertical = 6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -981,12 +983,12 @@ fun ChatTopHeader(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier.weight(1f)
             ) {
                 IconButton(
                     onClick = onOpenDrawer,
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(48.dp)
                         .testTag("open_chat_drawer_button")
                 ) {
                     Icon(
@@ -1003,51 +1005,39 @@ fun ChatTopHeader(
                     Spacer(Modifier.width(6.dp))
                 }
 
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(onClickLabel = "Choose model") { menuExpanded = true }
+                            .testTag("model_mode_selector_button"),
+                        verticalArrangement = Arrangement.Center
+                    ) {
                         Text(
-                            text = activeSessionTitle ?: aiName,
+                            text = activeSessionTitle?.takeIf { it.isNotBlank() } ?: aiName,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${routingMode.label} ▾",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = StarAmber,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = "$aiName · $archetype",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Model Selector Pill
-                Box {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier
-                            .clickable { menuExpanded = true }
-                            .testTag("model_mode_selector_button")
-                    ) {
-                        Text(
-                            text = routingMode.label,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
-                    }
-
                     DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false }
                     ) {
+                        Text(
+                            "$aiName · $archetype",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
                         HybridRoutingMode.values().forEach { mode ->
                             DropdownMenuItem(
                                 text = {
@@ -1064,13 +1054,15 @@ fun ChatTopHeader(
                         }
                     }
                 }
+            }
 
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(4.dp))
 
                 // Hands-free drive mode.
                 IconButton(
                     onClick = onStartDrive,
-                    modifier = Modifier.size(38.dp).testTag("start_drive_button")
+                    modifier = Modifier.size(48.dp).testTag("start_drive_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.DirectionsCar,
@@ -1083,7 +1075,7 @@ fun ChatTopHeader(
                 // The saved pictures, stickers and videos.
                 IconButton(
                     onClick = onOpenLibrary,
-                    modifier = Modifier.size(38.dp).testTag("open_library_button")
+                    modifier = Modifier.size(48.dp).testTag("open_library_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.PhotoLibrary,
@@ -1093,22 +1085,28 @@ fun ChatTopHeader(
                     )
                 }
 
-                // Chat menu: "Summarize this chat".
+                // Keep navigation available in an empty conversation.
                 Box {
                     IconButton(
                         onClick = { chatMenuExpanded = true },
-                        enabled = hasMessages,
-                        modifier = Modifier.size(38.dp).testTag("chat_menu_button")
+                        modifier = Modifier.size(48.dp).testTag("chat_menu_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.MoreVert,
                             contentDescription = "Chat menu",
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = if (hasMessages) 1f else 0.4f),
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                     DropdownMenu(expanded = chatMenuExpanded, onDismissRequest = { chatMenuExpanded = false }) {
                         DropdownMenuItem(
+                            text = { Text("Settings") },
+                            leadingIcon = { Icon(Icons.Default.Settings, null) },
+                            onClick = { chatMenuExpanded = false; onOpenSettings() },
+                            modifier = Modifier.testTag("open_settings_button")
+                        )
+                        DropdownMenuItem(
+                            enabled = hasMessages,
                             text = {
                                 Column {
                                     Text("Summarize this chat", fontWeight = FontWeight.Bold)
@@ -1121,43 +1119,14 @@ fun ChatTopHeader(
                             },
                             modifier = Modifier.testTag("summarize_chat_item")
                         )
+                        DropdownMenuItem(
+                            enabled = hasMessages,
+                            text = { Text("Clear chat") },
+                            leadingIcon = { Icon(Icons.Default.DeleteSweep, null) },
+                            onClick = { chatMenuExpanded = false; onClearChat() },
+                            modifier = Modifier.testTag("clear_chat_button")
+                        )
                     }
-                }
-
-                // Settings Button
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .testTag("open_settings_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = "Personalization Settings",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-
-                // Clear Chat Button with clear action indication
-                val clearIconTint = if (hasMessages) {
-                    MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                }
-
-                IconButton(
-                    onClick = onClearChat,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .testTag("clear_chat_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteSweep,
-                        contentDescription = "Clear Chat",
-                        tint = clearIconTint,
-                        modifier = Modifier.size(20.dp)
-                    )
                 }
             }
         }
@@ -1216,12 +1185,13 @@ fun ChatMessageItem(
     loadSentMemories: suspend (ChatMessageEntity) -> List<com.example.data.model.MemoryEntity> = { emptyList() },
     onNeverSendMemory: (com.example.data.model.MemoryEntity) -> Unit = {},
     /** The library sticker for this reply's expression; null = none (or the switch is off). */
-    expressionSticker: String? = null
+    expressionSticker: String? = null,
+    modifier: Modifier = Modifier
 ) {
     val isUser = message.sender == Sender.USER
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
     ) {
         if (isUser) {

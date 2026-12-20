@@ -41,7 +41,7 @@ import kotlin.math.sin
 fun StarThinkingIndicator(
     modifier: Modifier = Modifier,
     size: Dp = 26.dp,
-    color: Color = MaterialTheme.colorScheme.primary
+    color: Color = com.example.ui.theme.StarAmber
 ) {
     val context = LocalContext.current
     val animate = remember {
@@ -70,7 +70,7 @@ fun StarThinkingIndicator(
                 val a = (deg - 90f) * (PI / 180f).toFloat()
                 val c = Offset(center.x + ring * cos(a), center.y + ring * sin(a))
                 val alpha = if (animate) twinkle(phase, i) else 1f
-                drawStar(c, base * scale, color.copy(alpha = color.alpha * alpha))
+                drawStar(c, base * scale * breath(alpha), color.copy(alpha = color.alpha * alpha))
             }
         }
     }
@@ -84,7 +84,7 @@ fun StarThinkingIndicator(
 fun StarListeningIndicator(
     modifier: Modifier = Modifier,
     size: Dp = 22.dp,
-    color: Color = MaterialTheme.colorScheme.primary
+    color: Color = com.example.ui.theme.StarAmber
 ) {
     val context = LocalContext.current
     val animate = remember {

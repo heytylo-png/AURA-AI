@@ -4,7 +4,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
-/** Aura is dark-only: graphite background, white text, colour only for states. */
+// Accent for Star's controls. Keep the global scheme neutral for status and warning colors.
+internal val StarAmber = androidx.compose.ui.graphics.Color(0xFFFFCC85)
+
 private val GraphiteColorScheme = darkColorScheme(
     primary = TextPrimary,
     onPrimary = Graphite,

@@ -52,7 +52,7 @@ uniform vec3 uBreath;       // lean (rad), lift (px), shoulder extra (px)
 uniform int uClothN;        // cloth regions in the body (0: none)
 uniform ivec4 uClothBox;    // x0, y0, width, height
 uniform highp sampler2D uClothMask;
-uniform highp sampler2D uClothRuns;
+
 uniform float uClothV[7];   // each region's swing x its sign (px)
 uniform float uClothFrom[7];
 uniform float uClothTo[7];
@@ -73,15 +73,14 @@ float share(vec2 d, bool tip) {
     return pow(v, uTip.y);
 }
 
-// The cloth data is read with plain texture() at texel centres (nearest filtering) and decoded with float
-// arithmetic: the most portable form (the emulator's GL translation returned wrong texels for texelFetch).
-vec4 fetchCloth(sampler2D t, float x, float y, float h) {
-    return texture(t, vec2((x + 0.5) / float(uClothBox.z), (y + 0.5) / h)) * 255.0 + 0.5;
+// These are packed bytes, never interpolated colours. Read level zero explicitly
+// because a fragment can enter this lookup on just one side of a moving seam.
+ivec4 fetchCloth(highp sampler2D t, int x, int y, int h) {
+    vec2 uv = (vec2(x, y) + 0.5) / vec2(uClothBox.z, h);
+    return ivec4(textureLod(t, uv, 0.0) * 255.0 + 0.5);
 }
 
-float maskAt(float x, float y) { return floor(fetchCloth(uClothMask, x, y, float(uClothBox.w)).r); }
-
-bool bit(float bits, int r) { return mod(floor(bits / exp2(float(r))), 2.0) >= 1.0; }
+int maskAt(int x, int y) { return fetchCloth(uClothMask, x, y, uClothBox.w).r; }
 
 // numpy's rint: halves go to the even neighbour
 float rintEven(float x) {
@@ -101,36 +100,40 @@ float ramp(int r, float row) {
 
 // render_rig.Cloth.offsets for one pixel: how far left (px) to look in the body art.
 float clothOffset(vec2 g) {
-    vec2 p = floor(g + 0.5);
-    vec2 l = p - vec2(uClothBox.xy);
-    float W = float(uClothBox.z);
-    float H = float(uClothBox.w);
-    if (l.x < 0.0 || l.y < 0.0 || l.x >= W || l.y >= H) return 0.0;
-    float bits = maskAt(l.x, l.y);
-    if (bits >= 128.0) return 0.0;                  // her hands: never covered
-    float d[7];
+    ivec2 p = ivec2(floor(g + 0.5));
+    ivec2 l = p - uClothBox.xy;
+    int W = uClothBox.z;
+    int H = uClothBox.w;
+    if (l.x < 0 || l.y < 0 || l.x >= W || l.y >= H) return 0.0;
+    ivec4 cell = fetchCloth(uClothMask, l.x, l.y, H);
+    int bits = cell.r;
+    if ((bits & 128) != 0) return 0.0; // hands
+
+    // Remember the first owner for a gap, but let any incoming region cover it.
+    bool owned = false;
+    float shift = 0.0;
     for (int r = 0; r < 7; r++) {
-        d[r] = 0.0;
         if (r >= uClothN) break;
+        int flag = 1 << r;
+        bool mine = (bits & flag) != 0;
         float v = uClothV[r];
-        bool mine = bit(bits, r);
         if (abs(v) < 1e-3) {
-            if (mine) return 0.0;                   // still: it covers what it covered
+            if (mine) return 0.0;
             continue;
         }
-        d[r] = v * ramp(r, p.y);
-        float src = rintEven(l.x - d[r]);
-        if (src >= 0.0 && src < W && bit(maskAt(src, l.y), r)) return -d[r];
+        float d = v * ramp(r, float(p.y));
+        int src = int(rintEven(float(l.x) - d));
+        if (src >= 0 && src < W && (maskAt(src, l.y) & flag) != 0) return -d;
+        if (mine && !owned) {
+            owned = true;
+            shift = d;
+        }
     }
-    for (int r = 0; r < 7; r++) {                   // uncovered: show what lies beside it in the row
-        if (r >= uClothN) break;
-        if (abs(uClothV[r]) < 1e-3 || !bit(bits, r)) continue;
-        vec4 run = floor(fetchCloth(uClothRuns, l.x, l.y + float(r) * H, H * float(uClothN)));
-        float left = run.r + mod(run.b, 16.0) * 256.0;
-        float right = run.g + floor(run.b / 16.0) * 256.0;
-        return d[r] > 0.0 ? -left : right;
-    }
-    return 0.0;
+    if (!owned) return 0.0;
+    // The first owner’s packed distances are in the same texel as its mask.
+    int left = cell.g + ((cell.a & 15) << 8);
+    int right = cell.b + ((cell.a >> 4) << 8);
+    return float(shift > 0.0 ? -left : right);
 }
 
 void main() {

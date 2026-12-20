@@ -1,5 +1,6 @@
 package com.example.ui
 
+import com.example.ui.theme.StarAmber
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -20,7 +21,9 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -31,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.DashboardScreen
@@ -59,7 +61,6 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
     val pendingApprovals by viewModel.pendingApprovalCount.collectAsState()
     val allMemories by viewModel.allMemories.collectAsState()
     val showSettings by viewModel.showSettings.collectAsState()
-    val isKeyboardVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     // Back: closes Settings; from a screen opened via More, returns to More; otherwise returns to Star.
     BackHandler(enabled = showSettings || AuraTabs.backFrom(selectedTab) != null) {
@@ -105,14 +106,21 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            if (!isKeyboardVisible) NavigationBar(
+            NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surface,
                 modifier = Modifier
+                    .coverWithKeyboard()
                     .navigationBarsPadding()
                     .testTag("bottom_nav_bar")
             ) {
+                val tabColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = StarAmber,
+                    selectedTextColor = StarAmber,
+                    indicatorColor = StarAmber.copy(alpha = 0.12f)
+                )
                 // Star: her home, the first screen.
                 NavigationBarItem(
+                    colors = tabColors,
                     selected = selectedTab == AuraTabs.STAR,
                     onClick = { viewModel.setSelectedTab(AuraTabs.STAR) },
                     icon = { Icon(Icons.Default.Star, contentDescription = "Star") },
@@ -121,6 +129,7 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
                 )
 
                 NavigationBarItem(
+                    colors = tabColors,
                     selected = selectedTab == AuraTabs.CHAT,
                     onClick = { viewModel.setSelectedTab(AuraTabs.CHAT) },
                     icon = { Icon(Icons.Default.Chat, contentDescription = "Chat") },
@@ -130,17 +139,20 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
 
                 // More: projects, tasks, memory, identity, apartment, dashboard, settings.
                 NavigationBarItem(
+                    colors = tabColors,
                     selected = AuraTabs.moreSelected(selectedTab),
                     onClick = { viewModel.setSelectedTab(AuraTabs.MORE) },
                     icon = {
-                        BadgedBox(
-                            badge = {
-                                if (pendingApprovals > 0) {
-                                    Badge(containerColor = MaterialTheme.colorScheme.primary) { Text("$pendingApprovals") }
-                                }
-                            }
-                        ) {
+                        Box {
                             Icon(Icons.Default.MoreHoriz, contentDescription = "More")
+                            if (pendingApprovals > 0) {
+                                Badge(
+                                    modifier = Modifier.align(androidx.compose.ui.Alignment.TopStart)
+                                        .offset(x = 25.dp, y = (-4).dp),
+                                    containerColor = StarAmber,
+                                    contentColor = MaterialTheme.colorScheme.background
+                                ) { Text(if (pendingApprovals > 99) "99+" else "$pendingApprovals") }
+                            }
                         }
                     },
                     label = { Text("More") },
@@ -157,6 +169,7 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
                 // can contain the IME height. Mark it consumed so imePadding() adds only what is left;
                 // without this the keyboard height is applied twice.
                 .consumeWindowInsets(innerPadding)
+                .tabArrival(selectedTab)
                 .then(if (selectedTab == AuraTabs.CHAT) Modifier.imePadding() else Modifier)
         ) {
             when (selectedTab) {
