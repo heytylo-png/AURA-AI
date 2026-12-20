@@ -100,12 +100,13 @@ jobs:
           target: google_apis
           disable-animations: false
           disk-size: 4096M
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
+          # The rig uses GLES. Avoid an unused Vulkan device on the headless runner.
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -no-boot-anim -camera-back none
           # (each line runs on its own; the logcat is saved whether the tests pass or not)
           script: |
             adb logcat -c
             gradle --no-daemon -Paura.instrumented :app:connectedInstrumentedAndroidTest; echo $? > rig-exit.txt
-            adb logcat -d -v brief RigGpuTest:I StarRig:V TestRunner:I System.out:I AndroidRuntime:E '*:S' > rig-logcat.txt
+            timeout 30s adb logcat -d -v brief RigGpuTest:I StarRig:V TestRunner:I System.out:I AndroidRuntime:E '*:S' > rig-logcat.txt
 
       - name: Results (every rig test must have run and passed)
         if: always()
