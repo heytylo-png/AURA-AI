@@ -6,6 +6,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -65,7 +70,21 @@ object Mascot {
 /** Starai's sticker for [mood], crossfading when it changes. */
 @Composable
 fun StaraiMascot(mood: StaraiMood, modifier: Modifier = Modifier, size: Dp = 44.dp) {
-    Crossfade(targetState = mood, animationSpec = tween(250), label = "starai_mood", modifier = modifier) { shown ->
+    val lift = remember { androidx.compose.animation.core.Animatable(0f) }
+    var previous by remember { androidx.compose.runtime.mutableStateOf(mood) }
+    LaunchedEffect(mood) {
+        if (previous != mood) {
+            previous = mood
+            if (mood != StaraiMood.SLEEPY) lift.animateTo(1f, tween(110))
+            lift.animateTo(0f, tween(210))
+        }
+    }
+    Crossfade(targetState = mood, animationSpec = tween(200), label = "starai_mood",
+        modifier = modifier.graphicsLayer {
+            translationY = -2.dp.toPx() * lift.value
+            rotationZ = (if (mood == StaraiMood.THINKING) -4f else 3f) * lift.value
+        }
+    ) { shown ->
         Image(
             painter = painterResource(shown.drawable),
             contentDescription = null,

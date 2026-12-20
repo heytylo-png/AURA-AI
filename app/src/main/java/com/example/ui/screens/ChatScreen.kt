@@ -91,7 +91,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalDensity
+import com.example.ui.listeningHalo
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -123,7 +127,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun ChatScreen(viewModel: AuraViewModel) {
     val context = LocalContext.current
-    val isKeyboardVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val coroutineScope = rememberCoroutineScope()
     val identity by viewModel.identity.collectAsState()
     val messages by viewModel.chatMessages.collectAsState()
@@ -186,16 +189,9 @@ fun ChatScreen(viewModel: AuraViewModel) {
     val totalItemCount = messages.size + (if (isGenerating) 1 else 0) + (if (isGenerating && streamingActivity != null) 1 else 0)
     val lastItemIndex = (totalItemCount - 1).coerceAtLeast(0)
 
-    val isAtBottom by remember {
-        derivedStateOf {
-            val visibleItems = listState.layoutInfo.visibleItemsInfo
-            if (visibleItems.isEmpty()) true
-            else {
-                val lastVisible = visibleItems.last()
-                lastVisible.index >= totalItemCount - 1
-            }
-        }
-    }
+    val isAtBottom by remember { derivedStateOf { !listState.canScrollForward } }
+    val dragging by listState.interactionSource.collectIsDraggedAsState()
+    var followTail by remember(activeSession?.id, activeProject?.id) { mutableStateOf(true) }
 
     // Voice fills the box as you speak; the user reviews it and taps send (audit SEC-13).
     fun startVoiceInput() {
@@ -359,24 +355,30 @@ fun ChatScreen(viewModel: AuraViewModel) {
         }
     }
 
-    // Smoothly auto-scroll when new messages are added to the conversation
-    LaunchedEffect(messages.size) {
-        if (totalItemCount > 0) {
-            listState.animateScrollToItem(lastItemIndex)
-        }
+    // A drag pauses following immediately. Returning to the end or sending resumes it.
+    LaunchedEffect(dragging, isAtBottom) {
+        if (dragging) followTail = false else if (isAtBottom) followTail = true
     }
-
-    // Continuously keep active streaming responses in view without animation jitter
-    LaunchedEffect(isGenerating, currentStreamingText) {
-        if (isGenerating && totalItemCount > 0) {
-            listState.scrollToItem(lastItemIndex)
-        }
+    LaunchedEffect(messages.lastOrNull()?.id) {
+        if (messages.lastOrNull()?.sender == Sender.USER) followTail = true
     }
-
-    // Auto-scroll when active project conversation context changes
-    LaunchedEffect(activeProject?.id) {
-        if (totalItemCount > 0) {
-            listState.scrollToItem(lastItemIndex)
+    LaunchedEffect(listState, followTail, dragging, activeSession?.id, activeProject?.id) {
+        if (!followTail || dragging) return@LaunchedEffect
+        // Follow layout changes rather than restarting a scroll on every token.
+        snapshotFlow {
+            val info = listState.layoutInfo
+            Triple(info.totalItemsCount, info.viewportEndOffset, info.visibleItemsInfo.lastOrNull()?.let { it.index to it.size })
+        }.collectLatest { (count, _, _) ->
+            if (count > 0 && listState.canScrollForward) {
+                val tail = listState.layoutInfo.visibleItemsInfo.lastOrNull()
+                if (tail?.index != count - 1) {
+                    listState.scrollToItem(count - 1)
+                } else {
+                    val layout = listState.layoutInfo
+                    val overflow = tail.offset + tail.size + layout.afterContentPadding - layout.viewportEndOffset
+                    if (overflow > 0) listState.scrollBy(overflow.toFloat())
+                }
+            }
         }
     }
 
@@ -519,6 +521,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
                     items(messages, key = { it.id }) { message ->
                         ChatMessageItem(
                             message = message,
+                            modifier = Modifier.animateItem(fadeInSpec = tween(160), placementSpec = null, fadeOutSpec = null),
                             proposedAction = message.proposedActionId?.let { actionsById[it] },
                             onApproveAction = { viewModel.approveAction(it) },
                             onDismissAction = { viewModel.dismissAction(it) },
@@ -565,7 +568,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
 
                 // Quick jump to bottom floating button when user has scrolled up
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = !isAtBottom && totalItemCount > 2,
+                    visible = !isAtBottom && !followTail,
                     enter = fadeIn(),
                     exit = fadeOut(),
                     modifier = Modifier
@@ -576,6 +579,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
                         onClick = {
                             coroutineScope.launch {
                                 listState.animateScrollToItem(lastItemIndex)
+                                followTail = true
                             }
                         },
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -872,11 +876,6 @@ fun ChatScreen(viewModel: AuraViewModel) {
                                 } else {
                                     send(null)
                                 }
-                                coroutineScope.launch {
-                                    if (totalItemCount > 0) {
-                                        listState.animateScrollToItem(lastItemIndex)
-                                    }
-                                }
                             },
                             modifier = Modifier
                                 .clip(RoundedCornerShape(24.dp))
@@ -909,10 +908,11 @@ fun ChatScreen(viewModel: AuraViewModel) {
                                 }
                             },
                             modifier = Modifier
+                                .listeningHalo(voiceState == VoiceState.LISTENING)
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(
                                     if (voiceState == VoiceState.IDLE) MaterialTheme.colorScheme.surfaceVariant
-                                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    else StarAmber.copy(alpha = 0.16f)
                                 )
                                 .testTag("mic_input_button")
                         ) {
@@ -1185,12 +1185,13 @@ fun ChatMessageItem(
     loadSentMemories: suspend (ChatMessageEntity) -> List<com.example.data.model.MemoryEntity> = { emptyList() },
     onNeverSendMemory: (com.example.data.model.MemoryEntity) -> Unit = {},
     /** The library sticker for this reply's expression; null = none (or the switch is off). */
-    expressionSticker: String? = null
+    expressionSticker: String? = null,
+    modifier: Modifier = Modifier
 ) {
     val isUser = message.sender == Sender.USER
 
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
     ) {
         if (isUser) {

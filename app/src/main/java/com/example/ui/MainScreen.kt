@@ -34,7 +34,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.DashboardScreen
@@ -62,7 +61,6 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
     val pendingApprovals by viewModel.pendingApprovalCount.collectAsState()
     val allMemories by viewModel.allMemories.collectAsState()
     val showSettings by viewModel.showSettings.collectAsState()
-    val isKeyboardVisible = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     // Back: closes Settings; from a screen opened via More, returns to More; otherwise returns to Star.
     BackHandler(enabled = showSettings || AuraTabs.backFrom(selectedTab) != null) {
@@ -108,9 +106,10 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            if (!isKeyboardVisible) NavigationBar(
+            NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surface,
                 modifier = Modifier
+                    .coverWithKeyboard()
                     .navigationBarsPadding()
                     .testTag("bottom_nav_bar")
             ) {
@@ -170,6 +169,7 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
                 // can contain the IME height. Mark it consumed so imePadding() adds only what is left;
                 // without this the keyboard height is applied twice.
                 .consumeWindowInsets(innerPadding)
+                .tabArrival(selectedTab)
                 .then(if (selectedTab == AuraTabs.CHAT) Modifier.imePadding() else Modifier)
         ) {
             when (selectedTab) {
