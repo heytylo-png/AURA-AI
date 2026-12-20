@@ -135,11 +135,10 @@ float clothOffset(vec2 g) {
     int stepX = shift > 0.0 ? -1 : 1;
     int neighbor = l.x + stepX;
     if (neighbor < 0 || neighbor >= W ||
-        (maskAt(neighbor, l.y) & (1 << owner)) == 0) return float(stepX);
-    // The runs atlas stacks the rows of all regions. Even a one-texel
-    // error on the last pixel of a row can jump across the whole panel.
-    ivec2 runPos = ivec2(l.x, l.y + owner * H);
-    ivec4 run = ivec4(texelFetch(uClothRuns, runPos, 0) * 255.0 + 0.5);
+        (maskAt(clamp(neighbor, 0, W - 1), l.y) & (1 << owner)) == 0) return float(stepX);
+    // Use the same normalized, nearest-filtered lookup for the stacked
+    // atlas. The emulator can lose its graphics context with texelFetch.
+    ivec4 run = fetchCloth(uClothRuns, l.x, l.y + owner * H, H * uClothN);
     int left = run.r + ((run.b & 15) << 8);
     int right = run.g + ((run.b >> 4) << 8);
     return float(shift > 0.0 ? -left : right);
