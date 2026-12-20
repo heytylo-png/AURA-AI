@@ -172,6 +172,26 @@ class RigGpuTest {
     /** The cloth data textures hold exactly the exported bytes (read back from the GPU). */
     private fun checkClothData(o: RigGlOutfit, art: RigArt, report: StringBuilder) {
         val c = o.pose.cloth ?: return
+        // The shader can fill a one-pixel gap directly from the adjacent mask.
+        // Verify that shortcut agrees with the packed run lengths for every row.
+        val masks = requireNotNull(art.clothMasks)
+        val runs = requireNotNull(art.clothRuns)
+        for (region in c.regions.indices) {
+            val flag = 1 shl region
+            for (y in 0 until c.height) for (x in 0 until c.width) {
+                val p = (y * c.width + x) * 4
+                if ((masks.get(p).toInt() and flag) == 0) continue
+                val q = p + region * c.height * c.width * 4
+                val high = runs.get(q + 2).toInt() and 255
+                val left = (runs.get(q).toInt() and 255) + (high and 15) * 256
+                val right = (runs.get(q + 1).toInt() and 255) + (high shr 4) * 256
+                val first = x == 0 || (masks.get(p - 4).toInt() and flag) == 0
+                val last = x == c.width - 1 || (masks.get(p + 4).toInt() and flag) == 0
+                check((left == 1) == first && (right == 1) == last) {
+                    "${o.pose.outfit} region $region run disagrees with mask at ($x,$y)"
+                }
+            }
+        }
         for ((name, tex, bytes, h) in listOf(
             Quad("masks", o.clothMask, art.clothMasks!!, c.height),
             Quad("runs", o.clothRuns, art.clothRuns!!, c.height * c.regions.size),
