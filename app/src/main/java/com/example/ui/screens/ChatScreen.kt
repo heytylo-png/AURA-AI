@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.StarAmber
 import com.example.ui.theme.auraBackground
 import android.Manifest
 import android.content.pm.PackageManager
@@ -138,6 +139,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
     val activeProject by viewModel.activeProject.collectAsState()
     val routingMode by viewModel.routingMode.collectAsState()
     val taskActions by viewModel.allTaskActions.collectAsState()
+    val actionsById = remember(taskActions) { taskActions.associateBy { it.id } }
     val projectsForCards by viewModel.allProjects.collectAsState()
     val actionFailures by viewModel.actionFailures.collectAsState()
     val recentSessions by viewModel.recentSessions.collectAsState()
@@ -517,7 +519,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
                     items(messages, key = { it.id }) { message ->
                         ChatMessageItem(
                             message = message,
-                            proposedAction = taskActions.firstOrNull { it.id == message.proposedActionId },
+                            proposedAction = message.proposedActionId?.let { actionsById[it] },
                             onApproveAction = { viewModel.approveAction(it) },
                             onDismissAction = { viewModel.dismissAction(it) },
                             onUndoAction = { viewModel.undoRemoval(it) },
@@ -826,15 +828,15 @@ fun ChatScreen(viewModel: AuraViewModel) {
                         modifier = Modifier
                             .weight(1f)
                             .testTag("chat_input_field"),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(24.dp),
                         minLines = 1,
                         maxLines = 4,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            focusedBorderColor = StarAmber,
                             unfocusedBorderColor = MaterialTheme.colorScheme.outline,
                             focusedContainerColor = MaterialTheme.colorScheme.surface,
                             unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-                            cursorColor = MaterialTheme.colorScheme.primary
+                            cursorColor = StarAmber
                         )
                     )
 
@@ -877,8 +879,8 @@ fun ChatScreen(viewModel: AuraViewModel) {
                                 }
                             },
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(MaterialTheme.colorScheme.primary)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(StarAmber)
                                 .testTag("send_message_button")
                         ) {
                             Icon(
@@ -907,7 +909,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
                                 }
                             },
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(24.dp))
                                 .background(
                                     if (voiceState == VoiceState.IDLE) MaterialTheme.colorScheme.surfaceVariant
                                     else MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
@@ -972,7 +974,7 @@ fun ChatTopHeader(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 4.dp, vertical = 6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -981,12 +983,12 @@ fun ChatTopHeader(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier.weight(1f)
             ) {
                 IconButton(
                     onClick = onOpenDrawer,
                     modifier = Modifier
-                        .size(38.dp)
+                        .size(48.dp)
                         .testTag("open_chat_drawer_button")
                 ) {
                     Icon(
@@ -1003,47 +1005,29 @@ fun ChatTopHeader(
                     Spacer(Modifier.width(6.dp))
                 }
 
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clickable(onClickLabel = "Choose model") { menuExpanded = true }
+                            .testTag("model_mode_selector_button"),
+                        verticalArrangement = Arrangement.Center
+                    ) {
                         Text(
-                            text = activeSessionTitle ?: aiName,
+                            text = activeSessionTitle?.takeIf { it.isNotBlank() } ?: aiName,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${routingMode.label} ▾ · $archetype",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = StarAmber,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = "$aiName · $archetype",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // Model Selector Pill
-                Box {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier
-                            .clickable { menuExpanded = true }
-                            .testTag("model_mode_selector_button")
-                    ) {
-                        Text(
-                            text = routingMode.label,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
-                    }
-
                     DropdownMenu(
                         expanded = menuExpanded,
                         onDismissRequest = { menuExpanded = false }
@@ -1064,13 +1048,15 @@ fun ChatTopHeader(
                         }
                     }
                 }
+            }
 
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(4.dp))
 
                 // Hands-free drive mode.
                 IconButton(
                     onClick = onStartDrive,
-                    modifier = Modifier.size(38.dp).testTag("start_drive_button")
+                    modifier = Modifier.size(48.dp).testTag("start_drive_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.DirectionsCar,
@@ -1083,7 +1069,7 @@ fun ChatTopHeader(
                 // The saved pictures, stickers and videos.
                 IconButton(
                     onClick = onOpenLibrary,
-                    modifier = Modifier.size(38.dp).testTag("open_library_button")
+                    modifier = Modifier.size(48.dp).testTag("open_library_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.PhotoLibrary,
@@ -1093,22 +1079,28 @@ fun ChatTopHeader(
                     )
                 }
 
-                // Chat menu: "Summarize this chat".
+                // Keep navigation available in an empty conversation.
                 Box {
                     IconButton(
                         onClick = { chatMenuExpanded = true },
-                        enabled = hasMessages,
-                        modifier = Modifier.size(38.dp).testTag("chat_menu_button")
+                        modifier = Modifier.size(48.dp).testTag("chat_menu_button")
                     ) {
                         Icon(
                             imageVector = Icons.Default.MoreVert,
                             contentDescription = "Chat menu",
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = if (hasMessages) 1f else 0.4f),
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
                     DropdownMenu(expanded = chatMenuExpanded, onDismissRequest = { chatMenuExpanded = false }) {
                         DropdownMenuItem(
+                            text = { Text("Settings") },
+                            leadingIcon = { Icon(Icons.Default.Settings, null) },
+                            onClick = { chatMenuExpanded = false; onOpenSettings() },
+                            modifier = Modifier.testTag("open_settings_button")
+                        )
+                        DropdownMenuItem(
+                            enabled = hasMessages,
                             text = {
                                 Column {
                                     Text("Summarize this chat", fontWeight = FontWeight.Bold)
@@ -1121,43 +1113,14 @@ fun ChatTopHeader(
                             },
                             modifier = Modifier.testTag("summarize_chat_item")
                         )
+                        DropdownMenuItem(
+                            enabled = hasMessages,
+                            text = { Text("Clear chat") },
+                            leadingIcon = { Icon(Icons.Default.DeleteSweep, null) },
+                            onClick = { chatMenuExpanded = false; onClearChat() },
+                            modifier = Modifier.testTag("clear_chat_button")
+                        )
                     }
-                }
-
-                // Settings Button
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .testTag("open_settings_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = "Personalization Settings",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-
-                // Clear Chat Button with clear action indication
-                val clearIconTint = if (hasMessages) {
-                    MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-                }
-
-                IconButton(
-                    onClick = onClearChat,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .testTag("clear_chat_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteSweep,
-                        contentDescription = "Clear Chat",
-                        tint = clearIconTint,
-                        modifier = Modifier.size(20.dp)
-                    )
                 }
             }
         }

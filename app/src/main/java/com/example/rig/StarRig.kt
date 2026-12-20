@@ -141,8 +141,9 @@ fun StarRig(
         if (restAlpha > 0f && rest != null) {
             Image(rest, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().alpha(restAlpha))
         }
-        val s = stats
-        if (showStats && s != null && !failed) {
+        // Read snapshot state only when the overlay is visible.
+        val s = if (showStats && !failed) stats else null
+        if (s != null) {
             Text(
                 "%.0f fps · draw %.1f/%.1f ms · p95 %.1f ms · late %d\n%dx%d · %s · %s".format(
                     s.fps, s.drawMsAvg, s.drawMsMax, s.intervalMsP95, s.late, s.widthPx, s.heightPx, s.outfit, s.level,

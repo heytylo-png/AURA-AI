@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.StarAmber
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,7 +17,8 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Badge
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -56,19 +58,36 @@ fun MoreScreen(viewModel: AuraViewModel) {
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
         )
-        MoreRow(Icons.Default.Home, "$name's apartment", "more_apartment") { viewModel.setSelectedTab(AuraTabs.APARTMENT) }
-        MoreRow(Icons.Default.Checkroom, "$name's closet", "more_closet") { viewModel.setSelectedTab(AuraTabs.CLOSET) }
-        MoreRow(Icons.Default.Person, "Who $name is", "more_identity") { viewModel.setSelectedTab(AuraTabs.IDENTITY) }
-        MoreRow(Icons.Default.Psychology, "Memory", "more_memory") { viewModel.setSelectedTab(AuraTabs.MEMORY) }
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-        MoreRow(
-            Icons.Default.Assignment, "Tasks and approvals", "more_tasks",
-            badge = pending.takeIf { it > 0 }
-        ) { viewModel.setSelectedTab(AuraTabs.TASKS) }
-        MoreRow(Icons.Default.Folder, "Projects", "more_projects") { viewModel.setSelectedTab(AuraTabs.PROJECTS) }
-        MoreRow(Icons.Default.Dashboard, "Dashboard", "more_dashboard") { viewModel.setSelectedTab(AuraTabs.DASHBOARD) }
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-        MoreRow(Icons.Default.Settings, "Settings", "more_settings") { viewModel.setShowSettings(true) }
+        MoreGroup("Personal") {
+            MoreRow(Icons.Default.Home, "$name's apartment", "more_apartment") { viewModel.setSelectedTab(AuraTabs.APARTMENT) }
+            MoreRow(Icons.Default.Checkroom, "$name's closet", "more_closet") { viewModel.setSelectedTab(AuraTabs.CLOSET) }
+            MoreRow(Icons.Default.Person, "Who $name is", "more_identity") { viewModel.setSelectedTab(AuraTabs.IDENTITY) }
+            MoreRow(Icons.Default.Psychology, "Memory", "more_memory") { viewModel.setSelectedTab(AuraTabs.MEMORY) }
+        }
+        MoreGroup("Workspace") {
+            MoreRow(
+                Icons.Default.Assignment, "Tasks and approvals", "more_tasks",
+                badge = pending.takeIf { it > 0 }
+            ) { viewModel.setSelectedTab(AuraTabs.TASKS) }
+            MoreRow(Icons.Default.Folder, "Projects", "more_projects") { viewModel.setSelectedTab(AuraTabs.PROJECTS) }
+            MoreRow(Icons.Default.Dashboard, "Dashboard", "more_dashboard") { viewModel.setSelectedTab(AuraTabs.DASHBOARD) }
+        }
+        MoreGroup(null) {
+            MoreRow(Icons.Default.Settings, "Settings", "more_settings") { viewModel.setShowSettings(true) }
+        }
+    }
+}
+
+@Composable
+private fun MoreGroup(title: String?, content: @Composable () -> Unit) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        if (title != null) Text(
+            title, style = MaterialTheme.typography.labelLarge, color = StarAmber,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+        )
+        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
+            Column { content() }
+        }
     }
 }
 
@@ -78,7 +97,7 @@ private fun MoreRow(icon: ImageVector, label: String, tag: String, badge: Int? =
         headlineContent = { Text(label) },
         leadingContent = { Icon(icon, contentDescription = null) },
         trailingContent = badge?.let { count ->
-            { Badge(containerColor = MaterialTheme.colorScheme.primary) { Text("$count") } }
+            { Badge(containerColor = StarAmber, contentColor = MaterialTheme.colorScheme.background) { Text("$count") } }
         },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(onClick = onClick).testTag(tag)

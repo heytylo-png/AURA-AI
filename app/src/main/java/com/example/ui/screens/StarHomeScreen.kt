@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.StarAmber
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -165,6 +166,10 @@ fun StarHomeScreen(viewModel: AuraViewModel) {
                     VoiceState.IDLE -> "Talk" to Icons.Default.Mic
                 }
                 Button(
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = StarAmber,
+                        contentColor = MaterialTheme.colorScheme.background
+                    ),
                     onClick = { onTalk() },
                     enabled = voiceState != VoiceState.IDLE || !generating,
                     modifier = Modifier.height(52.dp).testTag("star_home_talk")
