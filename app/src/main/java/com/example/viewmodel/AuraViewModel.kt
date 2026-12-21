@@ -1697,6 +1697,9 @@ class AuraViewModel @JvmOverloads constructor(
 
     // Active Chat Messages
     // No replay: opening a conversation must not replay old saves or memory sends.
+    private val _replyFace = MutableStateFlow<com.example.rig.ReplyFace?>(null)
+    internal val replyFace = _replyFace.asStateFlow()
+
     private val _memoryCues = MutableSharedFlow<ChatMemoryCue>(extraBufferCapacity = 8)
     internal val memoryCues = _memoryCues.asSharedFlow()
 
@@ -1980,6 +1983,7 @@ class AuraViewModel @JvmOverloads constructor(
     ): Boolean {
         if ((text.isBlank() && images.isEmpty() && video == null && audio == null) || _isGenerating.value) return false
         // Talk on Star's home: this one reply is read aloud even with auto-speak off. Cleared here, so it never lingers.
+        _replyFace.value = null
         val speakThisReply = speakNextReply
         speakNextReply = false
         val currentProj = _activeProject.value
@@ -2221,6 +2225,16 @@ class AuraViewModel @JvmOverloads constructor(
                                 }
                             )
                             val replyId = chatRepository.insertMessage(aiMsg)
+                            if (!summarize) {
+                                val tone = expression?.key ?: feelTagged.choice?.feeling?.key?.takeIf {
+                                    state.modelUsed == AiModelUsed.CLOUD
+                                }
+                                _replyFace.value = com.example.rig.ReplyFace(
+                                    currentSessionId, replyId,
+                                    com.example.rig.ReplyFace.choose(text, tagged.text, tone),
+                                    android.os.SystemClock.elapsedRealtime() + 3600L
+                                )
+                            }
                             if (state.sentMemoryIds.isNotEmpty()) {
                                 db.memoryDao().markSent(state.sentMemoryIds, System.currentTimeMillis())
                                 _memoryCues.tryEmit(ChatMemoryCue.Sent(currentSessionId, state.sentMemoryIds.distinct().size))

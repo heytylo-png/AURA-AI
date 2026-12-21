@@ -70,6 +70,39 @@ class RigEngineTest {
         }
     }
 
+    @Test fun replyToneUsesTagsAndRespectsSeriousContext() {
+        assertEquals(StarAttention.AMUSED, ReplyFace.choose("", "Well played.", null))
+        assertEquals(StarAttention.AMUSED, ReplyFace.choose("", "Done.", "smug"))
+        assertEquals(StarAttention.CURIOUS, ReplyFace.choose("", "What made you choose it?", null))
+        assertEquals(StarAttention.SKEPTICAL, ReplyFace.choose("", "I’m not convinced.", null))
+        assertEquals(StarAttention.CONCERNED, ReplyFace.choose("I'm in hospital", "Are you sure?", "smug"))
+        assertEquals(StarAttention.THINKING, ReplyFace.choose("", "One idea.", "thoughtful"))
+        assertEquals(StarAttention.IDLE, ReplyFace.choose("", "File saved.", null))
+    }
+
+    @Test fun faceTransitionsRespectBlinksAndSpeech() {
+        for (outfit in outfits) {
+            val rig = RigEngine(shared, RigAssets.pose(assets, outfit), live = false)
+            fun hold(face: StarAttention) {
+                rig.attention = face
+                rig.advanceTo(rig.time + 0.65, ALL)
+            }
+            hold(StarAttention.THINKING)
+            if (rig.eyeState == "open") assertTrue(rig.glanceDown < -2.0)
+            hold(StarAttention.CURIOUS)
+            if (rig.eyeState == "open") assertTrue(rig.lidLift > 2.0)
+            hold(StarAttention.SKEPTICAL)
+            if (rig.eyeState == "open") assertTrue(rig.lidLift < -2.0)
+            hold(StarAttention.CONCERNED)
+            assertTrue(rig.innerBrow > 4.0)
+            hold(StarAttention.AMUSED)
+            assertTrue(rig.smile > 4.0)
+            rig.speak("Well played, you got me.")
+            rig.advanceTo(rig.time + 0.1, ALL)
+            assertEquals(0.0, rig.smile, 0.0)
+        }
+    }
+
     private fun golden(outfit: String) =
         JSONObject(javaClass.classLoader!!.getResource("rig/golden_$outfit.json")!!.readText())
 

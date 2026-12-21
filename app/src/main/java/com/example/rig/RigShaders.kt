@@ -30,7 +30,9 @@ uniform vec4 uBox;          // the texture's place on the canvas: x0, y0, width,
 uniform float uAlpha;
 
 uniform int uParent;        // 0 none, 1 head, 2 torso
-uniform vec3 uExpression;   // brow lift, iris drop (px), coat variant
+uniform highp sampler2D uFace;
+uniform vec4 uExpression;
+uniform float uSmile;
 uniform vec3 uHead;         // head offset x, y (px), turn (rad)
 uniform vec2 uNeck;
 uniform vec2 uTorso;        // how far the torso carries this layer's anchor (px)
@@ -156,24 +158,9 @@ void main() {
         float sy = g.y - t * (s1 * dh.x + c1 * dh.y) + t * uBreath.y + s * uBreath.z;
         vec2 h = headInv(g);
         m = vec2(hw * h.x + (1.0 - hw) * sx, hw * h.y + (1.0 - hw) * sy);
-        // The two painted faces have different landmarks. Work in head-local
-        // coordinates and feather to zero before the lashes and edges of the eyes.
-        if (m.y > 210.0 && m.y < 335.0 && m.x > 395.0 && m.x < 640.0 &&
-                (uExpression.x > 0.001 || uExpression.y > 0.001)) {
-            bool rightSide = m.x > 520.0;
-            float coat = uExpression.z;
-            vec2 iris = rightSide ? vec2(576.0 + 9.0*coat, 279.0 + 19.0*coat)
-                                  : vec2(466.0 - 2.0*coat, 290.0 + 19.0*coat);
-            float dx = m.x - iris.x;
-            float slope = rightSide ? -0.30 : 0.14;
-            float y = m.y - iris.y - dx * slope;
-            float browMask = (1.0 - smoothstep(23.0, 48.0, abs(dx))) *
-                             (1.0 - smoothstep(7.0, 21.0, abs(y + 36.0)));
-            float irisMask = (1.0 - smoothstep(10.0, 21.0, abs(dx))) *
-                             (1.0 - smoothstep(4.0, 14.0, abs(y)));
-            m.y += uExpression.x * browMask * (rightSide ? 1.0 : 0.45)
-                 - uExpression.y * irisMask;
-        }
+        // Inverse map using the outfit's precomputed face weights.
+        vec4 weights = textureLod(uFace, (m - vec2(391.5, 201.5)) / vec2(256.0, 224.0), 0.0);
+        m.y += dot(weights.xyz, uExpression.xyz) + weights.w * (m.y < 340.0 ? uExpression.w : uSmile);
         if (uClothN > 0) m.x += clothOffset(g);
     } else {
         vec2 q = g;

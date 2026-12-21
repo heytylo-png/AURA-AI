@@ -172,6 +172,12 @@ class RigEngine(
     private var follow = 0.0
     private var brow = 0.0
     private var glance = 0.0
+    private var lids = 0.0
+    private var grin = 0.0
+    private var worry = 0.0
+    override val lidLift get() = if (eyeState == "open") lids * currentLevel.sway else 0.0
+    override val smile get() = if (speaking || mouthState != "closed") 0.0 else grin * currentLevel.sway
+    override val innerBrow get() = worry * currentLevel.sway
     override val browLift get() = brow * currentLevel.sway
     override val glanceDown get() = if (eyeState == "open") glance * currentLevel.sway else 0.0
 
@@ -193,12 +199,31 @@ class RigEngine(
             StarAttention.THINKING -> 4.0
             StarAttention.TYPING -> 1.4
             StarAttention.REPLYING -> 0.8
+            StarAttention.AMUSED -> 3.5
+            StarAttention.CURIOUS -> 3.0
+            StarAttention.SKEPTICAL -> 5.5
             else -> 0.0
         }
         brow += (liftPx - brow) * (1.0 - exp(-dt / 0.12))
         // Briefly look at the composer, then return to eye contact even on long drafts.
         val look = attention == StarAttention.TYPING && attentionAge % 6.8 in 0.38..0.98
-        glance += ((if (look) 3.2 else 0.0) - glance) * (1.0 - exp(-dt / 0.085))
+        val gaze = when {
+            look -> 3.2
+            attention == StarAttention.THINKING && attentionAge in 0.18..0.96 -> -3.0
+            attention == StarAttention.CONCERNED -> 1.6
+            else -> 0.0
+        }
+        glance += (gaze - glance) * (1.0 - exp(-dt / 0.085))
+        val blend = 1.0 - exp(-dt / 0.14)
+        val opening = when (attention) {
+            StarAttention.CURIOUS -> 2.8
+            StarAttention.SKEPTICAL -> -3.5
+            StarAttention.AMUSED -> -1.3
+            else -> 0.0
+        }
+        lids += (opening - lids) * blend
+        grin += ((if (attention == StarAttention.AMUSED && !speaking) 4.6 else 0.0) - grin) * blend
+        worry += ((if (attention == StarAttention.CONCERNED) 5.0 else 0.0) - worry) * blend
     }
     private val headPos = DoubleArray(3)
     private val headVel = DoubleArray(3)
@@ -215,7 +240,7 @@ class RigEngine(
 
     /** The head's offset (px) and its own turn about the neck (radians). */
     override val headX get() = headPos[0]
-    override val headY get() = headPos[1]
+    override val headY get() = headPos[1] + innerBrow * 0.8
     override val headRoll get() = headPos[2] + Math.toRadians(turn) * currentLevel.sway
 
     private fun nextBreath(t0: Double) {
@@ -499,6 +524,9 @@ class RigEngine(
         follow = o.follow
         brow = o.brow
         glance = o.glance
+        lids = o.lids
+        grin = o.grin
+        worry = o.worry
         o.headPos.copyInto(headPos); o.headVel.copyInto(headVel); o.headAcc.copyInto(headAcc)
         lift = o.lift; extra = o.extra; roll = o.roll
         val theirs = o.parts.associateBy { it.key }
@@ -685,7 +713,8 @@ internal fun Random.gauss(): Double {
 }
 
 enum class StarAttention(val degrees: Double) {
-    IDLE(0.0), TYPING(3.5), THINKING(-4.0), REPLYING(1.5);
+    IDLE(0.0), TYPING(3.5), THINKING(-4.0), REPLYING(1.5),
+    AMUSED(-2.0), CURIOUS(4.5), SKEPTICAL(-3.0), CONCERNED(1.0);
 
     companion object {
         fun from(voiceBusy: Boolean, generating: Boolean, streaming: Boolean, typing: Boolean) = when {
