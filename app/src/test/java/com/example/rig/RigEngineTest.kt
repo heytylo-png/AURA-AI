@@ -103,6 +103,65 @@ class RigEngineTest {
         }
     }
 
+    @Test fun gesturesRequireDirectCuesAndRespectSeriousContext() {
+        assertEquals(StarAttention.NOD, ReplyFace.choose("", "**Yes**, that's it.", null))
+        assertEquals(StarAttention.SHAKE, ReplyFace.choose("", "Absolutely not.", null))
+        assertEquals(StarAttention.SHRUG, ReplyFace.choose("", "I’m not sure.", null))
+        assertEquals(StarAttention.CONCERNED, ReplyFace.choose("I'm in hospital", "Yes.", null))
+        assertEquals(StarAttention.IDLE, ReplyFace.choose("", "She said yes.", null))
+        assertEquals(StarAttention.IDLE, ReplyFace.choose("", "No problem.", null))
+    }
+
+    @Test fun gesturesSettleAndCanBeInterruptedOnBothOutfits() {
+        for (outfit in outfits) {
+            val pose = RigAssets.pose(assets, outfit)
+            val rig = RigEngine(shared, pose, live = false)
+            val idle = RigEngine(shared, pose, live = false)
+            fun sample(t: Double) {
+                rig.advanceTo(t, ALL)
+                idle.advanceTo(t, ALL)
+            }
+            rig.attention = StarAttention.NOD
+            sample(0.43)
+            assertTrue(rig.headY - idle.headY > 6.0)
+            sample(1.5)
+            assertTrue(abs(rig.headY - idle.headY) < 0.1)
+            rig.attention = StarAttention.SHAKE
+            sample(1.95)
+            assertTrue(rig.faceTurn < -7.0)
+            sample(2.36)
+            assertTrue(rig.faceTurn > 6.0)
+            sample(3.7)
+            assertTrue(abs(rig.faceTurn) < 0.1)
+            rig.attention = StarAttention.SHRUG
+            sample(4.36)
+            val raised = rig.extra
+            assertTrue(raised - idle.extra > 13.0)
+            rig.attention = StarAttention.TYPING
+            sample(4.38)
+            assertTrue(abs(raised - rig.extra) < 3.0)
+            sample(4.85)
+            assertTrue(abs(rig.extra - idle.extra) < 0.1)
+        }
+    }
+
+    @Test fun cutSpeechClosesOnceWithoutResumingDiscardedSounds() {
+        val rig = RigEngine(shared, RigAssets.pose(assets, "cardigan"), live = false)
+        rig.speak("Absolutely, it works. Here is the rest of the sentence.")
+        for (i in 0..100) {
+            rig.advanceTo(i / 60.0)
+            if (rig.mouthState != "closed") break
+        }
+        assertTrue(rig.mouthState != "closed")
+        rig.stopSpeaking()
+        assertEquals("small", rig.mouthState)
+        val cut = rig.time
+        for (i in 6..80) {
+            rig.advanceTo(cut + i / 60.0)
+            assertEquals("closed", rig.mouthState)
+        }
+    }
+
     private fun golden(outfit: String) =
         JSONObject(javaClass.classLoader!!.getResource("rig/golden_$outfit.json")!!.readText())
 
