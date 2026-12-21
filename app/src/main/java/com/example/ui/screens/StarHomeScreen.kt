@@ -6,6 +6,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.draw.clip
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
+import com.example.rig.StarAttention
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -128,6 +136,7 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
         }
     }
 
+    var attention by remember(chatOpen) { mutableStateOf(StarAttention.IDLE) }
     val replies = remember(messages) { messages.filter { it.sender == Sender.AI }.map { it.timestamp to it.text } }
     val reply = StarHomeTalk.replyToShow(sentAt, generating, streaming, replies)
 
@@ -142,14 +151,16 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
         com.example.rig.StarRig(
             outfit = wardrobe.outfit.key,
             utterance = utterance,
+            attention = attention,
             contentDescription = "$name in the ${wardrobe.outfit.title.lowercase()}",
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 8.dp)
+                .then(if (chatOpen) Modifier.chatPortrait() else Modifier)
                 .testTag("star_home_body")
         )
         if (chatOpen) {
-            StarChatPanel(viewModel)
+            StarChatPanel(viewModel) { attention = it }
             return@Box
         }
         // Her name, what you said, her reply and the buttons sit over her legs, on a fade into the background.
@@ -289,12 +300,14 @@ internal fun StarHomePanel(
 
 /** Keep the conversation in one composition so expanding it preserves drafts and scroll position. */
 @Composable
-private fun StarChatPanel(viewModel: AuraViewModel) {
+private fun StarChatPanel(viewModel: AuraViewModel, onAttention: (StarAttention) -> Unit) {
+    val arrival = remember { Animatable(1f) }
+    LaunchedEffect(Unit) { arrival.animateTo(0f, tween(220)) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = expanded) { expanded = false }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("star_chat_panel")) {
         // Reserve room for the header, messages and composer as the keyboard rises.
-        val portrait = if (expanded) 0.dp else minOf(maxHeight * 0.40f, (maxHeight - 248.dp).coerceAtLeast(0.dp))
+        val portrait = if (expanded) 0.dp else starPortraitHeight(maxHeight)
         if (!expanded && portrait >= 48.dp) {
             TextButton(
                 onClick = { expanded = true },
@@ -307,10 +320,36 @@ private fun StarChatPanel(viewModel: AuraViewModel) {
             Modifier
                 .fillMaxSize()
                 .padding(top = portrait)
+                .graphicsLayer { translationY = 32.dp.toPx() * arrival.value }
                 .clip(RoundedCornerShape(topStart = if (portrait > 0.dp) 22.dp else 0.dp,
                     topEnd = if (portrait > 0.dp) 22.dp else 0.dp))
         ) {
-            ChatScreen(viewModel = viewModel)
+            ChatScreen(viewModel = viewModel, docked = portrait > 0.dp, onAttention = onAttention)
+        }
+    }
+}
+
+internal fun starPortraitHeight(height: Dp) =
+    minOf(height * 0.40f, (height - 248.dp).coerceAtLeast(0.dp))
+
+// Keep the GL surface stable. Android's animated keyboard insets move the panel and
+// scale its portrait together, without reallocating the texture on every inset change.
+private fun Modifier.chatPortrait() = layout { measurable, constraints ->
+    val height = constraints.maxHeight
+    val figure = measurable.measure(constraints.copy(
+        minHeight = 0, maxHeight = minOf((constraints.maxWidth * 1.8f).toInt(), 960.dp.roundToPx())
+    ))
+    val top = 8.dp.roundToPx()
+    val available = height + top
+    val portrait = starPortraitHeight(available.toDp()).toPx()
+    // The chin sits about 29% down the figure. Leave room for a little collar.
+    val zoom = (portrait - top) / (figure.height.coerceAtLeast(1) * 0.32f)
+    val scale = zoom.coerceIn(0.01f, 1f)
+    layout(figure.width, height) {
+        figure.placeWithLayer(0, 0) {
+            transformOrigin = TransformOrigin(0.5f, 0f)
+            scaleX = scale
+            scaleY = scale
         }
     }
 }
