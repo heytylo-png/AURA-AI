@@ -189,6 +189,10 @@ class RigGlRenderer {
             if (knownFace) motion.browLift.toFloat() else 0f,
             if (knownFace) motion.glanceDown.toFloat() else 0f,
             if (coat) 1f else 0f)
+        GLES30.glUniform3f(loc("uTone"),
+            if (knownFace) motion.lidLift.toFloat() else 0f,
+            if (knownFace) motion.smile.toFloat() else 0f,
+            if (knownFace) motion.innerBrow.toFloat() else 0f)
         GLES30.glUniform3f(loc("uHead"), motion.headX.toFloat(), motion.headY.toFloat(), motion.headRoll.toFloat())
         GLES30.glUniform2f(loc("uNeck"), b.neckPoint[0].toFloat(), b.neckPoint[1].toFloat())
         GLES30.glBindVertexArray(vao)
