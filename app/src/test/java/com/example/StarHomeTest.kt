@@ -1,6 +1,9 @@
 package com.example
 
 import android.app.Application
+import androidx.compose.ui.unit.dp
+import com.example.rig.StarAttention
+import com.example.ui.screens.starPortraitHeight
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -28,6 +31,20 @@ import org.robolectric.annotation.GraphicsMode
 
 /** Which reply the home screen shows for a Talk exchange. */
 class StarHomeTalkTest {
+    @Test fun attentionFollowsChatAndYieldsToVoice() {
+        assertEquals(StarAttention.IDLE, StarAttention.from(false, false, false, false))
+        assertEquals(StarAttention.TYPING, StarAttention.from(false, false, false, true))
+        assertEquals(StarAttention.THINKING, StarAttention.from(false, true, false, true))
+        assertEquals(StarAttention.REPLYING, StarAttention.from(false, true, true, false))
+        assertEquals(StarAttention.IDLE, StarAttention.from(true, true, true, true))
+    }
+
+    @Test fun portraitReservesSpaceForTheKeyboardAndComposer() {
+        assertEquals(320.dp, starPortraitHeight(800.dp))
+        assertEquals(152.dp, starPortraitHeight(400.dp))
+        assertEquals(0.dp, starPortraitHeight(225.dp))
+    }
+
     private val replies = listOf(100L to "old reply", 500L to "new reply")
 
     @Test fun nothingBeforeATalk() {
