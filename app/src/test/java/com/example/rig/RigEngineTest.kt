@@ -28,6 +28,48 @@ class RigEngineTest {
     private val shared = RigAssets.shared(assets)
     private val outfits = listOf("painter_coat", "cardigan")
 
+    @Test fun attentionSettlesWithoutWhippingTheFringe() {
+        for (outfit in outfits) {
+            val pose = RigAssets.pose(assets, outfit)
+            val star = RigEngine(shared, pose, live = false)
+            val idle = RigEngine(shared, pose, live = false)
+            val bangs = star.pieceIds.first { it.contains("bangs") }
+            var peak = 0.0
+            var glance = 0.0
+            for (frame in 0..210) {
+                val t = frame / 60.0
+                star.attention = if (frame < 120) StarAttention.TYPING else StarAttention.THINKING
+                star.advanceTo(t)
+                idle.advanceTo(t)
+                glance = max(glance, star.glanceDown)
+                if (frame == 110) assertTrue(star.glanceDown < 0.1)
+                if (frame == 120) assertTrue(star.headRoll > idle.headRoll)
+                val swing = listOf("main", "tip").sumOf { part ->
+                    abs(star.angle(bangs, part) - idle.angle(bangs, part))
+                }
+                peak = max(peak, swing)
+            }
+            assertTrue("extra fringe rotation in $outfit was $peak degrees", peak < 9.0)
+            assertTrue(glance in 2.0..3.2)
+            assertTrue(star.browLift in 3.9..4.0)
+            assertTrue(star.headRoll < idle.headRoll)
+            val next = RigEngine(shared, RigAssets.pose(assets, outfits.first { it != outfit }))
+            next.continueFrom(star)
+            assertEquals(star.browLift, next.browLift, 1e-8)
+            assertEquals(star.headRoll, next.headRoll, 1e-8)
+        }
+    }
+
+    @Test fun accessibilityLevelsSuppressChatExpressions() {
+        for (level in listOf("off", "reduced")) {
+            val star = RigEngine(shared, RigAssets.pose(assets, "cardigan"), level = level)
+            star.attention = StarAttention.TYPING
+            star.advanceTo(0.7, ALL)
+            assertEquals(0.0, star.browLift, 0.0)
+            assertEquals(0.0, star.glanceDown, 0.0)
+        }
+    }
+
     private fun golden(outfit: String) =
         JSONObject(javaClass.classLoader!!.getResource("rig/golden_$outfit.json")!!.readText())
 
