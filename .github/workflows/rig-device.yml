@@ -100,8 +100,8 @@ jobs:
           target: google_apis
           disable-animations: false
           disk-size: 4096M
-          # The rig uses GLES. Avoid an unused Vulkan device on the headless runner.
-          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -no-boot-anim -camera-back none
+          # Run GLES through ANGLE. The direct SwiftShader backend repeatedly disconnected mid-test.
+          emulator-options: -no-window -gpu swangle -no-snapshot -no-boot-anim -camera-back none
           # (each line runs on its own; the logcat is saved whether the tests pass or not)
           script: |
             adb logcat -c
