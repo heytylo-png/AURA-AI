@@ -238,6 +238,12 @@ class RigGpuTest {
                 val times = ArrayList<Double>()
                 repeat(150) { f ->
                     val t0 = SystemClock.elapsedRealtimeNanos()
+                    when (f) {
+                        10 -> e.attention = StarAttention.AMUSED
+                        45 -> e.attention = StarAttention.CURIOUS
+                        75 -> e.attention = StarAttention.SKEPTICAL
+                        110 -> e.attention = StarAttention.CONCERNED
+                    }
                     e.advanceTo(f / 60.0)
                     clear()
                     r.draw(o, e, shared.view, w, h)
