@@ -136,7 +136,18 @@ class RigEngine(
     private val partIndex = parts.withIndex().associate { (i, p) -> p.key to i }
 
     /** A swinging piece's angle now (degrees; for cloth regions px). part is "main" or "tip". */
-    override fun angle(piece: String, part: String): Double = partIndex["$piece:$part"]?.let { parts[it].theta } ?: 0.0
+    override fun angle(piece: String, part: String): Double {
+        val p = parts[partIndex["$piece:$part"] ?: return 0.0]
+        if (!p.forced) return p.theta
+        // A deliberate turn carries the roots with it. Add only a small delayed
+        // counter-swing, independent of the long neck-to-hair lever.
+        val share = when {
+            !p.hair -> 1.0
+            p.tip -> 0.45
+            else -> 0.65
+        }
+        return p.theta + follow * share * currentLevel.sway
+    }
 
     /** The ids of every piece the engine swings (hair, accessories, cloth regions). */
     val pieceIds: List<String> = parts.filter { !it.tip }.map { it.piece.id }
@@ -158,13 +169,14 @@ class RigEngine(
     private var attentionAge = 0.0
     private var turn = 0.0
     private var turnRate = 0.0
+    private var follow = 0.0
     private var brow = 0.0
     private var glance = 0.0
     override val browLift get() = brow * currentLevel.sway
     override val glanceDown get() = if (eyeState == "open") glance * currentLevel.sway else 0.0
 
-    // The neck spring drives the hair via angular acceleration. Feed it a continuous
-    // position and velocity even if a new reaction interrupts the previous one.
+    // Deliberate turns use their own critically damped motion, separate from
+    // idle acceleration. Preserve both position and speed across interruptions.
     private fun stepAttention() {
         attentionAge += dt
         val goal = attention.degrees
@@ -174,6 +186,8 @@ class RigEngine(
         val decay = exp(-speed * dt)
         turn = goal + (delta + slope * dt) * decay
         turnRate = (turnRate - speed * slope * dt) * decay
+        val lag = (-0.06 * turnRate).coerceIn(-2.0, 2.0)
+        follow += (lag - follow) * (1.0 - exp(-dt / 0.09))
 
         val liftPx = when (attention) {
             StarAttention.THINKING -> 4.0
@@ -202,7 +216,7 @@ class RigEngine(
     /** The head's offset (px) and its own turn about the neck (radians). */
     override val headX get() = headPos[0]
     override val headY get() = headPos[1]
-    override val headRoll get() = headPos[2]
+    override val headRoll get() = headPos[2] + Math.toRadians(turn) * currentLevel.sway
 
     private fun nextBreath(t0: Double) {
         val b = shared.breath
@@ -385,7 +399,6 @@ class RigEngine(
         currentLevel = levelFrom.mix(levelTo, k * k * (3 - 2 * k))
         val lv = currentLevel
         stepAttention()
-        val settling = min(1.0, abs(turnRate) / 6.0) * lv.sway
 
         // body: breathing and sway, then the head riding on its soft spring
         val b = breath(t) * lv.breathing
@@ -402,7 +415,7 @@ class RigEngine(
         val targets = doubleArrayOf(
             body.hipPivot[0] + cos(roll) * dxn - sin(roll) * dyn - nx,
             body.hipPivot[1] + sin(roll) * dxn + cos(roll) * dyn - ny - shared.breath.headLiftShare * lift,
-            shared.sway.headRollShare * roll + Math.toRadians(turn) * lv.sway,
+            shared.sway.headRollShare * roll,
         )
         val zh = shared.headSpring.damping
         for (j in 0..2) {
@@ -420,10 +433,9 @@ class RigEngine(
             var target = 0.0
             for (i in w.indices) if (w[i] > 0) target += w[i] * p.push(i, t, lv)
             p.lastTarget = target
-            val brake = if (p.hair) settling else 0.0
             var acc = p.omega * p.omega * (target - p.theta) -
-                2 * (damping(p.spring, lv) + 0.42 * brake) * p.omega * p.vel
-            if (p.forced && p.gain != 0.0) acc += (1.0 - 0.72 * brake) * p.gain * forcingDeg(p.layer!!.pivot!!, p.lever!!)
+                2 * damping(p.spring, lv) * p.omega * p.vel
+            if (p.forced && p.gain != 0.0) acc += p.gain * forcingDeg(p.layer!!.pivot!!, p.lever!!)
             p.vel += acc * dt
             p.theta += p.vel * dt
         }
@@ -484,6 +496,7 @@ class RigEngine(
         attentionAge = o.attentionAge
         turn = o.turn
         turnRate = o.turnRate
+        follow = o.follow
         brow = o.brow
         glance = o.glance
         o.headPos.copyInto(headPos); o.headVel.copyInto(headVel); o.headAcc.copyInto(headAcc)
