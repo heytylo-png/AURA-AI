@@ -188,8 +188,11 @@ fun ChatScreen(viewModel: AuraViewModel) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
     var inputText by remember { mutableStateOf("") }
-    val typing = remember(activeSession?.id) { TypingPulse() }
-    typing.Expire()
+    val typingScope = rememberCoroutineScope()
+    val typing = remember(activeSession?.id) { TypingPulse(typingScope) }
+    androidx.compose.runtime.DisposableEffect(typing) {
+        onDispose { typing.stop() }
+    }
     val memoryNotice = memoryLabel(viewModel.memoryCues, activeSession?.id)
     var showClearChatDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }

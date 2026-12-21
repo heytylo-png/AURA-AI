@@ -26,16 +26,19 @@ class ChatFeedbackTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun editsRenewTheCueAndPausesAndClearsEndIt() {
-        val pulse = TypingPulse()
+        lateinit var pulse: TypingPulse
         compose.setContent {
-            pulse.Expire()
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            pulse = androidx.compose.runtime.remember { TypingPulse(scope) }
             HeaderMascot(StaraiMood.CONTENT, pulse.active)
         }
         val dots = compose.onNodeWithTag("typing_spark")
         dots.assertDoesNotExist()
         compose.runOnIdle { pulse.edited(true) }
+        dots.assertExists()
         compose.mainClock.advanceTimeBy(1000)
         compose.runOnIdle { pulse.edited(true) }
+        dots.assertExists()
         compose.mainClock.advanceTimeBy(1000)
         dots.assertExists()
         compose.mainClock.advanceTimeBy(900)

@@ -14,6 +14,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.StarAmber
 import com.example.viewmodel.ChatMemoryCue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
@@ -22,24 +24,25 @@ import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.launch
 
 /** Only the text field's own edit callback calls edited. Avoid keeping a copy of the draft. */
-internal class TypingPulse {
-    private var revision by mutableLongStateOf(0L)
+internal class TypingPulse(private val scope: CoroutineScope) {
+    private var timeout: Job? = null
     var active by mutableStateOf(false)
         private set
 
     fun edited(hasText: Boolean) {
-        active = hasText
-        revision++
+        if (!hasText) return stop()
+        timeout?.cancel()
+        active = true
+        timeout = scope.launch {
+            delay(1600)
+            active = false
+        }
     }
 
-    fun stop() { active = false }
-
-    @Composable
-    fun Expire() {
-        if (active) LaunchedEffect(this, revision) {
-            delay(1600)
-            stop()
-        }
+    fun stop() {
+        timeout?.cancel()
+        timeout = null
+        active = false
     }
 }
 
