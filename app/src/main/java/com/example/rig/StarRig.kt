@@ -47,7 +47,7 @@ class StarMotionPrefs private constructor(context: Context) {
     private val prefs = context.getSharedPreferences("star_motion", Context.MODE_PRIVATE)
     private val _motion = MutableStateFlow(prefs.getString(KEY_MOTION, FULL) ?: FULL)
     val motion: StateFlow<String> = _motion.asStateFlow()
-    private val _showStats = MutableStateFlow(prefs.getBoolean(KEY_STATS, false))
+    private val _showStats = MutableStateFlow(false) // Diagnostics last only for this app process.
     val showStats: StateFlow<Boolean> = _showStats.asStateFlow()
 
     fun setMotion(value: String) {
@@ -57,7 +57,6 @@ class StarMotionPrefs private constructor(context: Context) {
     }
 
     fun setShowStats(on: Boolean) {
-        prefs.edit().putBoolean(KEY_STATS, on).apply()
         _showStats.value = on
     }
 
@@ -66,7 +65,6 @@ class StarMotionPrefs private constructor(context: Context) {
         const val GENTLE = "gentle"
         const val STILL = "still"
         private const val KEY_MOTION = "motion"
-        private const val KEY_STATS = "show_stats"
         @Volatile private var instance: StarMotionPrefs? = null
 
         fun get(context: Context): StarMotionPrefs =
@@ -100,6 +98,7 @@ fun StarRig(
     utterance: VoiceManager.Utterance? = null,
     preset: String? = null,
     contentDescription: String? = null,
+    attention: StarAttention = StarAttention.IDLE,
 ) {
     val context = LocalContext.current
     val prefs = remember { StarMotionPrefs.get(context) }
@@ -131,6 +130,7 @@ fun StarRig(
                 update = { v ->
                     v.setOutfit(outfit)
                     v.setMotionLevel(level)
+                    v.setAttention(attention)
                     if (preset != null) v.setPreset(preset)
                 },
                 onRelease = { v -> v.release(); rigView = null },

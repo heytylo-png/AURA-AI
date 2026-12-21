@@ -131,7 +131,11 @@ import com.example.voice.VoiceState
 import kotlinx.coroutines.launch
 
 @Composable
-fun ChatScreen(viewModel: AuraViewModel) {
+fun ChatScreen(
+    viewModel: AuraViewModel,
+    docked: Boolean = false,
+    onAttention: (com.example.rig.StarAttention) -> Unit = {},
+) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val identity by viewModel.identity.collectAsState()
@@ -193,6 +197,10 @@ fun ChatScreen(viewModel: AuraViewModel) {
     androidx.compose.runtime.DisposableEffect(typing) {
         onDispose { typing.stop() }
     }
+    val attention = com.example.rig.StarAttention.from(
+        voiceState != VoiceState.IDLE, isGenerating, !currentStreamingText.isNullOrBlank(), typing.active
+    )
+    androidx.compose.runtime.LaunchedEffect(attention) { onAttention(attention) }
     val memoryNotice = memoryLabel(viewModel.memoryCues, activeSession?.id)
     var showClearChatDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -490,7 +498,10 @@ fun ChatScreen(viewModel: AuraViewModel) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .auraBackground()
+                .then(
+                    if (docked) Modifier.background(MaterialTheme.colorScheme.background.copy(alpha = 0.93f))
+                    else Modifier.auraBackground()
+                )
         ) {
             // Top Header
             ChatTopHeader(
