@@ -166,6 +166,8 @@ class RigEngine(
             field = value
             attentionAge = 0.0
         }
+    private val gesture = ReplyGesture()
+    override val faceTurn get() = gesture.yaw * currentLevel.sway
     private var attentionAge = 0.0
     private var turn = 0.0
     private var turnRate = 0.0
@@ -185,7 +187,8 @@ class RigEngine(
     // idle acceleration. Preserve both position and speed across interruptions.
     private fun stepAttention() {
         attentionAge += dt
-        val goal = attention.degrees
+        gesture.step(attention, attentionAge, dt)
+        val goal = attention.degrees + gesture.roll
         val speed = 13.0
         val delta = turn - goal
         val slope = turnRate + speed * delta
@@ -196,6 +199,9 @@ class RigEngine(
         follow += (lag - follow) * (1.0 - exp(-dt / 0.09))
 
         val liftPx = when (attention) {
+            StarAttention.SHRUG -> 4.0 * gesture.rise
+            StarAttention.SHAKE -> abs(gesture.yaw) * 0.24
+            StarAttention.NOD -> 0.18 * max(0.0, gesture.dip)
             StarAttention.THINKING -> 4.0
             StarAttention.TYPING -> 1.4
             StarAttention.REPLYING -> 0.8
@@ -209,6 +215,8 @@ class RigEngine(
         val look = attention == StarAttention.TYPING && attentionAge % 6.8 in 0.38..0.98
         val gaze = when {
             look -> 3.2
+            attention == StarAttention.SHRUG && attentionAge < 0.45 -> -2.6
+            attention == StarAttention.NOD -> gesture.dip * 0.17
             attention == StarAttention.THINKING && attentionAge in 0.18..0.96 -> -3.0
             attention == StarAttention.CONCERNED -> 1.6
             else -> 0.0
@@ -216,6 +224,7 @@ class RigEngine(
         glance += (gaze - glance) * (1.0 - exp(-dt / 0.085))
         val blend = 1.0 - exp(-dt / 0.14)
         val opening = when (attention) {
+            StarAttention.SHAKE -> -abs(gesture.yaw) * 0.14
             StarAttention.CURIOUS -> 2.8
             StarAttention.SKEPTICAL -> -3.5
             StarAttention.AMUSED -> -1.3
@@ -239,8 +248,8 @@ class RigEngine(
         private set
 
     /** The head's offset (px) and its own turn about the neck (radians). */
-    override val headX get() = headPos[0]
-    override val headY get() = headPos[1] + innerBrow * 0.8
+    override val headX get() = headPos[0] + faceTurn * 0.19
+    override val headY get() = headPos[1] + innerBrow * 0.8 + gesture.dip * currentLevel.sway
     override val headRoll get() = headPos[2] + Math.toRadians(turn) * currentLevel.sway
 
     private fun nextBreath(t0: Double) {
@@ -284,6 +293,7 @@ class RigEngine(
     private class Segment(val t0: Double, val t1: Double, val state: String)
 
     private var speech: List<Segment> = emptyList()
+    private var releaseUntil = -1.0
     private var speakFrom = 0.0
     private var speakUntil = -1.0
     private var voice: FloatArray? = null
@@ -311,6 +321,7 @@ class RigEngine(
      * Returns how long she speaks (seconds).
      */
     fun speak(line: String, voiceLevel: FloatArray? = null, voiceRateHz: Double = 0.0, clock: (() -> Double?)? = null): Double {
+        releaseUntil = -1.0
         val start = nextTime()
         if (currentLevel.talk <= 0) {
             speech = emptyList(); voice = null; speakUntil = -1.0
@@ -342,8 +353,13 @@ class RigEngine(
     /** She stops talking now (e.g. playback was stopped). */
     fun stopSpeaking() {
         speech = emptyList(); voice = null; flap = null; voiceClock = null
-        if (speaking) speakUntil = nextTime()
-        mouthState = "closed"
+        // No future syllables after a cut. An open mouth passes through small once.
+        if (speaking && mouthState != "closed" && currentLevel.sway > 0.0) {
+            releaseUntil = time + 0.065
+        }
+        speakFrom = 0.0
+        speakUntil = -1.0
+        mouthState = if (time < releaseUntil) "small" else "closed"
     }
 
     /** render_rig.simulate_all: blinks wait while she speaks, then one soon after she finishes. */
@@ -401,6 +417,7 @@ class RigEngine(
     }
 
     private fun mouthAt(t: Double): String {
+        if (t < releaseUntil && currentLevel.sway > 0.0) return "small"
         if (t < speakFrom || t > speakUntil) return "closed"
         val v = voice
         val f = flap
@@ -431,7 +448,7 @@ class RigEngine(
         for (c in drift) d += c[0] * sin(2 * PI * c[1] * t + c[2])
         roll = Math.toRadians(shared.sway.rollDegrees) * lv.sway * d
         lift = shared.breath.torsoLiftPx * b
-        extra = shared.breath.shoulderExtraPx * b
+        extra = shared.breath.shoulderExtraPx * b + gesture.rise * 17.0 * lv.sway
         val body = pose.body
         val nx = body.neckPoint[0]
         val ny = body.neckPoint[1]
@@ -517,6 +534,8 @@ class RigEngine(
         levelFrom = o.levelFrom; levelTo = o.levelTo; levelStart = o.levelStart; levelName = o.levelName
         currentLevel = o.currentLevel
         breathStart = o.breathStart; breathPeriod = o.breathPeriod; breathDepth = o.breathDepth; breathIndex = o.breathIndex
+        gesture.copyFrom(o.gesture)
+        releaseUntil = o.releaseUntil
         attention = o.attention
         attentionAge = o.attentionAge
         turn = o.turn
@@ -714,7 +733,7 @@ internal fun Random.gauss(): Double {
 
 enum class StarAttention(val degrees: Double) {
     IDLE(0.0), TYPING(3.5), THINKING(-4.0), REPLYING(1.5),
-    AMUSED(-2.0), CURIOUS(4.5), SKEPTICAL(-3.0), CONCERNED(1.0);
+    AMUSED(-2.0), CURIOUS(4.5), SKEPTICAL(-3.0), CONCERNED(1.0), NOD(0.0), SHAKE(0.0), SHRUG(0.0);
 
     companion object {
         fun from(voiceBusy: Boolean, generating: Boolean, streaming: Boolean, typing: Boolean) = when {
@@ -723,6 +742,77 @@ enum class StarAttention(val degrees: Double) {
             generating -> THINKING
             typing -> TYPING
             else -> IDLE
+        }
+    }
+}
+
+/** Motion Overhaul 7.2.1 timing adapted to a live, interruptible rig.
+ * Yaw and dip are source pixels, roll is degrees, rise is a shoulder weight.
+ * Spring velocity survives a change of intent or outfit. */
+private class ReplyGesture {
+    private class Channel {
+        var x = 0.0
+        var velocity = 0.0
+        fun step(goal: Double, dt: Double) {
+            val d = x - goal
+            val w = 23.0
+            val slope = velocity + w * d
+            val decay = exp(-w * dt)
+            x = goal + (d + slope * dt) * decay
+            velocity = (velocity - slope * w * dt) * decay
+        }
+        fun copyFrom(other: Channel) {
+            x = other.x
+            velocity = other.velocity
+        }
+    }
+    private val horizontal = Channel()
+    private val vertical = Channel()
+    private val shoulders = Channel()
+    val yaw get() = horizontal.x
+    val dip get() = vertical.x
+    val rise get() = shoulders.x
+    val roll get() = -4.2 * rise - 0.14 * abs(yaw)
+
+    fun step(intent: StarAttention, t: Double, dt: Double) {
+        var x = 0.0
+        var y = 0.0
+        var up = 0.0
+        when (intent) {
+            StarAttention.NOD -> y = at(t, nod)
+            StarAttention.SHAKE -> {
+                x = at(t, shake)
+                y = at(t, chin)
+            }
+            StarAttention.SHRUG -> {
+                up = at(t, shrug)
+                y = 5.0 * up
+            }
+            else -> Unit
+        }
+        horizontal.step(x, dt)
+        vertical.step(y, dt)
+        shoulders.step(up, dt)
+    }
+
+    fun copyFrom(other: ReplyGesture) {
+        horizontal.copyFrom(other.horizontal)
+        vertical.copyFrom(other.vertical)
+        shoulders.copyFrom(other.shoulders)
+    }
+
+    private companion object {
+        val nod = doubleArrayOf(0.0,0.0, 0.12,-2.3, 0.34,10.5, 0.61,-2.6, 0.82,1.9, 1.08,0.0)
+        val shake = doubleArrayOf(0.0,0.0, 0.033,0.0, 0.343,-12.0, 0.765,10.4, 1.209,-3.5, 1.74,0.0)
+        val chin = doubleArrayOf(0.0,0.0, 0.58,4.45, 1.157,-1.76, 1.72,0.0)
+        val shrug = doubleArrayOf(0.0,0.0, 0.09,0.0, 0.205,0.135, 0.49,0.99, 0.596,1.0,
+            0.78,0.93, 0.956,0.967, 1.135,0.69, 1.4,0.059, 1.51,0.0, 1.65,0.032, 1.85,0.0)
+        fun at(time: Double, keys: DoubleArray): Double {
+            if (time >= keys[keys.size - 2]) return 0.0
+            var i = 2
+            while (time > keys[i]) i += 2
+            val t = (time - keys[i - 2]) / (keys[i] - keys[i - 2])
+            return keys[i - 1] + (keys[i + 1] - keys[i - 1]) * t * t * (3 - 2 * t)
         }
     }
 }
