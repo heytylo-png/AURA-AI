@@ -104,8 +104,11 @@ jobs:
           emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -no-boot-anim -camera-back none
           # (each line runs on its own; the logcat is saved whether the tests pass or not)
           script: |
+            # Let Android finish first-boot package setup before starting the GPU workload.
+            adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 1; done'
+            sleep 30
             adb logcat -c
-            gradle --no-daemon -Paura.instrumented :app:connectedInstrumentedAndroidTest; echo $? > rig-exit.txt
+            gradle --no-daemon --max-workers=2 -Paura.instrumented :app:connectedInstrumentedAndroidTest; echo $? > rig-exit.txt
             timeout 30s adb logcat -d -v brief RigGpuTest:I StarRig:V TestRunner:I System.out:I AndroidRuntime:E '*:S' > rig-logcat.txt
 
       - name: Results (every rig test must have run and passed)
