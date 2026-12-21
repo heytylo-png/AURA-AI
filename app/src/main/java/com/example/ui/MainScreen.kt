@@ -35,7 +35,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.IdentityScreen
 import com.example.ui.screens.MemoryScreen
@@ -169,11 +168,14 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
                 // can contain the IME height. Mark it consumed so imePadding() adds only what is left;
                 // without this the keyboard height is applied twice.
                 .consumeWindowInsets(innerPadding)
-                .tabArrival(selectedTab)
+                .tabArrival(if (selectedTab == AuraTabs.CHAT) AuraTabs.STAR else selectedTab)
                 .then(if (selectedTab == AuraTabs.CHAT) Modifier.imePadding() else Modifier)
         ) {
             when (selectedTab) {
-                AuraTabs.STAR -> com.example.ui.screens.StarHomeScreen(viewModel = viewModel)
+                AuraTabs.STAR, AuraTabs.CHAT -> com.example.ui.screens.StarHomeScreen(
+                    viewModel = viewModel,
+                    chatOpen = selectedTab == AuraTabs.CHAT
+                )
                 AuraTabs.DASHBOARD -> DashboardScreen(
                     viewModel = viewModel,
                     onNavigateToChat = { viewModel.setSelectedTab(AuraTabs.CHAT) },
@@ -185,7 +187,6 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
                 )
                 AuraTabs.MORE -> com.example.ui.screens.MoreScreen(viewModel = viewModel)
                 AuraTabs.CLOSET -> com.example.ui.screens.ClosetScreen(viewModel = viewModel)
-                1 -> ChatScreen(viewModel = viewModel)
                 2 -> ProjectsScreen(
                     viewModel = viewModel,
                     onNavigateToChat = { viewModel.setSelectedTab(1) }
