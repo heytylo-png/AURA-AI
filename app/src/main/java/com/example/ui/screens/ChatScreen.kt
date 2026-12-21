@@ -121,6 +121,12 @@ import com.example.ui.components.NoticeBox
 import com.example.ui.components.ThinkingRow
 import com.example.ui.components.VoiceOrb
 import com.example.viewmodel.AuraViewModel
+import com.example.ui.components.HeaderMascot
+import com.example.ui.components.TypingPulse
+import com.example.ui.components.memoryLabel
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import com.example.voice.VoiceState
 import kotlinx.coroutines.launch
 
@@ -182,6 +188,9 @@ fun ChatScreen(viewModel: AuraViewModel) {
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
     var inputText by remember { mutableStateOf("") }
+    val typing = remember(activeSession?.id) { TypingPulse() }
+    typing.Expire()
+    val memoryNotice = memoryLabel(viewModel.memoryCues, activeSession?.id)
     var showClearChatDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val listState = rememberLazyListState()
@@ -195,6 +204,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
 
     // Voice fills the box as you speak; the user reviews it and taps send (audit SEC-13).
     fun startVoiceInput() {
+        typing.stop()
         viewModel.voiceManager.startListening(
             onResult = { spoken -> inputText = spoken },
             onPartial = { partial -> inputText = partial },
@@ -350,6 +360,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
     val chatDraft by viewModel.chatDraft.collectAsState()
     LaunchedEffect(chatDraft) {
         chatDraft?.let { draft ->
+            typing.stop()
             inputText = draft
             viewModel.consumeChatDraft()
         }
@@ -494,6 +505,8 @@ fun ChatScreen(viewModel: AuraViewModel) {
                 onOpenSettings = { viewModel.setShowSettings(true) },
                 onOpenLibrary = { libraryOpen = true },
                 onStartDrive = { viewModel.startDrive() },
+                typing = typing.active && !isGenerating && voiceState == VoiceState.IDLE,
+                memoryNotice = memoryNotice,
                 mascotMood = viewModel.staraiMood.collectAsState().value.takeIf { viewModel.mascotEnabled.collectAsState().value },
                 onOpenDrawer = {
                     coroutineScope.launch { drawerState.open() }
@@ -523,7 +536,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
                             message = message,
                             modifier = Modifier.animateItem(fadeInSpec = tween(160), placementSpec = null, fadeOutSpec = null),
                             proposedAction = message.proposedActionId?.let { actionsById[it] },
-                            onApproveAction = { viewModel.approveAction(it) },
+                            onApproveAction = { viewModel.approveFromChat(it, message.sessionId) },
                             onDismissAction = { viewModel.dismissAction(it) },
                             onUndoAction = { viewModel.undoRemoval(it) },
                             onSpeakText = { text ->
@@ -826,11 +839,13 @@ fun ChatScreen(viewModel: AuraViewModel) {
                         onValueChange = {
                             // Typing takes over: stop listening (it would overwrite the text) or speaking.
                             if (voiceState != VoiceState.IDLE) viewModel.stopVoice()
+                            if (inputText != it) typing.edited(it.isNotBlank())
                             inputText = it
                         },
                         placeholder = { Text("Message ${identity.name}") },
                         modifier = Modifier
                             .weight(1f)
+                            .onFocusChanged { if (!it.isFocused) typing.stop() }
                             .testTag("chat_input_field"),
                         shape = RoundedCornerShape(24.dp),
                         minLines = 1,
@@ -854,6 +869,7 @@ fun ChatScreen(viewModel: AuraViewModel) {
                                 // Keep the text if it can't be sent yet (a reply is still being written).
                                 fun send(videoSound: com.example.data.model.ChatAudio.Heard?) {
                                     if (viewModel.sendMessage(inputText, pendingImages, pendingVideo, pendingAudio, videoSound = videoSound)) {
+                                        typing.stop()
                                         inputText = ""
                                         pendingImages = emptyList()
                                         pendingVideo = null
@@ -965,6 +981,8 @@ fun ChatTopHeader(
     onStartDrive: () -> Unit = {},
     /** Starai's current expression, or null when the mascot is turned off. */
     mascotMood: com.example.ui.components.StaraiMood? = null,
+    typing: Boolean = false,
+    memoryNotice: String? = null,
     onOpenDrawer: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -1001,7 +1019,7 @@ fun ChatTopHeader(
                 Spacer(Modifier.width(4.dp))
 
                 if (mascotMood != null) {
-                    com.example.ui.components.StaraiMascot(mascotMood, size = 44.dp)
+                    HeaderMascot(mascotMood, typing)
                     Spacer(Modifier.width(6.dp))
                 }
 
@@ -1014,7 +1032,11 @@ fun ChatTopHeader(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = activeSessionTitle?.takeIf { it.isNotBlank() } ?: aiName,
+                            text = memoryNotice ?: activeSessionTitle?.takeIf { it.isNotBlank() } ?: aiName,
+                            modifier = if (memoryNotice == null) Modifier else Modifier
+                                .testTag("chat_memory_notice")
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                            color = if (memoryNotice != null) StarAmber else MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
