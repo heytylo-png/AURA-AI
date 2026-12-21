@@ -36,6 +36,8 @@ import com.example.data.model.Sender
 import com.example.data.model.TaskActionEntity
 import com.example.voice.VoiceManager
 import com.example.voice.VoiceState
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -1694,6 +1696,10 @@ class AuraViewModel @JvmOverloads constructor(
     val activeSession: StateFlow<ChatSessionEntity?> = _activeSession.asStateFlow()
 
     // Active Chat Messages
+    // No replay: opening a conversation must not replay old saves or memory sends.
+    private val _memoryCues = MutableSharedFlow<ChatMemoryCue>(extraBufferCapacity = 8)
+    internal val memoryCues = _memoryCues.asSharedFlow()
+
     private val _chatMessages = MutableStateFlow<List<ChatMessageEntity>>(emptyList())
     val chatMessages: StateFlow<List<ChatMessageEntity>> = _chatMessages.asStateFlow()
 
@@ -2165,7 +2171,7 @@ class AuraViewModel @JvmOverloads constructor(
                                 actionId = taskActionDao.insertAction(cardToSave)
                                 // Full access: her change is applied straight away; removals and upgrade drafts stay cards.
                                 if (!summarize && full && com.example.data.model.FullAccess.appliesWithoutCard(cardToSave.actionType)) {
-                                    taskActionDao.getActionById(actionId)?.let(::approveAction)
+                                    taskActionDao.getActionById(actionId)?.let { approveFromChat(it, currentSessionId) }
                                 }
                             }
 
@@ -2217,6 +2223,7 @@ class AuraViewModel @JvmOverloads constructor(
                             val replyId = chatRepository.insertMessage(aiMsg)
                             if (state.sentMemoryIds.isNotEmpty()) {
                                 db.memoryDao().markSent(state.sentMemoryIds, System.currentTimeMillis())
+                                _memoryCues.tryEmit(ChatMemoryCue.Sent(currentSessionId, state.sentMemoryIds.distinct().size))
                             }
                             state.mediaRequest?.let { onMediaRequested(it, currentSessionId, currentProj?.id, images.firstOrNull()?.jpeg, replyId, references) }
                             state.librarySave?.let { saveAttachmentsToLibrary(imageNames, it, replyId) }
@@ -2310,7 +2317,12 @@ class AuraViewModel @JvmOverloads constructor(
      * Runs an approved action. If the card's version differs from the stored one (the user edited
      * its fields), the edit is saved first, and only while the action is still waiting for approval.
      */
-    fun approveAction(action: TaskActionEntity) {
+    fun approveAction(action: TaskActionEntity) = executeApproval(action, null)
+
+    internal fun approveFromChat(action: TaskActionEntity, sessionId: Long) =
+        executeApproval(action, sessionId)
+
+    private fun executeApproval(action: TaskActionEntity, sessionId: Long?) {
         viewModelScope.launch {
             val current = taskActionDao.getActionById(action.id) ?: return@launch
             if (current.status != com.example.data.model.ActionStatus.PROPOSED) return@launch
@@ -2331,6 +2343,9 @@ class AuraViewModel @JvmOverloads constructor(
                 _actionFailures.value = _actionFailures.value + (action.id to result.reason)
                 reactMascot(com.example.ui.components.StaraiMood.ANNOYED)
             } else if (result is com.example.actions.ActionResult.Succeeded) {
+                if (sessionId != null && action.actionType == com.example.data.model.ActionType.SAVE_MEMORY) {
+                    _memoryCues.tryEmit(ChatMemoryCue.Saved(sessionId))
+                }
                 holdFileForUndo(action)
                 finishProjectRemovalLater(action)
                 reactMascot(com.example.ui.components.Mascot.forApproval(action.actionType, todoDao.getOpen().size))
