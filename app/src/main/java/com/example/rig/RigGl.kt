@@ -225,6 +225,7 @@ class RigGlRenderer {
         GLES30.glUniform4f(loc("uExpression"), motion.browLift.toFloat() * k,
             -motion.glanceDown.toFloat() * k, motion.lidLift.toFloat() * k, motion.innerBrow.toFloat() * k)
         GLES30.glUniform1f(loc("uSmile"), motion.smile.toFloat() * k)
+        GLES30.glUniform1f(loc("uFaceTurn"), motion.faceTurn.toFloat())
         GLES30.glUniform3f(loc("uHead"), motion.headX.toFloat(), motion.headY.toFloat(), motion.headRoll.toFloat())
         GLES30.glUniform2f(loc("uNeck"), b.neckPoint[0].toFloat(), b.neckPoint[1].toFloat())
         GLES30.glBindVertexArray(vao)

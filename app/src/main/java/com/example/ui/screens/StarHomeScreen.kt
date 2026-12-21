@@ -152,13 +152,19 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
     val spokenFace = remember(utterance?.id, current, messages) {
         val line = utterance?.text
         if (line == null) StarAttention.IDLE else {
-            val replyMessage = messages.lastOrNull { it.sender == Sender.AI && it.text == line }
+            val latest = messages.lastOrNull { it.sender == Sender.AI }
+            val replyMessage = latest?.takeIf { com.example.voice.SpeechText.prepare(it.text) == line }
+                ?: messages.lastOrNull { it.sender == Sender.AI && it.text == line }
             when {
                 current != null && current.reply == replyMessage?.id -> current.animation
                 replyMessage != null -> com.example.rig.ReplyFace.choose("", line, replyMessage.expression)
                 else -> StarAttention.IDLE
             }
         }
+    }
+    // A draft takes over permanently from this cue, even after the typing pulse expires.
+    LaunchedEffect(attention, current) {
+        if (attention == StarAttention.TYPING) reacting = false
     }
     val face = when {
         utterance != null -> spokenFace

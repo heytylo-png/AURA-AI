@@ -33,6 +33,7 @@ uniform int uParent;        // 0 none, 1 head, 2 torso
 uniform highp sampler2D uFace;
 uniform vec4 uExpression;
 uniform float uSmile;
+uniform float uFaceTurn;
 uniform vec3 uHead;         // head offset x, y (px), turn (rad)
 uniform vec2 uNeck;
 uniform vec2 uTorso;        // how far the torso carries this layer's anchor (px)
@@ -65,7 +66,11 @@ uniform float uClothRigid[7];   // rows below take this row's ramp (1e9: none)
 vec2 headInv(vec2 g) {
     float c = cos(uHead.z), s = sin(uHead.z);
     vec2 d = g - uNeck - uHead.xy;
-    return vec2(uNeck.x + c * d.x + s * d.y, uNeck.y - s * d.x + c * d.y);
+    vec2 q = vec2(uNeck.x + c * d.x + s * d.y, uNeck.y - s * d.x + c * d.y);
+    // Same curved projection on the face, lids, mouth and fringe. The neck stays anchored.
+    vec2 local = (q - vec2(523.0, 289.0)) / vec2(181.0, 175.0);
+    q.x -= uFaceTurn * (1.0 - smoothstep(0.05, 1.0, dot(local, local)));
+    return q;
 }
 
 float share(vec2 d, bool tip) {

@@ -243,6 +243,7 @@ class RigGpuTest {
                         45 -> e.attention = StarAttention.CURIOUS
                         75 -> e.attention = StarAttention.SKEPTICAL
                         110 -> e.attention = StarAttention.CONCERNED
+                        120 -> e.attention = StarAttention.SHAKE
                     }
                     e.advanceTo(f / 60.0)
                     clear()
