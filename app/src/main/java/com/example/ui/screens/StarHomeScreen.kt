@@ -2,6 +2,10 @@ package com.example.ui.screens
 
 import com.example.ui.theme.StarAmber
 import com.example.ui.listeningHalo
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -73,13 +77,13 @@ object StarHomeTalk {
  * blinks, her hair and accessories move, and she talks as her reply is read aloud), her name, and two ways to reach her.
  * Talk keeps you here: she listens (your words show as you speak), the message sends by itself when
  * you stop, and her reply appears under her and is read aloud. Anything she proposes still waits for
- * approval in Chat. Type opens Chat.
+ * approval in Chat. Type opens the same conversation over her lower half.
  *
  * The adult art has no mood expressions yet, so her mood isn't shown here; the chibi (with moods)
  * stays in her apartment.
  */
 @Composable
-fun StarHomeScreen(viewModel: AuraViewModel) {
+fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
     val context = LocalContext.current
     val identity by viewModel.identity.collectAsState()
     val voiceState by viewModel.voiceManager.voiceState.collectAsState()
@@ -144,6 +148,10 @@ fun StarHomeScreen(viewModel: AuraViewModel) {
                 .padding(top = 8.dp)
                 .testTag("star_home_body")
         )
+        if (chatOpen) {
+            StarChatPanel(viewModel)
+            return@Box
+        }
         // Her name, what you said, her reply and the buttons sit over her legs, on a fade into the background.
         val bg = MaterialTheme.colorScheme.background
         Box(
@@ -276,5 +284,33 @@ internal fun StarHomePanel(
         }
         Spacer(Modifier.height(16.dp))
         controls()
+    }
+}
+
+/** Keep the conversation in one composition so expanding it preserves drafts and scroll position. */
+@Composable
+private fun StarChatPanel(viewModel: AuraViewModel) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = expanded) { expanded = false }
+    BoxWithConstraints(Modifier.fillMaxSize().testTag("star_chat_panel")) {
+        // Reserve room for the header, messages and composer as the keyboard rises.
+        val portrait = if (expanded) 0.dp else minOf(maxHeight * 0.40f, (maxHeight - 248.dp).coerceAtLeast(0.dp))
+        if (!expanded && portrait >= 48.dp) {
+            TextButton(
+                onClick = { expanded = true },
+                modifier = Modifier.align(Alignment.TopEnd).padding(end = 8.dp).testTag("star_chat_expand")
+            ) {
+                Text("Full chat", color = StarAmber)
+            }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(top = portrait)
+                .clip(RoundedCornerShape(topStart = if (portrait > 0.dp) 22.dp else 0.dp,
+                    topEnd = if (portrait > 0.dp) 22.dp else 0.dp))
+        ) {
+            ChatScreen(viewModel = viewModel)
+        }
     }
 }
