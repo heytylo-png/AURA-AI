@@ -183,6 +183,12 @@ class RigGlRenderer {
         GLES30.glUniform1i(loc("uTex"), 0)
         GLES30.glUniform1i(loc("uClothMask"), 1)
         val b = outfit.pose.body
+        val coat = outfit.pose.outfit == "painter_coat"
+        val knownFace = coat || outfit.pose.outfit == "cardigan"
+        GLES30.glUniform3f(loc("uExpression"),
+            if (knownFace) motion.browLift.toFloat() else 0f,
+            if (knownFace) motion.glanceDown.toFloat() else 0f,
+            if (coat) 1f else 0f)
         GLES30.glUniform3f(loc("uHead"), motion.headX.toFloat(), motion.headY.toFloat(), motion.headRoll.toFloat())
         GLES30.glUniform2f(loc("uNeck"), b.neckPoint[0].toFloat(), b.neckPoint[1].toFloat())
         GLES30.glBindVertexArray(vao)
