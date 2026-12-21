@@ -268,6 +268,7 @@ interface RigMotion {
     val headX: Double
     val headY: Double
     val headRoll: Double
+    val faceTurn: Double get() = 0.0
     // Pixel offsets on the source canvas. Preview motions keep the original artwork.
     val browLift: Double get() = 0.0
     val glanceDown: Double get() = 0.0
