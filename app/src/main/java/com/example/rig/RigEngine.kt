@@ -147,6 +147,8 @@ class RigEngine(
     private var breathPeriod = 0.0
     private var breathDepth = 0.0
     private var breathIndex = 0
+    // Applied through the neck spring so hair and earrings inherit the acceleration.
+    var attention = StarAttention.IDLE
     private val headPos = DoubleArray(3)
     private val headVel = DoubleArray(3)
     private val headAcc = DoubleArray(3)
@@ -361,7 +363,7 @@ class RigEngine(
         val targets = doubleArrayOf(
             body.hipPivot[0] + cos(roll) * dxn - sin(roll) * dyn - nx,
             body.hipPivot[1] + sin(roll) * dxn + cos(roll) * dyn - ny - shared.breath.headLiftShare * lift,
-            shared.sway.headRollShare * roll,
+            shared.sway.headRollShare * roll + Math.toRadians(attention.degrees) * lv.sway,
         )
         val zh = shared.headSpring.damping
         for (j in 0..2) {
@@ -621,4 +623,18 @@ internal fun Random.gauss(): Double {
     var u = nextDouble()
     while (u <= 1e-300) u = nextDouble()
     return sqrt(-2.0 * ln(u)) * cos(2 * PI * nextDouble())
+}
+
+enum class StarAttention(val degrees: Double) {
+    IDLE(0.0), TYPING(3.5), THINKING(-4.0), REPLYING(1.5);
+
+    companion object {
+        fun from(voiceBusy: Boolean, generating: Boolean, streaming: Boolean, typing: Boolean) = when {
+            voiceBusy -> IDLE
+            generating && streaming -> REPLYING
+            generating -> THINKING
+            typing -> TYPING
+            else -> IDLE
+        }
+    }
 }
