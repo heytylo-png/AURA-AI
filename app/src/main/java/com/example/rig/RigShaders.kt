@@ -30,7 +30,9 @@ uniform vec4 uBox;          // the texture's place on the canvas: x0, y0, width,
 uniform float uAlpha;
 
 uniform int uParent;        // 0 none, 1 head, 2 torso
+#ifdef REPLY_FACE
 uniform vec3 uTone;         // upper lid, mouth corner, inner brow offsets (px)
+#endif
 uniform vec3 uExpression;   // brow lift, iris drop (px), coat variant
 uniform vec3 uHead;         // head offset x, y (px), turn (rad)
 uniform vec2 uNeck;
@@ -157,11 +159,16 @@ void main() {
         float sy = g.y - t * (s1 * dh.x + c1 * dh.y) + t * uBreath.y + s * uBreath.z;
         vec2 h = headInv(g);
         m = vec2(hw * h.x + (1.0 - hw) * sx, hw * h.y + (1.0 - hw) * sy);
+#ifdef REPLY_FACE
         // The two painted faces have different landmarks. Work in head-local
         // coordinates and feather to zero before the lashes and edges of the eyes.
         if (m.y > 210.0 && m.y < 335.0 && m.x > 395.0 && m.x < 640.0 &&
                 (uExpression.x > 0.001 || abs(uExpression.y) > 0.001 ||
                  abs(uTone.x) > 0.001 || uTone.z > 0.001)) {
+#else
+        if (m.y > 210.0 && m.y < 335.0 && m.x > 395.0 && m.x < 640.0 &&
+                (uExpression.x > 0.001 || uExpression.y > 0.001)) {
+#endif
             bool rightSide = m.x > 520.0;
             float coat = uExpression.z;
             vec2 iris = rightSide ? vec2(576.0 + 9.0*coat, 279.0 + 19.0*coat)
@@ -173,19 +180,25 @@ void main() {
                              (1.0 - smoothstep(7.0, 21.0, abs(y + 36.0)));
             float irisMask = (1.0 - smoothstep(10.0, 21.0, abs(dx))) *
                              (1.0 - smoothstep(4.0, 14.0, abs(y)));
+#ifdef REPLY_FACE
             float lid = (1.0 - smoothstep(20.0, 47.0, abs(dx))) *
                         (1.0 - smoothstep(4.0, 17.0, abs(y + 13.0)));
             float inner = smoothstep(-12.0, 24.0, rightSide ? -dx : dx);
             float asymmetry = rightSide ? 1.0 : (0.45 * smoothstep(-3.4, -1.6, uTone.x));
             m.y += (uExpression.x * asymmetry + uTone.z * inner) * browMask
                  + uTone.x * lid
+#else
+            m.y += uExpression.x * browMask * (rightSide ? 1.0 : 0.45)
+#endif
                  - uExpression.y * irisMask;
         }
+#ifdef REPLY_FACE
         if (uTone.y > 0.001 && m.y > 343.0 && m.y < 414.0) {
             vec2 lip = m - vec2(527.0 + 3.0*uExpression.z, 364.0 + 26.0*uExpression.z);
             float corner = smoothstep(-2.0, 14.0, lip.x) * (1.0 - smoothstep(16.0, 30.0, lip.x));
             m.y += uTone.y * corner * (1.0 - smoothstep(6.0, 16.0, abs(lip.y)));
         }
+#endif
         if (uClothN > 0) m.x += clothOffset(g);
     } else {
         vec2 q = g;
