@@ -96,6 +96,22 @@ class ApartmentScreenTest {
         capture("apartment_overview")
     }
 
+    @Test fun `dual preview selects Nova and keeps Star chat unchanged`() {
+        val viewModel = open()
+        rule.onNodeWithTag("apartment_dual_toggle").performScrollTo().performClick()
+        rule.onNodeWithTag("apartment_character_nova").performScrollTo().performClick()
+        rule.onNodeWithTag("apartment_character_nova").assertIsSelected()
+        rule.onNodeWithTag("apartment_dual_move_easel").performScrollTo().performClick()
+        rule.onNodeWithTag("apartment_dual_locations").assertTextEquals("Star: Couch  •  Nova: Easel")
+        rule.onNodeWithTag("apartment_dual_test_route").performScrollTo().performClick()
+        rule.onNodeWithTag("apartment_dual_receipts").assertTextEquals("Routing test receipts: 1")
+        rule.onNodeWithTag("apartment_character_star").performScrollTo().performClick()
+        rule.onNodeWithTag("apartment_dual_receipts").assertTextEquals("Routing test receipts: 0")
+        rule.onNodeWithTag("apartment_chat_button").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(1, viewModel.selectedTab.value)
+    }
+
     @Test fun `first tap looks at a station, the second opens its screen, and the camera choice is kept`() {
         val viewModel = open()
         rule.onNodeWithTag("apartment_hotspot_couch").performClick()

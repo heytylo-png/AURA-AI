@@ -52,6 +52,20 @@ class ApartmentPrefs(context: Context) {
                 .apply()
         }
 
+    /** Only physical preview locations and selection are persisted, not chat or test events. */
+    var dualPreview: Boolean
+        get() = prefs.getBoolean("apartment_dual_preview", false)
+        set(value) { prefs.edit().putBoolean("apartment_dual_preview", value).apply() }
+
+    var dualState: DualApartmentState
+        get() = DualApartmentState.restore(prefs.getString("apartment_selected_character", null),
+            prefs.getString("apartment_star_station", null), prefs.getString("apartment_nova_station", null))
+        set(value) {
+            prefs.edit().putString("apartment_selected_character", value.selected.id)
+                .putString("apartment_star_station", value.star.id)
+                .putString("apartment_nova_station", value.nova.id).apply()
+        }
+
     /** Motion is off when the user asked for less, or when Android's "Remove animations" is on. */
     fun motionOff(): Boolean = reduceMotion || systemAnimationsOff(app)
 

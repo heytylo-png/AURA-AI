@@ -87,6 +87,7 @@ fun ApartmentScreen(viewModel: AuraViewModel, apartment: ApartmentViewModel = vi
 
     val camera by apartment.camera.collectAsState()
     val starai by apartment.starai.collectAsState()
+    val dual by apartment.dual.collectAsState()
     val voiceState by viewModel.voiceState.collectAsState()
     val framed = camera.framedStation(starai.station)
     var libraryOpen by remember { mutableStateOf(false) }
@@ -153,6 +154,7 @@ fun ApartmentScreen(viewModel: AuraViewModel, apartment: ApartmentViewModel = vi
             starai = starai,
             band = band,
             speaking = voiceState == VoiceState.SPEAKING,
+            novaStation = dual?.nova,
             showOutlines = testButtons,
             showAnchors = showAnchors,
             onTap = { station -> apartment.tap(station)?.let(::open) },
@@ -168,7 +170,11 @@ fun ApartmentScreen(viewModel: AuraViewModel, apartment: ApartmentViewModel = vi
 
         StateStrip(starai, onChat = { viewModel.setSelectedTab(1) })
 
-        if (testButtons) {
+        DualApartmentPanel(dual, onEnable = apartment::setDualPreview,
+            onSelect = apartment::selectCharacter, onMove = apartment::moveSelected,
+            onLocate = apartment::look, onTestRoute = apartment::testCharacterRoute)
+
+        if (testButtons && dual == null) {
             ApartmentTestControls(
                 state = starai,
                 onSimulate = apartment::simulate,
@@ -253,6 +259,7 @@ private fun ApartmentViewport(
     starai: StaraiState,
     band: TimeBand,
     speaking: Boolean,
+    novaStation: Station?,
     showOutlines: Boolean,
     showAnchors: Boolean,
     onTap: (Station) -> Unit,
@@ -287,6 +294,17 @@ private fun ApartmentViewport(
             }
         ) {
             PlaceholderRoom(blueprint, starai, band, showAnchors = showAnchors, speaking = speaking)
+            novaStation?.let { station ->
+                blueprint.zone(station).staraiAnchor?.let { anchor ->
+                    Box(
+                        Modifier.offset((viewW * anchor.x - 14f).dp, (viewH * anchor.y - 34f).dp)
+                            .size(28.dp).background(Color(0xFF6551A6), CircleShape)
+                            .semantics { contentDescription = "Nova preview marker at " + station.label }
+                            .testTag("apartment_nova_marker"),
+                        contentAlignment = Alignment.Center
+                    ) { Text("N", color = Color.White, style = MaterialTheme.typography.labelMedium) }
+                }
+            }
         }
 
         val hotspots = ApartmentCamera.hotspots(blueprint, frame, viewW, viewH, blueprint.tapTargetMinDp)

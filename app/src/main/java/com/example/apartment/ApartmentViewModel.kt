@@ -23,7 +23,43 @@ class ApartmentViewModel(application: Application) : AndroidViewModel(applicatio
     /** The camera's mode and picked station. Restored from the last visit; Overview on first launch. */
     val camera: StateFlow<CameraState> = _camera.asStateFlow()
 
-    private val _starai = MutableStateFlow(StaraiState())
+    private val _dual = MutableStateFlow(if (prefs.dualPreview) prefs.dualState else null)
+    val dual: StateFlow<DualApartmentState?> = _dual.asStateFlow()
+
+    private val _starai = MutableStateFlow(_dual.value?.let { ApartmentRules.moveTo(it.star) } ?: StaraiState())
+
+    fun setDualPreview(enabled: Boolean) {
+        if (enabled && _dual.value == null) {
+            val saved = prefs.dualState
+            val next = DualApartmentState.restore(saved.selected.id, _starai.value.station.id, saved.nova.id)
+            _dual.value = next
+            prefs.dualState = next
+        } else if (!enabled) {
+            _dual.value = null
+        }
+        prefs.dualPreview = enabled
+    }
+
+    private fun updateDual(next: DualApartmentState) {
+        _dual.value = next
+        prefs.dualState = next
+    }
+
+    fun selectCharacter(character: ApartmentCharacter) {
+        _dual.value?.let { updateDual(it.copy(selected = character)) }
+    }
+
+    fun moveSelected(station: Station) {
+        val current = _dual.value ?: return
+        val next = current.move(current.selected, station)
+        if (next == current) return
+        updateDual(next)
+        if (current.selected == ApartmentCharacter.STAR) _starai.value = ApartmentRules.moveTo(next.star)
+    }
+
+    fun testCharacterRoute() {
+        _dual.value?.let { updateDual(it.testRoute()) }
+    }
     /** Starai's state. Only the test buttons change it for now; real task events come later. */
     val starai: StateFlow<StaraiState> = _starai.asStateFlow()
 
@@ -45,10 +81,12 @@ class ApartmentViewModel(application: Application) : AndroidViewModel(applicatio
         }
 
     fun simulate(task: SimTask, event: SimEvent) {
+        if (_dual.value != null) return
         _starai.value = ApartmentRules.simulate(task, event)
     }
 
     fun moveStarai(station: Station) {
+        if (_dual.value != null) return
         _starai.value = ApartmentRules.moveTo(station)
     }
 
@@ -58,6 +96,7 @@ class ApartmentViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun resetSimulation() {
+        if (_dual.value != null) return
         _starai.value = StaraiState()
     }
 
