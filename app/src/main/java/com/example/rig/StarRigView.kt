@@ -78,6 +78,12 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
     private var loading: String? = null
     private var preset = shared.defaultPreset
     private var level = "full"
+    private var attention = StarAttention.IDLE
+
+    fun setAttention(value: StarAttention) = gl.post {
+        attention = value
+        current?.engine?.attention = value
+    }
     private var firstFrameSent = false
     private var failed = false
     private val rng = Random(SystemClock.elapsedRealtimeNanos())
@@ -206,6 +212,7 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
             leaving = old
             fadeStart = now()
         }
+        engine.attention = attention
         current = Slot(outfit, glOutfit, engine)
         // keep only the two outfits that can be on screen at once
         art.keys.filter { it != outfit && it != old?.outfit }.forEach { k -> art[k]?.recycle() }
