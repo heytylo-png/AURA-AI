@@ -17,6 +17,35 @@ import kotlin.math.sin
  * [clothMasks] one row per cloth-box row, [clothRuns] the regions' rows stacked (see export_app_rig.export_cloth).
  */
 class RigArt(val pose: RigPose, val layers: Map<String, Bitmap>, val clothMasks: ByteBuffer?, val clothRuns: ByteBuffer?) {
+    // Precompute in source pixels on the art loader thread. Channels are brow,
+    // iris, lid, and inner brow (mouth corner below y=340). Edges are zero.
+    val faceMask = ByteBuffer.allocateDirect(256 * 224 * 4).apply {
+        val coat = pose.outfit == "painter_coat"
+        fun smooth(lo: Double, hi: Double, v: Double): Double {
+            val t = ((v - lo) / (hi - lo)).coerceIn(0.0, 1.0)
+            return t * t * (3 - 2 * t)
+        }
+        fun fall(a: Double, b: Double, v: Double) = 1 - smooth(a, b, kotlin.math.abs(v))
+        fun channel(v: Double) { put((255 * v + 0.5).toInt().toByte()) }
+        for (y in 202..425) for (x in 392..647) {
+            val right = x > 520
+            val dx = x - if (right) (if (coat) 585.0 else 576.0) else (if (coat) 464.0 else 466.0)
+            val dy = y - (if (right) 279 else 290) - (if (coat) 19 else 0) - dx * (if (right) -0.30 else 0.14)
+            val brow = fall(23.0, 48.0, dx) * fall(7.0, 21.0, dy + 36)
+            channel(brow * (if (right) 1.0 else 0.45))
+            channel(fall(10.0, 21.0, dx) * fall(4.0, 14.0, dy))
+            channel(fall(20.0, 47.0, dx) * fall(4.0, 17.0, dy + 13))
+            if (y < 340) {
+                channel(brow * smooth(-12.0, 24.0, if (right) -dx else dx))
+            } else {
+                val lip = x - if (coat) 530.0 else 527.0
+                channel(smooth(-2.0, 14.0, lip) * fall(16.0, 30.0, lip) *
+                    fall(6.0, 16.0, y - if (coat) 390.0 else 364.0))
+            }
+        }
+        rewind()
+    }
+
     fun recycle() {
         layers.values.forEach(Bitmap::recycle)
     }
@@ -63,6 +92,10 @@ class RigArt(val pose: RigPose, val layers: Map<String, Bitmap>, val clothMasks:
 class RigGlOutfit(art: RigArt) {
     val pose = art.pose
     val textures = IntArray(pose.layers.size)
+    val faceMask = dataTexture(art.faceMask, 256, 224).also {
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+    }
     var clothMask = 0
     var clothRuns = 0
     private var mipmapped = true
@@ -131,6 +164,7 @@ class RigGlOutfit(art: RigArt) {
     }
 
     fun release() {
+        GLES30.glDeleteTextures(1, intArrayOf(faceMask), 0)
         GLES30.glDeleteTextures(textures.size, textures, 0)
         if (clothMask != 0) GLES30.glDeleteTextures(2, intArrayOf(clothMask, clothRuns), 0)
         GLES30.glDeleteBuffers(1, intArrayOf(vbo), 0)
@@ -142,14 +176,9 @@ class RigGlOutfit(art: RigArt) {
  * art by [RigShaders.LAYER_FRAG]. Made and used on the GL thread only.
  */
 class RigGlRenderer {
-    private val baseProgram = program(RigShaders.LAYER_VERT, RigShaders.LAYER_FRAG)
-    private val replyProgram = program(RigShaders.LAYER_VERT,
-        RigShaders.LAYER_FRAG.replaceFirst("#version 300 es", "#version 300 es\n#define REPLY_FACE"))
-    private var layerProgram = baseProgram
+    private val layerProgram = program(RigShaders.LAYER_VERT, RigShaders.LAYER_FRAG)
     private val blitProgram = program(RigShaders.BLIT_VERT, RigShaders.BLIT_FRAG)
-    private val baseLocations = HashMap<String, Int>()
-    private val replyLocations = HashMap<String, Int>()
-    private var u = baseLocations
+    private val u = HashMap<String, Int>()
     private val vao: Int
     private val blitVbo: Int
     private val fbo = IntArray(2)
@@ -182,26 +211,20 @@ class RigGlRenderer {
         val ox = (width - vw * s) / 2f - view[0] * s
         val oy = (height - vh * s) / 2f - view[1] * s
         outfit.useMipmaps(s < 0.95f)
-        val expressive = motion.glanceDown < -0.001 || kotlin.math.abs(motion.lidLift) > 0.001 ||
-            motion.smile > 0.001 || motion.innerBrow > 0.001
-        layerProgram = if (expressive) replyProgram else baseProgram
-        u = if (expressive) replyLocations else baseLocations
         GLES30.glUseProgram(layerProgram)
         GLES30.glUniform4f(loc("uView"), 2f * s / width, -2f * s / height, 2f * ox / width - 1f, 1f - 2f * oy / height)
         GLES30.glUniform1f(loc("uAlpha"), alpha)
         GLES30.glUniform1i(loc("uTex"), 0)
         GLES30.glUniform1i(loc("uClothMask"), 1)
         val b = outfit.pose.body
-        val coat = outfit.pose.outfit == "painter_coat"
-        val knownFace = coat || outfit.pose.outfit == "cardigan"
-        GLES30.glUniform3f(loc("uExpression"),
-            if (knownFace) motion.browLift.toFloat() else 0f,
-            if (knownFace) motion.glanceDown.toFloat() else 0f,
-            if (coat) 1f else 0f)
-        GLES30.glUniform3f(loc("uTone"),
-            if (knownFace) motion.lidLift.toFloat() else 0f,
-            if (knownFace) motion.smile.toFloat() else 0f,
-            if (knownFace) motion.innerBrow.toFloat() else 0f)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE2)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, outfit.faceMask)
+        GLES30.glUniform1i(loc("uFace"), 2)
+        val known = outfit.pose.outfit == "painter_coat" || outfit.pose.outfit == "cardigan"
+        val k = if (known) 1f else 0f
+        GLES30.glUniform4f(loc("uExpression"), motion.browLift.toFloat() * k,
+            -motion.glanceDown.toFloat() * k, motion.lidLift.toFloat() * k, motion.innerBrow.toFloat() * k)
+        GLES30.glUniform1f(loc("uSmile"), motion.smile.toFloat() * k)
         GLES30.glUniform3f(loc("uHead"), motion.headX.toFloat(), motion.headY.toFloat(), motion.headRoll.toFloat())
         GLES30.glUniform2f(loc("uNeck"), b.neckPoint[0].toFloat(), b.neckPoint[1].toFloat())
         GLES30.glBindVertexArray(vao)
@@ -355,8 +378,7 @@ class RigGlRenderer {
 
     fun release() {
         releaseFbos()
-        GLES30.glDeleteProgram(baseProgram)
-        GLES30.glDeleteProgram(replyProgram)
+        GLES30.glDeleteProgram(layerProgram)
         GLES30.glDeleteProgram(blitProgram)
         GLES30.glDeleteBuffers(1, intArrayOf(blitVbo), 0)
         GLES30.glDeleteVertexArrays(1, intArrayOf(vao), 0)
