@@ -107,6 +107,19 @@ class StarHomeTest {
         rule.onNodeWithTag("star_home_type").performClick()
         rule.waitForIdle()
         assertEquals(AuraTabs.CHAT, viewModel.selectedTab.value)
+        rule.onNodeWithTag("star_home_body").assertIsDisplayed()
+        rule.onNodeWithTag("star_chat_panel").assertIsDisplayed()
+    }
+
+    @Test fun chatTabKeepsStarAndShowsComposer() {
+        open()
+        rule.onNodeWithTag("nav_tab_chat").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("star_home_body").assertIsDisplayed()
+        rule.onNodeWithTag("chat_input_field").assertIsDisplayed()
+        rule.onNodeWithTag("nav_tab_star").performClick()
+        rule.onNodeWithTag("star_chat_panel").assertDoesNotExist()
+        rule.onNodeWithTag("star_home_talk").assertIsDisplayed()
     }
 
     @Test fun talkStaysOnStarsHome() {
