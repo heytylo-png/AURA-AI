@@ -271,6 +271,9 @@ interface RigMotion {
     // Pixel offsets on the source canvas. Preview motions keep the original artwork.
     val browLift: Double get() = 0.0
     val glanceDown: Double get() = 0.0
+    val lidLift: Double get() = 0.0
+    val smile: Double get() = 0.0
+    val innerBrow: Double get() = 0.0
     /** which art a state group (eyes, mouth) shows now; a layer of that group is drawn only when it is its name */
     fun state(group: String): String?
 }
