@@ -90,6 +90,7 @@ class RigEngine(
         val key = "${piece.id}:${if (tip) "tip" else "main"}"
         val omega = 2 * PI * spring.freq
         val drift = shared.drifts[key]
+        val hair = layer?.id?.startsWith("hair_") == true
         val forced = layer?.parent == "head" && lever != null
         val gain = (if (piece.cls != null) shared.secondaryCouplingGain else shared.bodyCouplingGain) * piece.inertia
         val responses = shared.presets.map { it.responseFor(piece.id, piece.cls) }
@@ -149,6 +150,42 @@ class RigEngine(
     private var breathIndex = 0
     // Applied through the neck spring so hair and earrings inherit the acceleration.
     var attention = StarAttention.IDLE
+        set(value) {
+            if (field == value) return
+            field = value
+            attentionAge = 0.0
+        }
+    private var attentionAge = 0.0
+    private var turn = 0.0
+    private var turnRate = 0.0
+    private var brow = 0.0
+    private var glance = 0.0
+    override val browLift get() = brow * currentLevel.sway
+    override val glanceDown get() = if (eyeState == "open") glance * currentLevel.sway else 0.0
+
+    // The neck spring drives the hair via angular acceleration. Feed it a continuous
+    // position and velocity even if a new reaction interrupts the previous one.
+    private fun stepAttention() {
+        attentionAge += dt
+        val goal = attention.degrees
+        val speed = 13.0
+        val delta = turn - goal
+        val slope = turnRate + speed * delta
+        val decay = exp(-speed * dt)
+        turn = goal + (delta + slope * dt) * decay
+        turnRate = (turnRate - speed * slope * dt) * decay
+
+        val liftPx = when (attention) {
+            StarAttention.THINKING -> 4.0
+            StarAttention.TYPING -> 1.4
+            StarAttention.REPLYING -> 0.8
+            else -> 0.0
+        }
+        brow += (liftPx - brow) * (1.0 - exp(-dt / 0.12))
+        // Briefly look at the composer, then return to eye contact even on long drafts.
+        val look = attention == StarAttention.TYPING && attentionAge % 6.8 in 0.38..0.98
+        glance += ((if (look) 3.2 else 0.0) - glance) * (1.0 - exp(-dt / 0.085))
+    }
     private val headPos = DoubleArray(3)
     private val headVel = DoubleArray(3)
     private val headAcc = DoubleArray(3)
@@ -347,6 +384,8 @@ class RigEngine(
         val k = if (shared.transitionSeconds > 0) min(1.0, max(0.0, (t - levelStart) / shared.transitionSeconds)) else 1.0
         currentLevel = levelFrom.mix(levelTo, k * k * (3 - 2 * k))
         val lv = currentLevel
+        stepAttention()
+        val settling = min(1.0, abs(turnRate) / 6.0) * lv.sway
 
         // body: breathing and sway, then the head riding on its soft spring
         val b = breath(t) * lv.breathing
@@ -363,7 +402,7 @@ class RigEngine(
         val targets = doubleArrayOf(
             body.hipPivot[0] + cos(roll) * dxn - sin(roll) * dyn - nx,
             body.hipPivot[1] + sin(roll) * dxn + cos(roll) * dyn - ny - shared.breath.headLiftShare * lift,
-            shared.sway.headRollShare * roll + Math.toRadians(attention.degrees) * lv.sway,
+            shared.sway.headRollShare * roll + Math.toRadians(turn) * lv.sway,
         )
         val zh = shared.headSpring.damping
         for (j in 0..2) {
@@ -381,9 +420,10 @@ class RigEngine(
             var target = 0.0
             for (i in w.indices) if (w[i] > 0) target += w[i] * p.push(i, t, lv)
             p.lastTarget = target
+            val brake = if (p.hair) settling else 0.0
             var acc = p.omega * p.omega * (target - p.theta) -
-                2 * damping(p.spring, lv) * p.omega * p.vel
-            if (p.forced && p.gain != 0.0) acc += p.gain * forcingDeg(p.layer!!.pivot!!, p.lever!!)
+                2 * (damping(p.spring, lv) + 0.42 * brake) * p.omega * p.vel
+            if (p.forced && p.gain != 0.0) acc += (1.0 - 0.72 * brake) * p.gain * forcingDeg(p.layer!!.pivot!!, p.lever!!)
             p.vel += acc * dt
             p.theta += p.vel * dt
         }
@@ -440,6 +480,12 @@ class RigEngine(
         levelFrom = o.levelFrom; levelTo = o.levelTo; levelStart = o.levelStart; levelName = o.levelName
         currentLevel = o.currentLevel
         breathStart = o.breathStart; breathPeriod = o.breathPeriod; breathDepth = o.breathDepth; breathIndex = o.breathIndex
+        attention = o.attention
+        attentionAge = o.attentionAge
+        turn = o.turn
+        turnRate = o.turnRate
+        brow = o.brow
+        glance = o.glance
         o.headPos.copyInto(headPos); o.headVel.copyInto(headVel); o.headAcc.copyInto(headAcc)
         lift = o.lift; extra = o.extra; roll = o.roll
         val theirs = o.parts.associateBy { it.key }
