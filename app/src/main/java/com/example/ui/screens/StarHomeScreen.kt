@@ -87,8 +87,7 @@ object StarHomeTalk {
  * you stop, and her reply appears under her and is read aloud. Anything she proposes still waits for
  * approval in Chat. Type opens the same conversation over her lower half.
  *
- * The adult art has no mood expressions yet, so her mood isn't shown here; the chibi (with moods)
- * stays in her apartment.
+ * A short facial reaction follows a completed reply in the current conversation.
  */
 @Composable
 fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
@@ -136,7 +135,39 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
         }
     }
 
+    val session by viewModel.activeSession.collectAsState()
+    val generatingSession by viewModel.generatingSessionId.collectAsState()
+    val cue by viewModel.replyFace.collectAsState()
+    val current = cue?.takeIf { it.session == session?.id }
     var attention by remember(chatOpen) { mutableStateOf(StarAttention.IDLE) }
+    var reacting by remember(current) { mutableStateOf(false) }
+    LaunchedEffect(current) {
+        val remaining = (current?.untilMs ?: 0L) - android.os.SystemClock.elapsedRealtime()
+        if (remaining > 0) {
+            reacting = true
+            kotlinx.coroutines.delay(remaining)
+            reacting = false
+        }
+    }
+    val spokenFace = remember(utterance?.id, current, messages) {
+        val line = utterance?.text
+        if (line == null) StarAttention.IDLE else {
+            val replyMessage = messages.lastOrNull { it.sender == Sender.AI && it.text == line }
+            when {
+                current != null && current.reply == replyMessage?.id -> current.animation
+                replyMessage != null -> com.example.rig.ReplyFace.choose("", line, replyMessage.expression)
+                else -> StarAttention.IDLE
+            }
+        }
+    }
+    val face = when {
+        utterance != null -> spokenFace
+        attention != StarAttention.IDLE -> attention
+        !chatOpen && generating && generatingSession == session?.id ->
+            if (streaming.isNullOrBlank()) StarAttention.THINKING else StarAttention.REPLYING
+        reacting -> current?.animation ?: StarAttention.IDLE
+        else -> StarAttention.IDLE
+    }
     val replies = remember(messages) { messages.filter { it.sender == Sender.AI }.map { it.timestamp to it.text } }
     val reply = StarHomeTalk.replyToShow(sentAt, generating, streaming, replies)
 
@@ -151,7 +182,7 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
         com.example.rig.StarRig(
             outfit = wardrobe.outfit.key,
             utterance = utterance,
-            attention = attention,
+            attention = face,
             contentDescription = "$name in the ${wardrobe.outfit.title.lowercase()}",
             modifier = Modifier
                 .align(Alignment.TopCenter)
