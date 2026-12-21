@@ -142,9 +142,14 @@ class RigGlOutfit(art: RigArt) {
  * art by [RigShaders.LAYER_FRAG]. Made and used on the GL thread only.
  */
 class RigGlRenderer {
-    private val layerProgram = program(RigShaders.LAYER_VERT, RigShaders.LAYER_FRAG)
+    private val baseProgram = program(RigShaders.LAYER_VERT, RigShaders.LAYER_FRAG)
+    private val replyProgram = program(RigShaders.LAYER_VERT,
+        RigShaders.LAYER_FRAG.replaceFirst("#version 300 es", "#version 300 es\n#define REPLY_FACE"))
+    private var layerProgram = baseProgram
     private val blitProgram = program(RigShaders.BLIT_VERT, RigShaders.BLIT_FRAG)
-    private val u = HashMap<String, Int>()
+    private val baseLocations = HashMap<String, Int>()
+    private val replyLocations = HashMap<String, Int>()
+    private var u = baseLocations
     private val vao: Int
     private val blitVbo: Int
     private val fbo = IntArray(2)
@@ -177,6 +182,10 @@ class RigGlRenderer {
         val ox = (width - vw * s) / 2f - view[0] * s
         val oy = (height - vh * s) / 2f - view[1] * s
         outfit.useMipmaps(s < 0.95f)
+        val expressive = motion.glanceDown < -0.001 || kotlin.math.abs(motion.lidLift) > 0.001 ||
+            motion.smile > 0.001 || motion.innerBrow > 0.001
+        layerProgram = if (expressive) replyProgram else baseProgram
+        u = if (expressive) replyLocations else baseLocations
         GLES30.glUseProgram(layerProgram)
         GLES30.glUniform4f(loc("uView"), 2f * s / width, -2f * s / height, 2f * ox / width - 1f, 1f - 2f * oy / height)
         GLES30.glUniform1f(loc("uAlpha"), alpha)
@@ -346,7 +355,8 @@ class RigGlRenderer {
 
     fun release() {
         releaseFbos()
-        GLES30.glDeleteProgram(layerProgram)
+        GLES30.glDeleteProgram(baseProgram)
+        GLES30.glDeleteProgram(replyProgram)
         GLES30.glDeleteProgram(blitProgram)
         GLES30.glDeleteBuffers(1, intArrayOf(blitVbo), 0)
         GLES30.glDeleteVertexArrays(1, intArrayOf(vao), 0)
