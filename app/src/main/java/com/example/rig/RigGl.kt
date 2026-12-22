@@ -224,6 +224,7 @@ class RigGlRenderer {
         val k = if (known) 1f else 0f
         GLES30.glUniform4f(loc("uExpression"), motion.browLift.toFloat() * k,
             -motion.glanceDown.toFloat() * k, motion.lidLift.toFloat() * k, motion.innerBrow.toFloat() * k)
+        GLES30.glUniform1f(loc("uLookX"), motion.lookX.toFloat() * k)
         GLES30.glUniform1f(loc("uSmile"), motion.smile.toFloat() * k)
         GLES30.glUniform1f(loc("uFaceTurn"), motion.faceTurn.toFloat())
         GLES30.glUniform3f(loc("uHead"), motion.headX.toFloat(), motion.headY.toFloat(), motion.headRoll.toFloat())

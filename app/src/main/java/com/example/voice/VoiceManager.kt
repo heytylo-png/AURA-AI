@@ -3,6 +3,8 @@ package com.example.voice
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -37,6 +39,26 @@ object VoiceErrors {
     }
 }
 
+/** One pending or playing phone utterance. All transitions run on the main thread. */
+internal class PhoneSpeech {
+    private var active: VoiceManager.Utterance? = null
+
+    fun queue(line: VoiceManager.Utterance): String {
+        active = line
+        return "aura_tts_${line.id}"
+    }
+
+    fun matching(id: String?) = active?.takeIf { id == "aura_tts_${it.id}" }
+
+    fun finish(id: String?): Boolean = matching(id) != null && cancel()
+
+    fun cancel(): Boolean {
+        val queued = active != null
+        active = null
+        return queued
+    }
+}
+
 class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
 
     private var tts: TextToSpeech? = null
@@ -49,6 +71,8 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
     val recognizedText: StateFlow<String?> = _recognizedText.asStateFlow()
 
     private var speechRecognizer: SpeechRecognizer? = null
+    private class ListeningTurn(val onEnded: () -> Unit)
+    private var listening: ListeningTurn? = null
 
     /**
      * What she is saying aloud right now (null when silent), for her animated mouth. A reply in the ElevenLabs
@@ -65,7 +89,8 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
     private val _utterance = MutableStateFlow<Utterance?>(null)
     val utterance: StateFlow<Utterance?> = _utterance.asStateFlow()
     private val utteranceIds = java.util.concurrent.atomic.AtomicLong()
-    @Volatile private var ttsText: String? = null
+    private val main = Handler(Looper.getMainLooper())
+    private val phone = PhoneSpeech()
     private val playerLock = Any()
 
     init {
@@ -91,20 +116,27 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
     }
 
     private fun setupUtteranceListener() {
+        // Binder callbacks can arrive after stop or QUEUE_FLUSH. Check ownership on
+        // the same thread that handles the next keystroke, before publishing either flow.
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
-                _voiceState.value = VoiceState.SPEAKING
-                ttsText?.let { _utterance.value = Utterance(utteranceIds.incrementAndGet(), it) }
+                main.post {
+                    val line = phone.matching(utteranceId) ?: return@post
+                    _voiceState.value = VoiceState.SPEAKING
+                    _utterance.value = line
+                }
             }
 
-            override fun onDone(utteranceId: String?) {
-                _voiceState.value = VoiceState.IDLE
-                _utterance.value = null
-            }
+            override fun onDone(utteranceId: String?) = finish(utteranceId)
+            override fun onError(utteranceId: String?) = finish(utteranceId)
+            override fun onStop(utteranceId: String?, interrupted: Boolean) = finish(utteranceId)
 
-            override fun onError(utteranceId: String?) {
-                _voiceState.value = VoiceState.IDLE
-                _utterance.value = null
+            private fun finish(id: String?) {
+                main.post {
+                    if (!phone.finish(id)) return@post
+                    _utterance.value = null
+                    _voiceState.value = VoiceState.IDLE
+                }
             }
         })
     }
@@ -118,9 +150,15 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
         stopListening()
         tts?.setPitch(pitch)
         tts?.setSpeechRate(speed)
-        val utteranceId = "aura_tts_${System.currentTimeMillis()}"
-        ttsText = text
-        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        val utteranceId = phone.queue(Utterance(utteranceIds.incrementAndGet(), text))
+        // An edit must be able to cancel the voice even before onStart arrives.
+        _utterance.value = null
+        _voiceState.value = VoiceState.PROCESSING
+        if (tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId) != TextToSpeech.SUCCESS) {
+            phone.finish(utteranceId)
+            _voiceState.value = VoiceState.IDLE
+            return false
+        }
         return true
     }
 
@@ -138,6 +176,12 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
         if (_utterance.value?.clock != null) _utterance.value = null
     }
 
+    private fun finishPlayback(completed: android.media.MediaPlayer) {
+        if (player !== completed) return
+        releasePlayer()
+        _voiceState.value = VoiceState.IDLE
+    }
+
     /** Where the reply being played is (seconds), or null when nothing plays. Safe from any thread. */
     private fun playbackSeconds(mp: android.media.MediaPlayer): Double? = synchronized(playerLock) {
         if (player !== mp) null else runCatching { mp.currentPosition / 1000.0 }.getOrNull()
@@ -153,21 +197,23 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
         playingFile = file
         return try {
             val mp = android.media.MediaPlayer().apply {
+                // Make a failed prepare releasable by the same cleanup path.
+                synchronized(playerLock) { player = this }
                 setDataSource(file.absolutePath)
-                setOnCompletionListener { if (player === it) releasePlayer() else it.release(); _voiceState.value = VoiceState.IDLE }
-                setOnErrorListener { mp, _, _ -> if (player === mp) releasePlayer() else mp.release(); _voiceState.value = VoiceState.IDLE; true }
+                setOnCompletionListener { finishPlayback(it) }
+                setOnErrorListener { mp, _, _ -> finishPlayback(mp); true }
                 prepare()
             }
-            synchronized(playerLock) { player = mp }
             mp.start()
             _voiceState.value = VoiceState.SPEAKING
             val id = utteranceIds.incrementAndGet()
             val clock = { playbackSeconds(mp) }
-            _utterance.value = Utterance(id, text, null, clock)
+            val playing = Utterance(id, text, null, clock)
+            _utterance.value = playing
             // her mouth follows the real voice once its loudness is known (a moment after playback starts)
             Thread({
                 val env = VoiceEnvelope.decode(file)
-                if (env != null && _utterance.value?.id == id) _utterance.value = Utterance(id, text, env, clock)
+                if (env != null) _utterance.compareAndSet(playing, playing.copy(envelope = env))
             }, "VoiceEnvelope").apply { isDaemon = true }.start()
             true
         } catch (e: Exception) {
@@ -179,13 +225,13 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
     }
 
     fun stopSpeaking() {
+        val cancelled = phone.cancel()
         releasePlayer()
-        if (tts?.isSpeaking == true) {
+        if (cancelled || tts?.isSpeaking == true) {
             tts?.stop()
         }
-        ttsText = null
         _utterance.value = null
-        if (_voiceState.value == VoiceState.SPEAKING) {
+        if (cancelled || _voiceState.value == VoiceState.SPEAKING) {
             _voiceState.value = VoiceState.IDLE
         }
     }
@@ -214,12 +260,18 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
         onEnded: () -> Unit = {}
     ) {
         stopSpeaking()
+        stopListening()
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             Log.w(TAG, "Speech recognition not available on this device")
             onError("Voice input isn't available on this phone.")
+            onEnded()
             return
         }
 
+        val turn = ListeningTurn(onEnded)
+        listening = turn
+        // The user can type before the recognizer reports that it is ready.
+        _voiceState.value = VoiceState.LISTENING
         try {
             if (speechRecognizer == null) {
                 speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context)
@@ -237,10 +289,12 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
 
             speechRecognizer?.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
+                    if (listening !== turn) return
                     _voiceState.value = VoiceState.LISTENING
                 }
 
                 override fun onBeginningOfSpeech() {
+                    if (listening !== turn) return
                     _voiceState.value = VoiceState.LISTENING
                     onSpeechStart()
                 }
@@ -250,10 +304,13 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
                 override fun onBufferReceived(buffer: ByteArray?) {}
 
                 override fun onEndOfSpeech() {
+                    if (listening !== turn) return
                     _voiceState.value = VoiceState.PROCESSING
                 }
 
                 override fun onError(error: Int) {
+                    if (listening !== turn) return
+                    listening = null
                     Log.e(TAG, "SpeechRecognizer error: $error")
                     _voiceState.value = VoiceState.IDLE
                     VoiceErrors.message(error)?.let(onError)
@@ -261,6 +318,8 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
                 }
 
                 override fun onResults(results: Bundle?) {
+                    if (listening !== turn) return
+                    listening = null
                     _voiceState.value = VoiceState.IDLE
                     val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val spoken = matches?.firstOrNull()
@@ -273,6 +332,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
                 }
 
                 override fun onPartialResults(partialResults: Bundle?) {
+                    if (listening !== turn) return
                     val partialMatches = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     val text = partialMatches?.firstOrNull()
                     if (!text.isNullOrBlank()) {
@@ -286,9 +346,12 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
 
             speechRecognizer?.startListening(intent)
         } catch (e: Exception) {
+            if (listening !== turn) return
+            listening = null
             Log.e(TAG, "Failed to start SpeechRecognizer", e)
             _voiceState.value = VoiceState.IDLE
             onError("Voice input couldn't start.")
+            onEnded()
         }
     }
 
@@ -302,21 +365,28 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
     }
 
     fun stopListening() {
+        val turn = listening ?: return
+        listening = null
+        val old = speechRecognizer
+        speechRecognizer = null
+        // A cancelled recognizer can still deliver a queued result. Never give
+        // that instance the listener belonging to the next turn.
         try {
-            speechRecognizer?.stopListening()
-            speechRecognizer?.cancel()
+            old?.cancel()
         } catch (e: Exception) {
             Log.w(TAG, "Error stopping recognizer", e)
+        } finally {
+            old?.destroy()
         }
-        if (_voiceState.value == VoiceState.LISTENING || _voiceState.value == VoiceState.PROCESSING) {
-            _voiceState.value = VoiceState.IDLE
-        }
+        _voiceState.value = VoiceState.IDLE
+        turn.onEnded()
     }
 
     fun cleanup() {
-        releasePlayer()
-        tts?.stop()
+        listening = null
+        stopSpeaking()
         tts?.shutdown()
         speechRecognizer?.destroy()
+        speechRecognizer = null
     }
 }

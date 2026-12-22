@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import com.example.rig.StarAttention
+import com.example.rig.conversationCue
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -102,10 +103,12 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
     val utterance by viewModel.voiceManager.utterance.collectAsState()
 
     // One exchange at a time: what you said, and when it was sent (her reply is the first one after it).
-    var heard by rememberSaveable { mutableStateOf("") }
-    var sentAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    val session by viewModel.activeSession.collectAsState()
+    var heard by rememberSaveable(session?.id) { mutableStateOf("") }
+    var sentAt by rememberSaveable(session?.id) { mutableStateOf<Long?>(null) }
 
     fun listen() {
+        viewModel.retireReplyFace()
         heard = ""
         viewModel.voiceManager.startListening(
             onResult = { spoken ->
@@ -135,11 +138,11 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
         }
     }
 
-    val session by viewModel.activeSession.collectAsState()
     val generatingSession by viewModel.generatingSessionId.collectAsState()
     val cue by viewModel.replyFace.collectAsState()
     val current = cue?.takeIf { it.session == session?.id }
-    var attention by remember(chatOpen) { mutableStateOf(StarAttention.IDLE) }
+    var column by remember(chatOpen, session?.id) { mutableStateOf(-1) }
+    val here = generating && (generatingSession == null || generatingSession == session?.id)
     var reacting by remember(current) { mutableStateOf(false) }
     LaunchedEffect(current) {
         val remaining = (current?.untilMs ?: 0L) - android.os.SystemClock.elapsedRealtime()
@@ -149,12 +152,12 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
             reacting = false
         }
     }
-    val spokenFace = remember(utterance?.id, current, messages) {
+    val spokenFace = remember(utterance?.id, session?.id, current, messages) {
         val line = utterance?.text
         if (line == null) StarAttention.IDLE else {
-            val latest = messages.lastOrNull { it.sender == Sender.AI }
+            val latest = messages.lastOrNull { it.sender == Sender.AI && it.sessionId == session?.id }
             val replyMessage = latest?.takeIf { com.example.voice.SpeechText.prepare(it.text) == line }
-                ?: messages.lastOrNull { it.sender == Sender.AI && it.text == line }
+                ?: messages.lastOrNull { it.sender == Sender.AI && it.sessionId == session?.id && it.text == line }
             when {
                 current != null && current.reply == replyMessage?.id -> current.animation
                 replyMessage != null -> com.example.rig.ReplyFace.choose("", line, replyMessage.expression)
@@ -162,20 +165,18 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
             }
         }
     }
-    // A draft takes over permanently from this cue, even after the typing pulse expires.
-    LaunchedEffect(attention, current) {
-        if (attention == StarAttention.TYPING) reacting = false
+    val face = conversationCue(
+        voice = voiceState,
+        speakingFace = spokenFace.takeIf { utterance != null },
+        generatingHere = here,
+        hasTokens = !streaming.isNullOrBlank(),
+        readingPosition = column,
+        reaction = current?.animation?.takeIf { reacting },
+    )
+    val replies = remember(messages, session?.id) {
+        messages.filter { it.sender == Sender.AI && it.sessionId == session?.id }.map { it.timestamp to it.text }
     }
-    val face = when {
-        utterance != null -> spokenFace
-        attention != StarAttention.IDLE -> attention
-        !chatOpen && generating && generatingSession == session?.id ->
-            if (streaming.isNullOrBlank()) StarAttention.THINKING else StarAttention.REPLYING
-        reacting -> current?.animation ?: StarAttention.IDLE
-        else -> StarAttention.IDLE
-    }
-    val replies = remember(messages) { messages.filter { it.sender == Sender.AI }.map { it.timestamp to it.text } }
-    val reply = StarHomeTalk.replyToShow(sentAt, generating, streaming, replies)
+    val reply = StarHomeTalk.replyToShow(sentAt, here, streaming.takeIf { here }, replies)
 
     Box(
         modifier = Modifier
@@ -189,6 +190,7 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
             outfit = wardrobe.outfit.key,
             utterance = utterance,
             attention = face,
+            readingPosition = column,
             contentDescription = "$name in the ${wardrobe.outfit.title.lowercase()}",
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -197,7 +199,7 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
                 .testTag("star_home_body")
         )
         if (chatOpen) {
-            StarChatPanel(viewModel) { attention = it }
+            StarChatPanel(viewModel) { column = it }
             return@Box
         }
         // Her name, what you said, her reply and the buttons sit over her legs, on a fade into the background.
@@ -212,7 +214,7 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
         StarHomePanel(
             name = name,
             heard = heard,
-            showReply = sentAt != null && (reply != null || generating),
+            showReply = sentAt != null && (reply != null || here),
             reply = reply,
             modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp),
         ) {
@@ -337,7 +339,7 @@ internal fun StarHomePanel(
 
 /** Keep the conversation in one composition so expanding it preserves drafts and scroll position. */
 @Composable
-private fun StarChatPanel(viewModel: AuraViewModel, onAttention: (StarAttention) -> Unit) {
+private fun StarChatPanel(viewModel: AuraViewModel, onReadingPosition: (Int) -> Unit) {
     val arrival = remember { Animatable(1f) }
     LaunchedEffect(Unit) { arrival.animateTo(0f, tween(220)) }
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -361,7 +363,7 @@ private fun StarChatPanel(viewModel: AuraViewModel, onAttention: (StarAttention)
                 .clip(RoundedCornerShape(topStart = if (portrait > 0.dp) 22.dp else 0.dp,
                     topEnd = if (portrait > 0.dp) 22.dp else 0.dp))
         ) {
-            ChatScreen(viewModel = viewModel, docked = portrait > 0.dp, onAttention = onAttention)
+            ChatScreen(viewModel = viewModel, docked = portrait > 0.dp, onReadingPosition = onReadingPosition)
         }
     }
 }

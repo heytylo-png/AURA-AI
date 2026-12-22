@@ -62,6 +62,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 
 class AuraViewModel @JvmOverloads constructor(
     application: Application,
@@ -828,8 +829,14 @@ class AuraViewModel @JvmOverloads constructor(
             return
         }
         voiceManager.markPreparing()
+        val owner = _activeSession.value?.id
         speechJob = viewModelScope.launch {
             val audio = relaySpeech.fetch(text)
+            if (!isActive || owner != _activeSession.value?.id) {
+                audio.getOrNull()?.delete()
+                if (isActive) voiceManager.stopAll()
+                return@launch
+            }
             val played = audio.getOrNull()?.let { voiceManager.playAudio(it, text) } == true
             if (!played) {
                 val reason = audio.exceptionOrNull()?.message ?: "the audio couldn't be played"
@@ -841,6 +848,7 @@ class AuraViewModel @JvmOverloads constructor(
 
     /** Stops whatever voice is running: listening, fetching an ElevenLabs reply, or speaking. */
     fun stopVoice() {
+        retireReplyFace()
         speechJob?.cancel()
         speechJob = null
         voiceManager.stopAll()
@@ -1700,6 +1708,24 @@ class AuraViewModel @JvmOverloads constructor(
     private val _replyFace = MutableStateFlow<com.example.rig.ReplyFace?>(null)
     internal val replyFace = _replyFace.asStateFlow()
 
+    // Do not revive a completed reaction or start a delayed read-aloud over a new draft.
+    private var editedDuringReply = false
+
+    internal fun retireReplyFace() {
+        _replyFace.value = null
+    }
+
+    internal fun onChatEdit() {
+        retireReplyFace()
+        val owner = _generatingSessionId.value
+        if (sendJob != null && (owner == null || owner == _activeSession.value?.id)) {
+            editedDuringReply = true
+        }
+        if (voiceManager.voiceState.value != VoiceState.IDLE || voiceManager.utterance.value != null) {
+            stopVoice()
+        }
+    }
+
     private val _memoryCues = MutableSharedFlow<ChatMemoryCue>(extraBufferCapacity = 8)
     internal val memoryCues = _memoryCues.asSharedFlow()
 
@@ -1951,7 +1977,13 @@ class AuraViewModel @JvmOverloads constructor(
         }
     }
 
+    private var loadedSession: Long? = null
+
     private fun loadChatMessages() {
+        val next = _activeSession.value?.id
+        if (loadedSession != null && loadedSession != next) stopVoice()
+        loadedSession = next
+        if (_replyFace.value?.session != next) retireReplyFace()
         chatJob?.cancel()
         chatJob = viewModelScope.launch {
             val session = _activeSession.value
@@ -1984,6 +2016,7 @@ class AuraViewModel @JvmOverloads constructor(
         if ((text.isBlank() && images.isEmpty() && video == null && audio == null) || _isGenerating.value) return false
         // Talk on Star's home: this one reply is read aloud even with auto-speak off. Cleared here, so it never lingers.
         _replyFace.value = null
+        editedDuringReply = false
         val speakThisReply = speakNextReply
         speakNextReply = false
         val currentProj = _activeProject.value
@@ -2000,6 +2033,7 @@ class AuraViewModel @JvmOverloads constructor(
                 if (_activeSession.value == null) {
                     val newId = chatRepository.createNewSession(title = "New Conversation", projectId = currentProj?.id)
                     _activeSession.value = chatRepository.getSessionById(newId)
+                    loadChatMessages()
                 }
                 val currentSessionId = _activeSession.value?.id ?: 1L
                 sessionId = currentSessionId
@@ -2058,7 +2092,7 @@ class AuraViewModel @JvmOverloads constructor(
 
                 // Refresh active session snippet/title
                 val updatedSess = chatRepository.getSessionById(currentSessionId)
-                if (updatedSess != null) {
+                if (updatedSess != null && _activeSession.value?.id == currentSessionId) {
                     _activeSession.value = updatedSess
                 }
 
@@ -2225,7 +2259,11 @@ class AuraViewModel @JvmOverloads constructor(
                                 }
                             )
                             val replyId = chatRepository.insertMessage(aiMsg)
-                            if (!summarize) {
+                            // The database and memory updates can suspend. Recheck ownership
+                            // after each wait without discarding the actual saved answer.
+                            fun performHere() = sendJob === thisJob && !editedDuringReply &&
+                                _activeSession.value?.id == currentSessionId
+                            if (!summarize && performHere()) {
                                 val tone = expression?.key ?: feelTagged.choice?.feeling?.key?.takeIf {
                                     state.modelUsed == AiModelUsed.CLOUD
                                 }
@@ -2243,7 +2281,7 @@ class AuraViewModel @JvmOverloads constructor(
                             state.librarySave?.let { saveAttachmentsToLibrary(imageNames, it, replyId) }
 
                             // If auto-speak enabled, speak the answer
-                            if (_identity.value.autoSpeakResponses || _driveMode.value || speakThisReply) {
+                            if (performHere() && (_identity.value.autoSpeakResponses || _driveMode.value || speakThisReply)) {
                                 speakReply(tagged.text, fromCloud = state.modelUsed == AiModelUsed.CLOUD)
                             }
                             _driveBusy.value = false
@@ -2317,6 +2355,7 @@ class AuraViewModel @JvmOverloads constructor(
 
     /** Stops the reply in progress (its chat was cleared or deleted) so it isn't saved afterwards. */
     private fun cancelSend() {
+        stopVoice()
         sendJob?.cancel()
         sendJob = null
         _driveBusy.value = false

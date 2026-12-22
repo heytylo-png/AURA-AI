@@ -80,9 +80,14 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
     private var level = "full"
     private var attention = StarAttention.IDLE
 
-    fun setAttention(value: StarAttention) = gl.post {
+    private var readingPosition = -1
+    private var pendingSpeech: ((RigEngine) -> Unit)? = null
+
+    fun setAttention(value: StarAttention, position: Int = -1) = gl.post {
         attention = value
-        current?.engine?.attention = value
+        readingPosition = position
+        current?.engine?.let { it.attention = value; it.readingPosition = position }
+        leaving?.engine?.let { it.attention = value; it.readingPosition = position }
     }
     private var firstFrameSent = false
     private var failed = false
@@ -114,10 +119,18 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
 
     /** She speaks [line]; with a voice level it drives her mouth, with a playback clock it stays on the audio. */
     fun speak(line: String, voiceLevel: FloatArray? = null, rateHz: Double = 0.0, clock: (() -> Double?)? = null) = gl.post {
-        current?.engine?.speak(line, voiceLevel, rateHz, clock)
+        // The first outfit loads asynchronously. Keep only the latest live line.
+        val play: (RigEngine) -> Unit = { it.speak(line, voiceLevel, rateHz, clock) }
+        val engine = current?.engine
+        if (engine == null) pendingSpeech = play else play(engine)
+        leaving?.engine?.let(play)
     }
 
-    fun stopSpeaking() = gl.post { current?.engine?.stopSpeaking() }
+    fun stopSpeaking() = gl.post {
+        pendingSpeech = null
+        current?.engine?.stopSpeaking()
+        leaving?.engine?.stopSpeaking()
+    }
 
     /** Frees the GL thread; the view can't be used afterwards. */
     fun release() {
@@ -213,6 +226,9 @@ class StarRigView(context: Context) : TextureView(context), TextureView.SurfaceT
             fadeStart = now()
         }
         engine.attention = attention
+        engine.readingPosition = readingPosition
+        pendingSpeech?.invoke(engine)
+        pendingSpeech = null
         current = Slot(outfit, glOutfit, engine)
         // keep only the two outfits that can be on screen at once
         art.keys.filter { it != outfit && it != old?.outfit }.forEach { k -> art[k]?.recycle() }

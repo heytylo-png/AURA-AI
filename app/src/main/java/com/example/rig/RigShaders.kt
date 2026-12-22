@@ -33,6 +33,7 @@ uniform int uParent;        // 0 none, 1 head, 2 torso
 uniform highp sampler2D uFace;
 uniform vec4 uExpression;
 uniform float uSmile;
+uniform float uLookX;
 uniform float uFaceTurn;
 uniform vec3 uHead;         // head offset x, y (px), turn (rad)
 uniform vec2 uNeck;
@@ -165,6 +166,9 @@ void main() {
         m = vec2(hw * h.x + (1.0 - hw) * sx, hw * h.y + (1.0 - hw) * sy);
         // Inverse map using the outfit's precomputed face weights.
         vec4 weights = textureLod(uFace, (m - vec2(391.5, 201.5)) / vec2(256.0, 224.0), 0.0);
+        // Horizontal tracking uses the existing iris mask. Keep the lids and
+        // skin in place, including during a moving head turn.
+        m.x -= uLookX * weights.y;
         m.y += dot(weights.xyz, uExpression.xyz) + weights.w * (m.y < 340.0 ? uExpression.w : uSmile);
         if (uClothN > 0) m.x += clothOffset(g);
     } else {

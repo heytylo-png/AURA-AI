@@ -134,7 +134,7 @@ import kotlinx.coroutines.launch
 fun ChatScreen(
     viewModel: AuraViewModel,
     docked: Boolean = false,
-    onAttention: (com.example.rig.StarAttention) -> Unit = {},
+    onReadingPosition: (Int) -> Unit = {},
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -197,10 +197,8 @@ fun ChatScreen(
     androidx.compose.runtime.DisposableEffect(typing) {
         onDispose { typing.stop() }
     }
-    val attention = com.example.rig.StarAttention.from(
-        voiceState != VoiceState.IDLE, isGenerating, !currentStreamingText.isNullOrBlank(), typing.active
-    )
-    androidx.compose.runtime.LaunchedEffect(attention) { onAttention(attention) }
+    val column = com.example.rig.readingColumn(inputText.length, typing.active)
+    LaunchedEffect(activeSession?.id, column) { onReadingPosition(column) }
     val memoryNotice = memoryLabel(viewModel.memoryCues, activeSession?.id)
     var showClearChatDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -216,6 +214,7 @@ fun ChatScreen(
     // Voice fills the box as you speak; the user reviews it and taps send (audit SEC-13).
     fun startVoiceInput() {
         typing.stop()
+        viewModel.onChatEdit()
         viewModel.voiceManager.startListening(
             onResult = { spoken -> inputText = spoken },
             onPartial = { partial -> inputText = partial },
@@ -852,8 +851,10 @@ fun ChatScreen(
                         value = inputText,
                         onValueChange = {
                             // Typing takes over: stop listening (it would overwrite the text) or speaking.
-                            if (voiceState != VoiceState.IDLE) viewModel.stopVoice()
-                            if (inputText != it) typing.edited(it.isNotBlank())
+                            if (inputText != it) {
+                                viewModel.onChatEdit()
+                                typing.edited(it.isNotBlank())
+                            }
                             inputText = it
                         },
                         placeholder = { Text("Message ${identity.name}") },
