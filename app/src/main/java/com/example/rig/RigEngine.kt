@@ -167,7 +167,10 @@ class RigEngine(
             attentionAge = 0.0
         }
     private val gesture = ReplyGesture()
-    override val faceTurn get() = gesture.yaw * currentLevel.sway
+    private val conversation = ConversationMotion()
+    internal var readingPosition = -1
+    override val lookX get() = if (eyeState == "open") conversation.lookX() * currentLevel.sway else 0.0
+    override val faceTurn get() = (gesture.yaw + conversation.turn()) * currentLevel.sway
     private var attentionAge = 0.0
     private var turn = 0.0
     private var turnRate = 0.0
@@ -188,7 +191,8 @@ class RigEngine(
     private fun stepAttention() {
         attentionAge += dt
         gesture.step(attention, attentionAge, dt)
-        val goal = attention.degrees + gesture.roll
+        conversation.step(attention, attentionAge, dt, readingPosition, speaking)
+        val goal = attention.degrees + gesture.roll + conversation.roll()
         val speed = 13.0
         val delta = turn - goal
         val slope = turnRate + speed * delta
@@ -202,24 +206,17 @@ class RigEngine(
             StarAttention.SHRUG -> 4.0 * gesture.rise
             StarAttention.SHAKE -> abs(gesture.yaw) * 0.24
             StarAttention.NOD -> 0.18 * max(0.0, gesture.dip)
-            StarAttention.THINKING -> 4.0
-            StarAttention.TYPING -> 1.4
-            StarAttention.REPLYING -> 0.8
             StarAttention.AMUSED -> 3.5
             StarAttention.CURIOUS -> 3.0
             StarAttention.SKEPTICAL -> 5.5
-            else -> 0.0
+            else -> conversation.brow
         }
         brow += (liftPx - brow) * (1.0 - exp(-dt / 0.12))
-        // Briefly look at the composer, then return to eye contact even on long drafts.
-        val look = attention == StarAttention.TYPING && attentionAge % 6.8 in 0.38..0.98
         val gaze = when {
-            look -> 3.2
             attention == StarAttention.SHRUG && attentionAge < 0.45 -> -2.6
             attention == StarAttention.NOD -> gesture.dip * 0.17
-            attention == StarAttention.THINKING && attentionAge in 0.18..0.96 -> -3.0
             attention == StarAttention.CONCERNED -> 1.6
-            else -> 0.0
+            else -> conversation.glance
         }
         glance += (gaze - glance) * (1.0 - exp(-dt / 0.085))
         val blend = 1.0 - exp(-dt / 0.14)
@@ -228,7 +225,7 @@ class RigEngine(
             StarAttention.CURIOUS -> 2.8
             StarAttention.SKEPTICAL -> -3.5
             StarAttention.AMUSED -> -1.3
-            else -> 0.0
+            else -> conversation.lids
         }
         lids += (opening - lids) * blend
         grin += ((if (attention == StarAttention.AMUSED && !speaking) 4.6 else 0.0) - grin) * blend
@@ -249,7 +246,7 @@ class RigEngine(
 
     /** The head's offset (px) and its own turn about the neck (radians). */
     override val headX get() = headPos[0] + faceTurn * 0.19
-    override val headY get() = headPos[1] + innerBrow * 0.8 + gesture.dip * currentLevel.sway
+    override val headY get() = headPos[1] + innerBrow * 0.8 + (gesture.dip + conversation.dip()) * currentLevel.sway
     override val headRoll get() = headPos[2] + Math.toRadians(turn) * currentLevel.sway
 
     private fun nextBreath(t0: Double) {
@@ -448,7 +445,7 @@ class RigEngine(
         for (c in drift) d += c[0] * sin(2 * PI * c[1] * t + c[2])
         roll = Math.toRadians(shared.sway.rollDegrees) * lv.sway * d
         lift = shared.breath.torsoLiftPx * b
-        extra = shared.breath.shoulderExtraPx * b + gesture.rise * 17.0 * lv.sway
+        extra = shared.breath.shoulderExtraPx * b + (gesture.rise + conversation.rise()) * 17.0 * lv.sway
         val body = pose.body
         val nx = body.neckPoint[0]
         val ny = body.neckPoint[1]
@@ -535,6 +532,8 @@ class RigEngine(
         currentLevel = o.currentLevel
         breathStart = o.breathStart; breathPeriod = o.breathPeriod; breathDepth = o.breathDepth; breathIndex = o.breathIndex
         gesture.copyFrom(o.gesture)
+        conversation.copyFrom(o.conversation)
+        readingPosition = o.readingPosition
         releaseUntil = o.releaseUntil
         attention = o.attention
         attentionAge = o.attentionAge
@@ -732,7 +731,7 @@ internal fun Random.gauss(): Double {
 }
 
 enum class StarAttention(val degrees: Double) {
-    IDLE(0.0), TYPING(3.5), THINKING(-4.0), REPLYING(1.5),
+    IDLE(0.0), LISTENING(-1.5), SPEAKING(-0.8), TYPING(3.5), THINKING(-4.0), REPLYING(1.5),
     AMUSED(-2.0), CURIOUS(4.5), SKEPTICAL(-3.0), CONCERNED(1.0), NOD(0.0), SHAKE(0.0), SHRUG(0.0);
 
     companion object {

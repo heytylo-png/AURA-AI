@@ -239,6 +239,11 @@ class RigGpuTest {
                 repeat(150) { f ->
                     val t0 = SystemClock.elapsedRealtimeNanos()
                     when (f) {
+                        0 -> {
+                            e.readingPosition = 0
+                            e.attention = StarAttention.TYPING
+                        }
+                        6 -> e.readingPosition = 5
                         10 -> e.attention = StarAttention.AMUSED
                         45 -> e.attention = StarAttention.CURIOUS
                         75 -> e.attention = StarAttention.SKEPTICAL

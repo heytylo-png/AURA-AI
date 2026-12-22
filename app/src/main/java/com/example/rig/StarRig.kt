@@ -99,6 +99,7 @@ fun StarRig(
     preset: String? = null,
     contentDescription: String? = null,
     attention: StarAttention = StarAttention.IDLE,
+    readingPosition: Int = -1,
 ) {
     val context = LocalContext.current
     val prefs = remember { StarMotionPrefs.get(context) }
@@ -130,7 +131,7 @@ fun StarRig(
                 update = { v ->
                     v.setOutfit(outfit)
                     v.setMotionLevel(level)
-                    v.setAttention(attention)
+                    v.setAttention(attention, readingPosition)
                     if (preset != null) v.setPreset(preset)
                 },
                 onRelease = { v -> v.release(); rigView = null },
