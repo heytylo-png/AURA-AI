@@ -73,5 +73,6 @@
   },
   "default_about": "indoor_idle is the default preset, locked by the owner 2026-12-11.",
   "talk": "face/talk.json",
-  "secondary": "physics/secondary.json"
+  "secondary": "physics/secondary.json",
+  "expressions": "face/expressions.json"
 }

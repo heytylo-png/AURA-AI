@@ -1,0 +1,22 @@
+{
+  "about": "Starai's expressions (Phase 2, stage 2). Each expression names, per channel, which expression layer shows; neutral (her guarded resting face) shows none. Changes cross-fade over transition_seconds (short, so two brows or mouths never show together long enough to read as a ghost). While she talks the expression stays: brows and eyes as they are, the resting mouth on closed beats, and each talking mouth shape has a variant for each mouth expression (the same curl, a little less, tools/expressions.py talk_variants) drawn at that expression's weight. Blinks run independently. talk_hides lists channels that would instead fade out while she talks (none now). Reduced motion keeps expressions (a fade isn't movement); off (Still) keeps her neutral.",
+  "default": "neutral",
+  "transition_seconds": 0.12,
+  "talk_fade_seconds": 0.12,
+  "release_seconds": 0.3,
+  "talk_hides": [],
+  "expressions": {
+    "neutral": {},
+    "skeptical": {
+      "brows": "skeptical"
+    },
+    "smirk": {
+      "mouth_expr": "smirk"
+    },
+    "soft_smile": {
+      "mouth_expr": "soft_smile",
+      "brows": "soft",
+      "eyes_expr": "soft"
+    }
+  }
+}

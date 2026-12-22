@@ -1,0 +1,64 @@
+{
+  "about": "Phase 2 stage 2 v2: per outfit, a higher skeptical brow, relaxed brows and soft eyes for the soft smile, painted on her hair-free face (the body layer the hair moves over) with tight masks (tools/expressions.py masks). Each result is a patch (transparent outside the mask), finished by tools/expressions.py.",
+  "source": "outfits/painter_coat/under_hair.png",
+  "crop": [
+    380,
+    150,
+    650,
+    420
+  ],
+  "preview_box": [
+    380,
+    150,
+    650,
+    420
+  ],
+  "regions": {},
+  "grow": 5,
+  "feather": 2,
+  "style": "This is Starai, an anime illustration with warm amber-gold eyes. This picture is her face with her hair removed (her hair is a separate layer drawn on top later), so faint leftover strand outlines on the skin are expected. Repaint only the transparent (masked) area. Keep the exact same art style, line weight, colours and lighting as the rest of the picture so the change blends in invisibly. Do not change anything outside the mask.",
+  "jobs": [
+    {
+      "piece": "painter_coat_brow_skeptical",
+      "source": "outfits/painter_coat/under_hair.png",
+      "mask_file": "tools/masks/painter_coat_brow_skeptical.png",
+      "out": "outfits/painter_coat/expr_brow_skeptical_raw.png",
+      "prompt": "Skeptical look: her left eyebrow (the one on the RIGHT side of the picture) is raised high. Redraw that one eyebrow as the same thin, crisp, dark anime eyebrow with the same thickness and taper, continuing smoothly from its inner end outside the mask, but lifted into a high, clearly arched curve: its middle and outer half rise by about three times the eyebrow's own thickness, and its tail ends well above where it was. Where the eyebrow used to be, paint plain smooth skin matching the forehead, with no trace of the old eyebrow. No hair or extra lines in the masked area. Do not touch the eye."
+    },
+    {
+      "piece": "painter_coat_brows_soft",
+      "source": "outfits/painter_coat/under_hair.png",
+      "mask_file": "tools/masks/painter_coat_brows_soft.png",
+      "out": "outfits/painter_coat/expr_brows_soft_raw.png",
+      "prompt": "Warm, gentle look: redraw both eyebrows relaxed and soft. Same thin, crisp, dark anime eyebrows with the same thickness, colour and length, in nearly the same place, but no longer frowning: the inner ends (near the nose) are lifted a little so each eyebrow lies in a soft, gentle, slightly arched curve instead of slanting down toward the nose. Plain smooth skin around them, no trace of the old eyebrow shapes. No hair or extra lines in the masked area. Do not touch the eyes."
+    },
+    {
+      "piece": "painter_coat_eyes_soft",
+      "source": "outfits/painter_coat/under_hair.png",
+      "mask_file": "tools/masks/painter_coat_eyes_soft.png",
+      "out": "outfits/painter_coat/expr_eyes_soft_raw.png",
+      "prompt": "Warm, genuine soft smile in the eyes: keep both eyes the same size, shape style, amber-gold irises, pupils, highlights and dark eyeliner and lashes, but relax them: the upper eyelids sit a little lower in a soft, gentle curve (no hard, intense stare), and the lower eyelids rise slightly as when someone smiles warmly, so the eyes look kind and softly content. Keep the eyes open. Keep the skin around them matching."
+    },
+    {
+      "piece": "cardigan_brow_skeptical",
+      "source": "outfits/cardigan/under.png",
+      "mask_file": "tools/masks/cardigan_brow_skeptical.png",
+      "out": "outfits/cardigan/expr_brow_skeptical_raw.png",
+      "prompt": "Skeptical look: her left eyebrow (the one on the RIGHT side of the picture) is raised high. Redraw that one eyebrow as the same thin, crisp, dark anime eyebrow with the same thickness and taper, continuing smoothly from its inner end outside the mask, but lifted into a high, clearly arched curve: its middle and outer half rise by about three times the eyebrow's own thickness, and its tail ends well above where it was. Where the eyebrow used to be, paint plain smooth skin matching the forehead, with no trace of the old eyebrow. No hair or extra lines in the masked area. Do not touch the eye."
+    },
+    {
+      "piece": "cardigan_brows_soft",
+      "source": "outfits/cardigan/under.png",
+      "mask_file": "tools/masks/cardigan_brows_soft.png",
+      "out": "outfits/cardigan/expr_brows_soft_raw.png",
+      "prompt": "Warm, gentle look: redraw both eyebrows relaxed and soft. Same thin, crisp, dark anime eyebrows with the same thickness, colour and length, in nearly the same place, but no longer frowning: the inner ends (near the nose) are lifted a little so each eyebrow lies in a soft, gentle, slightly arched curve instead of slanting down toward the nose. Plain smooth skin around them, no trace of the old eyebrow shapes. No hair or extra lines in the masked area. Do not touch the eyes."
+    },
+    {
+      "piece": "cardigan_eyes_soft",
+      "source": "outfits/cardigan/under.png",
+      "mask_file": "tools/masks/cardigan_eyes_soft.png",
+      "out": "outfits/cardigan/expr_eyes_soft_raw.png",
+      "prompt": "Warm, genuine soft smile in the eyes: keep both eyes the same size, shape style, amber-gold irises, pupils, highlights and dark eyeliner and lashes, but relax them: the upper eyelids sit a little lower in a soft, gentle curve (no hard, intense stare), and the lower eyelids rise slightly as when someone smiles warmly, so the eyes look kind and softly content. Keep the eyes open. Keep the skin around them matching."
+    }
+  ]
+}

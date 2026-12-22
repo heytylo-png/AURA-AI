@@ -359,7 +359,7 @@ class RigEngine(
         mouthState = if (time < releaseUntil) "small" else "closed"
     }
 
-    /** render_rig.simulate_all: blinks wait while she speaks, then one soon after she finishes. */
+    /** render_rig.simulate_all, when talk.json turns blink_while_speaking off: blinks wait while she speaks, then one soon after she finishes. */
     private fun holdBlinks() {
         val a = speakFrom
         val b = speakUntil

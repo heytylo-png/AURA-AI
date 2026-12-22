@@ -45,7 +45,7 @@ Usage (repo root):
       [--no-body]                                    hair only, body still, no blinking (the approved hair motion)
       [--view head|upper|full|face] [--bg light|dark|grey|both] [--seconds 10] [--fps 30] [--rest-check]
       [--blink-at 0.35,6.89]                         blinks at these times instead of the random schedule
-      [--say "I'm fine. Your move." --say-at 1.0]    she speaks a line (mouth by syllable; blinks wait)
+      [--say "I'm fine. Your move." --say-at 1.0]    she speaks a line (mouth by syllable; blinks carry on unless talk.json says otherwise)
       [--mouth-track track.json]                     drive the mouth from [[seconds, state], ...]
 """
 import argparse
@@ -613,24 +613,83 @@ class Cloth:
         return off
 
 
-def render_layers(layers, angles, motion, i, rig_body, states=None):
+def render_layers(layers, angles, motion, i, rig_body, states=None, expr=None):
     out = []
     for L in layers:
         if L.empty:
             continue
-        if L.state is not None:
+        weight = None
+        if L.spec.get("expression"):                # an expression layer: drawn at its current weight
+            wts = expr.get(L.state) if expr is not None else None
+            weight = float(wts[i]) if wts is not None else 0.0
+            if weight <= 0.002:
+                continue
+        elif L.state is not None:
             group, name = L.state
             seq = states.get(group) if states is not None else None
             if seq is None or seq[i] != name:       # no track for this group (e.g. not speaking): rest state
                 continue
+            if "tone" in L.spec:                    # a talking shape with an expression's curl, at its weight
+                ch, tn = L.spec["tone"]
+                wts = expr.get(("tone", ch, tn)) if expr is not None else None
+                weight = float(wts[i]) if wts is not None else 0.0
+                if weight <= 0.002:
+                    continue
         main, tip = angles.get(L.spec.get("follows", L.spec["id"]), (None, None))
         carry = None
         if "hangs_from" in L.spec:                 # carried by what it hangs from (a tassel on the satchel)
             pm_, _ = angles.get(L.spec["hangs_from"], (None, None))
             if pm_ is not None:
                 carry = (L.spec["hangs_from_pivot"], pm_[i])
-        out.append((L.box,) + L.draw(main[i] if main is not None else 0.0, tip[i] if tip is not None else 0.0,
-                                     motion, i, rig_body, carry))
+        drawn = L.draw(main[i] if main is not None else 0.0, tip[i] if tip is not None else 0.0,
+                       motion, i, rig_body, carry)
+        if weight is not None and weight < 1.0:
+            drawn = tuple(d * weight for d in drawn)
+        out.append((L.box,) + drawn)
+    return out
+
+
+def expression_weights(spec, timeline, n_frames, fps, speaking=None, motion="full"):
+    """Each expression layer's weight per frame: {(channel, name): array}. timeline: [(expression, start s)].
+    A change cross-fades (smoothstep) over transition_seconds; the channels in talk_hides fade out while she
+    speaks. Motion level off keeps her neutral."""
+    t = np.arange(n_frames) / fps
+    if motion == "off" or not timeline:
+        timeline = [(spec["default"], 0.0)]
+    T = max(spec["transition_seconds"], 1e-6)
+    channels = sorted({c for e in spec["expressions"].values() for c in e})
+    out = {}
+    for ch in channels:
+        names = sorted({e[ch] for e in spec["expressions"].values() if ch in e})
+        w = {n: np.zeros(n_frames) for n in names}
+        cur = {n: 0.0 for n in names}
+        events = sorted(timeline, key=lambda e: e[1])
+        for k, ti in enumerate(t):
+            # the newest change at or before ti decides the target; earlier ones have finished or are blending
+            vals = {n: 0.0 for n in names}
+            for name, start in events:
+                if start > ti:
+                    break
+                target = spec["expressions"][name].get(ch)
+                kk = np.clip((ti - start) / T, 0, 1)
+                kk = kk * kk * (3 - 2 * kk)
+                vals = {n: v * (1 - kk) for n, v in vals.items()}
+                if target is not None:
+                    vals[target] += kk
+            for n in names:
+                w[n][k] = vals[n]
+        for n in names:                             # before any hiding: what talking shapes take their curl from
+            out[("tone", ch, n)] = w[n].copy()
+        if speaking and ch in spec.get("talk_hides", []):
+            a, b = speaking
+            fi, fo = spec["talk_fade_seconds"], spec["release_seconds"]
+            k1 = np.clip((t - (a - fi)) / fi, 0, 1)
+            k2 = np.clip((t - b) / fo, 0, 1)
+            env = (k1 * k1 * (3 - 2 * k1)) * (1 - k2 * k2 * (3 - 2 * k2))
+            for n in names:
+                w[n] *= 1 - env
+        for n in names:
+            out[(ch, n)] = w[n]
     return out
 
 
@@ -767,6 +826,7 @@ def main():
     ap.add_argument("--blink-at", default=None, help="blink start times in seconds, e.g. 0.35,6.89")
     ap.add_argument("--say", default=None, help="a line she speaks (mouth flaps by syllable), e.g. \"I'm fine. Your move.\"")
     ap.add_argument("--say-at", type=float, default=1.0, help="when she starts speaking (seconds)")
+    ap.add_argument("--expr", default=None, help="expression timeline, e.g. neutral@0,skeptical@1.5,smirk@3.5")
     ap.add_argument("--mouth-track", default=None, help="JSON [[seconds, state], ...] to drive the mouth directly")
     ap.add_argument("--pose", default=None, help="pose file under rig/ (default: the index's pose), e.g. poses/cardigan_front.json")
     args = ap.parse_args()
@@ -821,8 +881,16 @@ def main():
     if frames is not None and frames.blinks:
         starts = [b[0] for b in frames.blinks if b[0] < args.seconds]
         print(f"  blinks: {len(starts)} at " + ", ".join(f"{t:.2f}" for t in starts) + " s")
+    expr = None
+    if index.get("expressions"):
+        espec = load_json(RIG, index["expressions"])
+        etl = [(e.split("@")[0], float(e.split("@")[1])) for e in args.expr.split(",")] if args.expr else None
+        expr = expression_weights(espec, etl, int(args.seconds * args.fps), args.fps,
+                                  frames.speaking if frames is not None else None, args.motion)
+        if args.expr:
+            print(f"  expressions: {args.expr}")
     for i in range(int(args.seconds * args.fps)):
-        drawn = render_layers(layers, angles, frames, i, rig_body, states)
+        drawn = render_layers(layers, angles, frames, i, rig_body, states, expr)
         tiles = [np.clip(composite(drawn, np.array(bgs[name][::-1], np.float32), view), 0, 255).astype(np.uint8)
                  for name in which]
         ff.stdin.write(np.hstack(tiles).tobytes())
