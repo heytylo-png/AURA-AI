@@ -92,7 +92,7 @@ fun DriveScreen(viewModel: AuraViewModel) {
     val keptMood by viewModel.keptMood.collectAsState()
     var misses by remember { mutableIntStateOf(0) }
     var holding by remember { mutableStateOf(false) }
-    // Only an explicit tap on Star can open the mic while a reply is still being saved.
+    // A confirmed interruption can start a follow-up while the previous answer is saving.
     var cutIn by remember { mutableStateOf(false) }
     // What's been heard so far, waiting for the pause to end (hands-free only).
     var buffer by remember { mutableStateOf("") }
@@ -102,6 +102,30 @@ fun DriveScreen(viewModel: AuraViewModel) {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
     }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> hasMic = granted }
+
+    var interruptionValid by remember { mutableStateOf<(() -> Boolean)?>(null) }
+    var resumed by remember { mutableStateOf(false) }
+    val canCutIn by viewModel.voiceManager.canCutIn.collectAsState()
+    androidx.lifecycle.compose.LifecycleResumeEffect(viewModel, talk) {
+        resumed = true
+        onPauseOrDispose {
+            resumed = false
+            if (talk) {
+                viewModel.voiceManager.stopListening()
+                buffer = ""
+                interruptionValid = null
+                speechStarted = false
+                cutIn = false
+            }
+        }
+    }
+    TalkInterruptions(viewModel, home = false, active = talk && !muted && !pushToTalk && hasMic) { words, valid ->
+        interruptionValid = valid
+        misses = 0
+        cutIn = true
+        speechStarted = false
+        buffer = DriveListening.join(buffer, words)
+    }
 
     BackHandler { viewModel.endDrive() }
 
@@ -128,11 +152,14 @@ fun DriveScreen(viewModel: AuraViewModel) {
 
     fun send() {
         val text = buffer.trim()
+        val valid = interruptionValid
+        interruptionValid = null
         buffer = ""
         speechStarted = false
         cutIn = false
         if (text.isNotEmpty()) {
-            if (talk) viewModel.sendSpokenTurn(text, home = false) else viewModel.sendMessage(text)
+            if (talk) viewModel.sendSpokenTurn(text, home = false, stillAllowed = valid)
+            else viewModel.sendMessage(text)
         }
     }
 
@@ -142,15 +169,19 @@ fun DriveScreen(viewModel: AuraViewModel) {
             cutIn = false
             viewModel.voiceManager.stopListening()
             buffer = ""
+            interruptionValid = null
             speechStarted = false
         }
     }
 
     // Hands-free: whenever nothing is being heard, thought or said, listen (again).
-    LaunchedEffect(voiceState, generating, busy, muted, pushToTalk, hasMic, cutIn) {
+    LaunchedEffect(voiceState, generating, busy, muted, pushToTalk, hasMic, cutIn, resumed) {
+        if (talk && !resumed) return@LaunchedEffect
         if (muted || pushToTalk || !hasMic || voiceState != VoiceState.IDLE) return@LaunchedEffect
         if ((generating || busy) && !cutIn) return@LaunchedEffect
         if (buffer.isEmpty()) kotlinx.coroutines.delay(400)
+        if ((talk && !resumed) || viewModel.voiceState.value != VoiceState.IDLE ||
+            viewModel.driveMuted.value || viewModel.drivePushToTalk.value) return@LaunchedEffect
         viewModel.voiceManager.startListening(
             silenceMs = silenceMs,
             onSpeechStart = { speechStarted = true },
@@ -182,7 +213,7 @@ fun DriveScreen(viewModel: AuraViewModel) {
     LaunchedEffect(buffer, graceKey, talk, silenceMs) {
         if (buffer.isEmpty()) return@LaunchedEffect
         kotlinx.coroutines.delay(DriveListening.graceMs(buffer, silenceMs, talk))
-        if (!speechStarted) {
+        if (!speechStarted && (!talk || resumed) && !muted && !pushToTalk) {
             viewModel.voiceManager.stopListening()
             send()
         }
@@ -270,6 +301,7 @@ fun DriveScreen(viewModel: AuraViewModel) {
                             Text(status, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("drive_status"))
                         }
                         val hint = when {
+                            canCutIn -> "Mic on · Speak or tap to interrupt"
                             voiceState == VoiceState.SPEAKING -> "Tap her to interrupt"
                             else -> com.example.ai.MoodPrompt.current(keptMood, System.currentTimeMillis())
                                 ?.let { "She's feeling ${it.feeling.key}" }

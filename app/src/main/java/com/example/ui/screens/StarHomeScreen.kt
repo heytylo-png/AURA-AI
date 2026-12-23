@@ -119,6 +119,13 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
     var heard by rememberSaveable(session?.id) { mutableStateOf("") }
     var sentAt by rememberSaveable(session?.id) { mutableStateOf<Long?>(null) }
 
+    val canCutIn by viewModel.voiceManager.canCutIn.collectAsState()
+    TalkInterruptions(viewModel, home = true, active = !chatOpen) { spoken, valid ->
+        heard = spoken
+        sentAt = null
+        viewModel.sendSpokenTurn(spoken, home = true, stillAllowed = valid) { sentAt = it }
+    }
+
     fun listen() {
         viewModel.retireReplyFace()
         heard = ""
@@ -245,6 +252,14 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
             reply = reply,
             modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 12.dp),
         ) {
+            if (canCutIn) {
+                Text(
+                    "Mic on · Speak to interrupt",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = StarAmber,
+                    modifier = Modifier.padding(bottom = 8.dp).testTag("star_interrupt_ready")
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 val (label, icon) = when (voiceState) {
                     VoiceState.LISTENING -> "Listening… tap to stop" to Icons.Default.Stop
@@ -278,7 +293,7 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Regular Talk only starts listening after an explicit mic action.
+                // Keep a manual path even when voice interruption is enabled.
                 if (StarHomeTalk.canInterrupt(voiceState)) {
                     TextButton(
                         onClick = { interruptAndListen() },

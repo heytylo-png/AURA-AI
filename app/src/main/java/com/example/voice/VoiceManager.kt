@@ -84,7 +84,11 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
         val text: String,
         val envelope: VoiceEnvelope? = null,
         val clock: (() -> Double?)? = null,
+        val talk: Talk? = null,
     )
+
+    /** Only attached to opt-in spoken conversations. Ordinary read-aloud stays unarmed. */
+    data class Talk(val home: Boolean, val previous: String = "")
 
     private val _utterance = MutableStateFlow<Utterance?>(null)
     val utterance: StateFlow<Utterance?> = _utterance.asStateFlow()
@@ -92,6 +96,79 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
     private val main = Handler(Looper.getMainLooper())
     private val phone = PhoneSpeech()
     private val playerLock = Any()
+    private var interruption: InterruptionSession? = null
+    private var onTalkLine: ((Utterance) -> Unit)? = null
+    private val _canCutIn = MutableStateFlow(false)
+    internal val canCutIn = _canCutIn.asStateFlow()
+
+    internal fun cancelInterruption() {
+        interruption?.cancel()
+    }
+
+    /** Installed only while the matching Talk surface is resumed. */
+    internal fun bindInterruptions(
+        home: Boolean,
+        eligible: () -> Boolean,
+        cancelRemainder: () -> Unit,
+        onSpoken: (String) -> Unit,
+        unavailable: () -> Unit
+    ): () -> Unit {
+        cancelInterruption()
+        var failed = false
+        val open: (Utterance) -> Unit = opening@{ line ->
+            val talk = line.talk ?: return@opening
+            if (failed || talk.home != home || !eligible()) return@opening
+            cancelInterruption()
+            var promoted = false
+            val session = InterruptionSession(
+                spoken = line.text,
+                previous = talk.previous,
+                input = { LocalInterruptionInput.create(context) },
+                later = { delay, action ->
+                    val task = Runnable { action() }
+                    main.postDelayed(task, delay)
+                    val remove: () -> Unit = { main.removeCallbacks(task) }
+                    remove
+                },
+                eligible = { eligible() && (promoted || _utterance.value?.id == line.id) },
+                takeTurn = {
+                    if (_utterance.value?.id != line.id || _voiceState.value != VoiceState.SPEAKING) {
+                        false
+                    } else {
+                        // Cancel the queued segment before stopping the current one can wake it.
+                        cancelRemainder()
+                        promoted = true
+                        _canCutIn.value = false
+                        stopSpeaking()
+                        _voiceState.value = VoiceState.LISTENING
+                        true
+                    }
+                },
+                finish = { message ->
+                    interruption = null
+                    _canCutIn.value = false
+                    if (promoted) {
+                        _voiceState.value = VoiceState.IDLE
+                        if (message != null && eligible()) onSpoken(message)
+                    }
+                },
+                listening = { _canCutIn.value = it },
+                unavailable = {
+                    failed = true
+                    unavailable()
+                }
+            )
+            interruption = session
+            session.start()
+        }
+        onTalkLine = open
+        return {
+            if (onTalkLine === open) {
+                onTalkLine = null
+                cancelInterruption()
+            }
+        }
+    }
 
     init {
         try {
@@ -124,6 +201,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
                     val line = phone.matching(utteranceId) ?: return@post
                     _voiceState.value = VoiceState.SPEAKING
                     _utterance.value = line
+                    onTalkLine?.invoke(line)
                 }
             }
 
@@ -134,6 +212,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
             private fun finish(id: String?) {
                 main.post {
                     if (!phone.finish(id)) return@post
+                    interruption?.playbackEnded()
                     _utterance.value = null
                     _voiceState.value = VoiceState.IDLE
                 }
@@ -142,7 +221,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
     }
 
     /** Returns false if the phone's voice isn't ready (so the caller can say so). */
-    fun speak(text: String, pitch: Float = 1.0f, speed: Float = 1.0f): Boolean {
+    fun speak(text: String, pitch: Float = 1.0f, speed: Float = 1.0f, talk: Talk? = null): Boolean {
         if (!isTtsReady) {
             if (_voiceState.value == VoiceState.PROCESSING) _voiceState.value = VoiceState.IDLE
             return false
@@ -150,7 +229,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
         stopListening()
         tts?.setPitch(pitch)
         tts?.setSpeechRate(speed)
-        val utteranceId = phone.queue(Utterance(utteranceIds.incrementAndGet(), text))
+        val utteranceId = phone.queue(Utterance(utteranceIds.incrementAndGet(), text, talk = talk))
         // An edit must be able to cancel the voice even before onStart arrives.
         _utterance.value = null
         _voiceState.value = VoiceState.PROCESSING
@@ -178,6 +257,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
 
     private fun finishPlayback(completed: android.media.MediaPlayer) {
         if (player !== completed) return
+        interruption?.playbackEnded()
         releasePlayer()
         _voiceState.value = VoiceState.IDLE
     }
@@ -191,7 +271,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
      * Plays a downloaded reply (ElevenLabs voice). [text] is what it says (for her mouth). Returns false if the
      * file can't be played.
      */
-    fun playAudio(file: java.io.File, text: String = ""): Boolean {
+    fun playAudio(file: java.io.File, text: String = "", talk: Talk? = null): Boolean {
         stopSpeaking()
         stopListening()
         playingFile = file
@@ -208,8 +288,9 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
             _voiceState.value = VoiceState.SPEAKING
             val id = utteranceIds.incrementAndGet()
             val clock = { playbackSeconds(mp) }
-            val playing = Utterance(id, text, null, clock)
+            val playing = Utterance(id, text, null, clock, talk)
             _utterance.value = playing
+            onTalkLine?.invoke(playing)
             // her mouth follows the real voice once its loudness is known (a moment after playback starts)
             Thread({
                 val env = VoiceEnvelope.decode(file)
@@ -225,6 +306,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
     }
 
     fun stopSpeaking() {
+        interruption?.playbackEnded()
         val cancelled = phone.cancel()
         releasePlayer()
         if (cancelled || tts?.isSpeaking == true) {
@@ -365,6 +447,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
     }
 
     fun stopListening() {
+        cancelInterruption()
         val turn = listening ?: return
         listening = null
         val old = speechRecognizer
@@ -383,6 +466,8 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
     }
 
     fun cleanup() {
+        onTalkLine = null
+        cancelInterruption()
         listening = null
         stopSpeaking()
         tts?.shutdown()

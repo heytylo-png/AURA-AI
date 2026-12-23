@@ -784,6 +784,42 @@ class AuraViewModel @JvmOverloads constructor(
         _elevenLabsVoice.value = enabled
     }
 
+    // Device-specific microphone consent. This preference is excluded from backups.
+    private val talkPrefs = application.getSharedPreferences("aura_interruptions", Context.MODE_PRIVATE)
+    private val _voiceInterruptions = MutableStateFlow(talkPrefs.getBoolean("enabled", false))
+    val voiceInterruptions = _voiceInterruptions.asStateFlow()
+
+    fun setVoiceInterruptions(enabled: Boolean) {
+        _voiceInterruptions.value = enabled
+        talkPrefs.edit().putBoolean("enabled", enabled).apply()
+        if (!enabled) voiceManager.cancelInterruption()
+    }
+
+    internal fun bindVoiceInterruptions(
+        home: Boolean, onSpoken: (String, () -> Boolean) -> Unit
+    ): () -> Unit {
+        val owner = _activeSession.value?.id
+        // A final result can wait for the current reply to save. Keep its permission
+        // tied to this foreground visit, even if the same conversation reopens.
+        var attached = true
+        fun eligible(): Boolean = attached && owner != null && _voiceInterruptions.value &&
+            owner == _activeSession.value?.id &&
+            (if (home) !_driveMode.value && !_showSettings.value &&
+                _selectedTab.value == com.example.ui.AuraTabs.STAR
+            else _driveMode.value && _talkMode.value && !_driveMuted.value && !_drivePushToTalk.value)
+        val detach = voiceManager.bindInterruptions(
+            home = home,
+            eligible = ::eligible,
+            cancelRemainder = ::cancelSpokenRemainder,
+            onSpoken = { onSpoken(it, ::eligible) },
+            unavailable = { voiceNotice("On-device speech recognition is unavailable. Tap to interrupt instead.") }
+        )
+        return {
+            attached = false
+            detach()
+        }
+    }
+
     private val _earlyElevenLabs = MutableStateFlow(privacyPrefs.getBoolean("early_elevenlabs", false))
     val earlyElevenLabs: StateFlow<Boolean> = _earlyElevenLabs.asStateFlow()
 
@@ -809,7 +845,7 @@ class AuraViewModel @JvmOverloads constructor(
     // Stop invalidates the entire performance, including a not-yet-saved remainder.
     private var voiceEpoch = 0L
 
-    private fun startStream(turn: TalkStream, session: Long, external: Boolean) {
+    private fun startStream(turn: TalkStream, session: Long, external: Boolean, talk: VoiceManager.Talk?) {
         val epoch = voiceEpoch
         val pitch = _identity.value.voicePitch
         val speed = _identity.value.voiceSpeed
@@ -834,13 +870,14 @@ class AuraViewModel @JvmOverloads constructor(
                         } else null
                     },
                     start = { line, file ->
+                        val segment = if (line == turn.opening) talk else talk?.copy(previous = turn.opening)
                         when {
                             !ownsTurn() -> { file?.delete(); false }
-                            file != null && canFetch() && voiceManager.playAudio(file, line) -> true
+                            file != null && canFetch() && voiceManager.playAudio(file, line, segment) -> true
                             else -> {
                                 file?.delete()
                                 relay = false
-                                voiceManager.speak(line, pitch, speed).also { ok ->
+                                voiceManager.speak(line, pitch, speed, segment).also { ok ->
                                     if (!ok) voiceNotice("The phone's voice isn't ready yet.")
                                 }
                             }
@@ -883,7 +920,9 @@ class AuraViewModel @JvmOverloads constructor(
      * Replies answered on this phone are always read by the phone's voice, so text that was kept on
      * the phone (such as a list of memories) is never sent to ElevenLabs (audit 03, A3-02).
      */
-    fun speakReply(markdown: String, fromCloud: Boolean) {
+    fun speakReply(markdown: String, fromCloud: Boolean) = playReply(markdown, fromCloud, null)
+
+    private fun playReply(markdown: String, fromCloud: Boolean, talk: VoiceManager.Talk?) {
         val text = com.example.voice.SpeechText.prepare(markdown)
         if (text.isBlank()) return
         val pitch = _identity.value.voicePitch
@@ -894,7 +933,7 @@ class AuraViewModel @JvmOverloads constructor(
         if (!fromCloud || !_elevenLabsVoice.value || !cloudChatEnabled.value) {
             // While driving, show "speaking" at once so the hands-free loop doesn't open the mic in the gap.
             if (_driveMode.value) voiceManager.markPreparing()
-            phoneVoice(text, pitch, speed)
+            phoneVoice(text, pitch, speed, talk)
             return
         }
         voiceManager.markPreparing()
@@ -906,26 +945,30 @@ class AuraViewModel @JvmOverloads constructor(
                 if (isActive) voiceManager.stopAll()
                 return@launch
             }
-            val played = audio.getOrNull()?.let { voiceManager.playAudio(it, text) } == true
+            val played = audio.getOrNull()?.let { voiceManager.playAudio(it, text, talk) } == true
             if (!played) {
                 val reason = audio.exceptionOrNull()?.message ?: "the audio couldn't be played"
                 voiceNotice("ElevenLabs voice unavailable ($reason). Using the phone's voice.")
-                phoneVoice(text, pitch, speed)
+                phoneVoice(text, pitch, speed, talk)
             }
         }
     }
 
     /** Stops whatever voice is running: listening, fetching an ElevenLabs reply, or speaking. */
     fun stopVoice() {
+        cancelSpokenRemainder()
+        voiceManager.stopAll()
+    }
+
+    private fun cancelSpokenRemainder() {
         voiceEpoch++
         retireReplyFace()
         speechJob?.cancel()
         speechJob = null
-        voiceManager.stopAll()
     }
 
-    private fun phoneVoice(text: String, pitch: Float, speed: Float) {
-        if (!voiceManager.speak(text, pitch, speed)) voiceNotice("The phone's voice isn't ready yet. Try again in a moment.")
+    private fun phoneVoice(text: String, pitch: Float, speed: Float, talk: VoiceManager.Talk?) {
+        if (!voiceManager.speak(text, pitch, speed, talk)) voiceNotice("The phone's voice isn't ready yet. Try again in a moment.")
     }
 
     /** A short message on screen. Safe from any thread: a Toast made off the main thread would crash. */
@@ -1244,6 +1287,7 @@ class AuraViewModel @JvmOverloads constructor(
     /** [remember] = false for an automatic pause (nothing heard several times), which isn't saved. */
     fun setDriveMuted(muted: Boolean, remember: Boolean = true) {
         _driveMuted.value = muted
+        if (muted) voiceManager.cancelInterruption()
         if (remember) drivePrefs.edit().putBoolean("muted", muted).apply()
     }
 
@@ -1252,6 +1296,7 @@ class AuraViewModel @JvmOverloads constructor(
     val drivePushToTalk: StateFlow<Boolean> = _drivePushToTalk.asStateFlow()
     fun setDrivePushToTalk(on: Boolean) {
         _drivePushToTalk.value = on
+        if (on) voiceManager.cancelInterruption()
         drivePrefs.edit().putBoolean("push_to_talk", on).apply()
     }
 
@@ -1927,13 +1972,16 @@ class AuraViewModel @JvmOverloads constructor(
 
     // A user can interrupt playback before the first answer is saved. Keep that
     // answer in history, and serialize the next turn behind its owner's job.
-    internal fun sendSpokenTurn(spoken: String, home: Boolean, sent: (Long) -> Unit = {}) {
+    internal fun sendSpokenTurn(
+        spoken: String, home: Boolean, stillAllowed: (() -> Boolean)? = null, sent: (Long) -> Unit = {}
+    ) {
         val previous = sendJob
         val session = _activeSession.value?.id
         val epoch = voiceEpoch
         viewModelScope.launch {
             previous?.join()
-            if (previous?.isCancelled == true || epoch != voiceEpoch || sendJob != null ||
+            if (stillAllowed?.invoke() == false || previous?.isCancelled == true ||
+                epoch != voiceEpoch || sendJob != null ||
                 session != _activeSession.value?.id) return@launch
             val at = System.currentTimeMillis()
             if (home) {
@@ -2117,6 +2165,9 @@ class AuraViewModel @JvmOverloads constructor(
         val voiceAtSend = ++voiceEpoch
         val isTalkTurn = !summarize && (speakThisReply || (_driveMode.value && _talkMode.value))
         val useExternal = _elevenLabsVoice.value
+        val interruptible = if (isTalkTurn && _voiceInterruptions.value &&
+            (speakThisReply || (!_drivePushToTalk.value && !_driveMuted.value))
+        ) VoiceManager.Talk(home = speakThisReply) else null
         val allowEarly = isTalkTurn && (!useExternal || _earlyElevenLabs.value)
         val currentProj = _activeProject.value
         // Set before anything else runs, so a second tap can't send the message twice.
@@ -2291,7 +2342,7 @@ class AuraViewModel @JvmOverloads constructor(
                                 if (first != null && SpeechText.prepare(visible).startsWith(first + " ")) {
                                     val stream = TalkStream(first)
                                     early = stream
-                                    startStream(stream, currentSessionId, useExternal)
+                                    startStream(stream, currentSessionId, useExternal, interruptible)
                                 }
                             }
                             _streamingModelUsed.value = state.modelUsed
@@ -2399,7 +2450,7 @@ class AuraViewModel @JvmOverloads constructor(
                             if (performHere() && (_identity.value.autoSpeakResponses || _driveMode.value || speakThisReply)) {
                                 val started = early
                                 if (started == null) {
-                                    speakReply(tagged.text, fromCloud = state.modelUsed == AiModelUsed.CLOUD)
+                                    playReply(tagged.text, state.modelUsed == AiModelUsed.CLOUD, interruptible)
                                 } else if (state.modelUsed == AiModelUsed.CLOUD) {
                                     started.finish(SpeechText.prepare(tagged.text))
                                     handedOff = true
