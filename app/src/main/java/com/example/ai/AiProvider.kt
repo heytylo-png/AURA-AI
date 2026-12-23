@@ -77,7 +77,9 @@ data class AiProviderRequest(
     /** This request is "Summarize this chat": the task and template Claude is told (see ChatSummary.guide). */
     val summaryGuide: String? = null,
     /** Separately consented, read-only lookup; no library bytes leave the phone until requested. */
-    val libraryView: LibraryImageView? = null
+    val libraryView: LibraryImageView? = null,
+    /** Single-turn Talk on Star's home, separate from read-aloud and hands-free modes. */
+    val homeTalk: Boolean = false
 )
 
 /** A named library item Claude may propose changing or removing. [fileName] stays on the phone (card thumbnail). */

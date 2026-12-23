@@ -3,9 +3,14 @@ package com.example
 import com.example.auth.RelayTokenSource
 import com.example.voice.RelaySpeech
 import com.example.voice.SpeechText
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import org.json.JSONObject
 import org.junit.After
@@ -19,6 +24,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 
 /** The ElevenLabs voice goes through the relay; every failure must come back as a readable reason. */
 @RunWith(RobolectricTestRunner::class)
@@ -45,6 +52,59 @@ class RelaySpeechTest {
         assertEquals("/v1/speak", req.path)
         assertEquals("Bearer token", req.getHeader("Authorization"))
         assertEquals("Hello there.", JSONObject(req.body.readUtf8()).getString("text"))
+    }
+
+    @Test fun prefetchKeepsTheOpeningAndOnlySweepsOldReplyAudio() = runBlocking {
+        val api = speech()
+        server.enqueue(MockResponse().setBody("opening"))
+        val opening = api.fetch("Hello.").getOrThrow()
+        val old = tmp.newFile("aura_reply_crash.mp3")
+        val other = tmp.newFile("other.mp3")
+        val past = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(2)
+        assertTrue(old.setLastModified(past))
+        assertTrue(other.setLastModified(past))
+        server.enqueue(MockResponse().setBody("tail"))
+        val tail = api.fetch("Go on.").getOrThrow()
+        assertEquals("opening", opening.readText())
+        assertEquals("tail", tail.readText())
+        assertFalse(old.exists())
+        assertTrue(other.exists())
+    }
+
+    @Test fun brokenTailRemovesOnlyItsPartialFile() = runBlocking {
+        server.enqueue(MockResponse().setBody("opening"))
+        val opening = speech().fetch("Hello.").getOrThrow()
+        server.enqueue(MockResponse().setBody("x".repeat(8192))
+            .setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY))
+        assertTrue(speech().fetch("Go on.").isFailure)
+        assertEquals(listOf(opening), tmp.root.listFiles().orEmpty().toList())
+        assertEquals("opening", opening.readText())
+    }
+
+    @Test fun cancellationOnReturnFromIoReclaimsLateAudio() = runBlocking {
+        val api = speech()
+        server.enqueue(MockResponse().setBody("opening"))
+        val opening = api.fetch("Hello.").getOrThrow()
+        server.enqueue(MockResponse().setBody("tail"))
+        // Start on this thread and cancel on the first dispatch back from IO.
+        // Allow subsequent dispatches through so cleanup can finish.
+        val caller = object : CoroutineDispatcher() {
+            var first = true
+            var sawTail = false
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                if (first) {
+                    first = false
+                    sawTail = tmp.root.listFiles().orEmpty().any { it != opening && it.length() == 4L }
+                    context[Job]?.cancel()
+                }
+                block.run()
+            }
+        }
+        val job = launch(caller, start = CoroutineStart.UNDISPATCHED) { api.fetch("Go on.") }
+        job.join()
+        assertTrue(caller.sawTail)
+        assertTrue(job.isCancelled)
+        assertEquals(listOf(opening), tmp.root.listFiles().orEmpty().toList())
     }
 
     @Test fun outOfCreditsGivesReadableReason() = runBlocking {

@@ -4,6 +4,7 @@ import com.example.ai.AiProviderRequest
 import com.example.ai.ClaudeRelayProvider
 import com.example.auth.RelayTokenSource
 import com.example.data.model.AiIdentityConfig
+import com.example.voice.TalkPacing
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
@@ -45,6 +46,26 @@ class QuickVoiceModelTest {
             val spoken = JSONObject(server.takeRequest().body.readUtf8())
             assertFalse(typed.has("quick"))
             assertEquals(true, spoken.getBoolean("quick"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test fun regularTalkStyleReachesRelayEvenWithQuickVoiceOff() = runBlocking<Unit> {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val provider = ClaudeRelayProvider(server.url("/").toString(), tokens)
+            val typed = AiProviderRequest(prompt = "hey", identity = AiIdentityConfig())
+            val spoken = typed.copy(homeTalk = true)
+            for (request in listOf(spoken, typed.copy(quick = true))) {
+                server.enqueue(reply())
+                provider.generateStream(request).toList()
+                val body = JSONObject(server.takeRequest().body.readUtf8())
+                assertEquals(request.homeTalk, body.getString("system").contains(TalkPacing.HOME))
+                assertEquals(request.quick, body.has("quick"))
+                assertFalse(body.has("homeTalk"))
+            }
         } finally {
             server.shutdown()
         }

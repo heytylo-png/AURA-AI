@@ -142,7 +142,8 @@ class HybridAiEngine(
         quick: Boolean = false,
         /** "Summarize this chat": the task and template for Claude (see ChatSummary.guide); null = a normal message. */
         summaryGuide: String? = null,
-        libraryView: LibraryImageView? = null
+        libraryView: LibraryImageView? = null,
+        homeTalk: Boolean = false
     ): Flow<HybridAiState> = flow {
         emit(HybridAiState.Starting)
         val online = isOnline()
@@ -267,6 +268,7 @@ class HybridAiEngine(
             notebookEntries = notebookEntries,
             drive = drive,
             talk = talk,
+            homeTalk = homeTalk,
             quick = quick,
             summaryGuide = summaryGuide
         ).forCloud(sharePersonalContext).copy(

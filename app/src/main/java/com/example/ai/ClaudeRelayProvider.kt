@@ -92,6 +92,7 @@ class ClaudeRelayProvider(
                     notebook = request.notebook,
                     drive = request.drive,
                     talk = request.talk,
+                    homeTalk = request.homeTalk,
                     summaryGuide = request.summaryGuide
                 )
             )

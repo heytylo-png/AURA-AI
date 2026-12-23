@@ -103,7 +103,8 @@ object AuraPrompt {
         /** With [drive]: it's talk mode (hands-free at home), not a drive. */
         talk: Boolean = false,
         /** This request is "Summarize this chat" (see [com.example.data.model.ChatSummary]): the task and template. */
-        summaryGuide: String? = null
+        summaryGuide: String? = null,
+        homeTalk: Boolean = false
     ): String = buildString {
         val items = ownItems?.takeIf { proposalsEnabled && !it.isEmpty }
         // Chat-saved memories Claude is shown get an id, so it can propose changing or removing them.
@@ -121,7 +122,9 @@ object AuraPrompt {
             appendLine("Personality: ${identity.archetype.title}. ${identity.archetype.traitPrompt}")
         }
         appendLine("Core values: ${identity.coreValues}")
-        appendLine("Response style: ${identity.responseLength.label}")
+        // Auto-reading typed chat must not change the requested writing style.
+        val spoken = if (summaryGuide == null) com.example.voice.TalkPacing.guide(drive, talk, homeTalk) else null
+        if (spoken == null) appendLine("Response style: ${identity.responseLength.label}")
         if (identity.customDirectives.isNotBlank()) appendLine("Special directive: ${identity.customDirectives}")
         appendLine(
             "Saving pictures: only pictures the user attached (save_to_library) or ones you made in this chat" +
@@ -131,7 +134,8 @@ object AuraPrompt {
                     "picture belongs with a set they keep together (e.g. \"Starai stickers\"), using the same folder name each time." else "")
         )
         if (summaryGuide != null) appendLine(summaryGuide)
-        if (drive) appendLine(if (talk) com.example.voice.DriveMode.TALK_GUIDE else com.example.voice.DriveMode.GUIDE)
+        if (spoken != null) appendLine(spoken)
+        if (drive && !talk) appendLine(com.example.voice.DriveMode.GUIDE)
         // Nothing to see while driving, so no stickers either.
         if (expressions && !drive) appendLine(EXPRESSION_GUIDE)
         if (wardrobe != null && summaryGuide == null) appendLine(WardrobePrompt.guide(wardrobe))

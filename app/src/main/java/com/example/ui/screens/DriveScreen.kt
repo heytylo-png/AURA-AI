@@ -92,6 +92,8 @@ fun DriveScreen(viewModel: AuraViewModel) {
     val keptMood by viewModel.keptMood.collectAsState()
     var misses by remember { mutableIntStateOf(0) }
     var holding by remember { mutableStateOf(false) }
+    // Only an explicit tap on Star can open the mic while a reply is still being saved.
+    var cutIn by remember { mutableStateOf(false) }
     // What's been heard so far, waiting for the pause to end (hands-free only).
     var buffer by remember { mutableStateOf("") }
     var speechStarted by remember { mutableStateOf(false) }
@@ -128,12 +130,16 @@ fun DriveScreen(viewModel: AuraViewModel) {
         val text = buffer.trim()
         buffer = ""
         speechStarted = false
-        if (text.isNotEmpty()) viewModel.sendMessage(text)
+        cutIn = false
+        if (text.isNotEmpty()) {
+            if (talk) viewModel.sendSpokenTurn(text, home = false) else viewModel.sendMessage(text)
+        }
     }
 
     // Muting (or switching to push-to-talk) closes the mic at once and drops anything half-heard.
     LaunchedEffect(muted, pushToTalk) {
         if (muted || pushToTalk) {
+            cutIn = false
             viewModel.voiceManager.stopListening()
             buffer = ""
             speechStarted = false
@@ -141,8 +147,9 @@ fun DriveScreen(viewModel: AuraViewModel) {
     }
 
     // Hands-free: whenever nothing is being heard, thought or said, listen (again).
-    LaunchedEffect(voiceState, generating, busy, muted, pushToTalk, hasMic) {
-        if (muted || pushToTalk || !hasMic || generating || busy || voiceState != VoiceState.IDLE) return@LaunchedEffect
+    LaunchedEffect(voiceState, generating, busy, muted, pushToTalk, hasMic, cutIn) {
+        if (muted || pushToTalk || !hasMic || voiceState != VoiceState.IDLE) return@LaunchedEffect
+        if ((generating || busy) && !cutIn) return@LaunchedEffect
         if (buffer.isEmpty()) kotlinx.coroutines.delay(400)
         viewModel.voiceManager.startListening(
             silenceMs = silenceMs,
@@ -172,9 +179,9 @@ fun DriveScreen(viewModel: AuraViewModel) {
     }
 
     // After something was heard: if no new speech starts within the grace window, send it all.
-    LaunchedEffect(buffer, graceKey) {
+    LaunchedEffect(buffer, graceKey, talk, silenceMs) {
         if (buffer.isEmpty()) return@LaunchedEffect
-        kotlinx.coroutines.delay(DriveListening.graceMs(buffer, silenceMs))
+        kotlinx.coroutines.delay(DriveListening.graceMs(buffer, silenceMs, talk))
         if (!speechStarted) {
             viewModel.voiceManager.stopListening()
             send()
@@ -184,10 +191,10 @@ fun DriveScreen(viewModel: AuraViewModel) {
     val status = when {
         !hasMic -> "Microphone needed"
         pushToTalk && holding -> "Listening"
-        generating || busy -> "Thinking"
         voiceState == VoiceState.SPEAKING -> "Speaking"
         muted && !pushToTalk -> "Muted"
         voiceState == VoiceState.LISTENING -> "Listening"
+        generating || busy -> "Thinking"
         voiceState == VoiceState.PROCESSING -> "Thinking"
         pushToTalk -> "Hold to talk"
         buffer.isNotEmpty() -> "Listening"
@@ -240,7 +247,12 @@ fun DriveScreen(viewModel: AuraViewModel) {
                             .clickable(
                                 enabled = voiceState == VoiceState.SPEAKING,
                                 onClickLabel = "Interrupt ${identity.name}"
-                            ) { viewModel.stopVoice() }
+                            ) {
+                                if (viewModel.voiceState.value == VoiceState.SPEAKING) {
+                                    viewModel.stopVoice()
+                                    cutIn = hasMic && !pushToTalk && !muted
+                                }
+                            }
                             .testTag("talk_star")
                     )
                     Box(
