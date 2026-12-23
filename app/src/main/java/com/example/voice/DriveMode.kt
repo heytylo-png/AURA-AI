@@ -23,17 +23,7 @@ object DriveMode {
             "you can suggest one for your shared playlist with propose_song (it waits too). If they sound stressed or something needs their " +
             "attention on the road, keep it very brief."
 
-    /**
-     * What Starai is told in talk mode: the same hands-free voice loop as a drive, but the user is just
-     * talking with her (not driving), so no road rules and a little more room to talk.
-     */
-    const val TALK_GUIDE =
-        "TALK MODE: the user is talking with you out loud, hands-free, and everything you write is read aloud in your " +
-            "voice. This is the same conversation as before, so carry it on naturally (no fresh greeting). Keep your " +
-            "personality exactly as it is, just spoken: usually one to four sentences, like a real conversation, and longer " +
-            "only if they ask for a story or an explanation. No markdown, lists, headings, links, emoji or code, and nothing " +
-            "they'd need to look at or tap. Anything you propose with a tool (a to-do, a memory, a notebook entry) waits " +
-            "until talk mode ends, when they approve or dismiss it; say it's saved for later, never that it's done."
+    const val TALK_GUIDE = TalkPacing.HANDS_FREE
 
     /** The title of a chat made for talk mode when none was open. */
     fun talkSessionTitle(now: Long): String =
@@ -69,7 +59,7 @@ object DriveMode {
 /**
  * Joining what's said across short pauses, so "I said" ... "we should leave at six" goes as one
  * message. After each result Aura keeps listening for a grace window; speech that starts within it is
- * joined on. One or two words wait twice as long, since they're rarely a whole thought.
+ * joined on. Short fragments get extra time, except for complete replies in hands-free Talk.
  */
 object DriveListening {
     const val DEFAULT_SILENCE_MS = 1500L
@@ -80,9 +70,9 @@ object DriveListening {
 
     fun words(text: String): Int = text.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
 
-    fun graceMs(buffer: String, silenceMs: Long): Long {
+    fun graceMs(buffer: String, silenceMs: Long, talk: Boolean = false): Long {
         val base = silenceMs.coerceIn(MIN_SILENCE_MS, MAX_SILENCE_MS)
-        return if (words(buffer) <= 2) base * 2 else base
+        return if (words(buffer) <= 2) TalkPacing.shortPauseMs(buffer, base, talk) else base
     }
 
     fun join(buffer: String, next: String): String =

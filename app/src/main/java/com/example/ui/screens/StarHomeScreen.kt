@@ -70,9 +70,21 @@ import com.example.ui.components.MarkdownText
 import com.example.ui.theme.auraBackground
 import com.example.viewmodel.AuraViewModel
 import com.example.voice.VoiceState
+import com.example.voice.SpokenOpening
 
 /** What the home screen shows under Star for one Talk exchange. Pure, so it's unit-tested. */
 object StarHomeTalk {
+    // PROCESSING can be the recognizer finishing the user's sentence.
+    fun canInterrupt(state: VoiceState) = state == VoiceState.SPEAKING
+
+    /** Both parts of a streamed utterance belong to the same saved expression. */
+    internal fun matchesPlayback(line: String, whole: String, current: Boolean): Boolean {
+        if (line == whole) return true
+        if (!current || line.isBlank()) return false
+        val first = SpokenOpening.find(whole) ?: return false
+        return line == first || line == SpokenOpening.remainder(first, whole)
+    }
+
     /** Her reply to show: the live text while she writes, else her newest reply since [sentAt]; null if none yet. */
     fun replyToShow(sentAt: Long?, generating: Boolean, streaming: String?, replies: List<Pair<Long, String>>): String? {
         if (sentAt == null) return null
@@ -113,29 +125,40 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
         viewModel.voiceManager.startListening(
             onResult = { spoken ->
                 heard = spoken
-                val at = System.currentTimeMillis()
-                if (viewModel.sendFromHome(spoken)) sentAt = at
+                viewModel.sendSpokenTurn(spoken, home = true) { sentAt = it }
             },
             onPartial = { partial -> heard = partial },
             onError = { reason -> viewModel.voiceNotice(reason) }
         )
     }
 
+    fun readyForMic() = !chatOpen && viewModel.voiceManager.voiceState.value == VoiceState.IDLE
+
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) listen()
+        if (granted && readyForMic()) listen()
+    }
+
+    fun startTurn() {
+        if (!readyForMic()) return
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) listen() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     fun onTalk() {
         when (voiceState) {
             VoiceState.LISTENING -> viewModel.voiceManager.stopListening()
             VoiceState.SPEAKING, VoiceState.PROCESSING -> viewModel.stopVoice()
-            VoiceState.IDLE -> {
-                if (generating) return
-                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                    PackageManager.PERMISSION_GRANTED
-                if (granted) listen() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
-            }
+            VoiceState.IDLE -> if (!generating) startTurn()
         }
+    }
+
+    fun interruptAndListen() {
+        val current = viewModel.voiceManager.voiceState.value
+        if (!StarHomeTalk.canInterrupt(current)) return
+        viewModel.stopVoice()
+        sentAt = null
+        startTurn()
     }
 
     val generatingSession by viewModel.generatingSessionId.collectAsState()
@@ -152,11 +175,15 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
             reacting = false
         }
     }
-    val spokenFace = remember(utterance?.id, session?.id, current, messages) {
+    val spokenFace = remember(utterance?.id, session?.id, current, messages, here) {
         val line = utterance?.text
-        if (line == null) StarAttention.IDLE else {
+        if (line == null) StarAttention.IDLE
+        else if (here) com.example.rig.ReplyFace.choose("", line, null)
+        else {
             val latest = messages.lastOrNull { it.sender == Sender.AI && it.sessionId == session?.id }
-            val replyMessage = latest?.takeIf { com.example.voice.SpeechText.prepare(it.text) == line }
+            val replyMessage = latest?.takeIf {
+                StarHomeTalk.matchesPlayback(line, com.example.voice.SpeechText.prepare(it.text), current?.reply == it.id)
+            }
                 ?: messages.lastOrNull { it.sender == Sender.AI && it.sessionId == session?.id && it.text == line }
             when {
                 current != null && current.reply == replyMessage?.id -> current.animation
@@ -246,15 +273,31 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
                     Text("Type")
                 }
             }
-            // Hands-free: she listens, answers aloud and listens again, in her adult form and chosen outfit.
-            androidx.compose.material3.TextButton(
-                onClick = {
-                    viewModel.voiceManager.stopListening()
-                    viewModel.startTalk()
-                },
-                enabled = !generating,
-                modifier = Modifier.padding(top = 8.dp).testTag("star_home_hands_free")
-            ) { Text("Talk hands-free") }
+            Row(
+                modifier = Modifier.padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                // Regular Talk only starts listening after an explicit mic action.
+                if (StarHomeTalk.canInterrupt(voiceState)) {
+                    TextButton(
+                        onClick = { interruptAndListen() },
+                        modifier = Modifier.weight(1f, fill = false).testTag("star_home_talk_now")
+                    ) {
+                        Icon(Icons.Default.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Talk now")
+                    }
+                }
+                TextButton(
+                    onClick = {
+                        viewModel.voiceManager.stopListening()
+                        viewModel.startTalk()
+                    },
+                    enabled = !generating,
+                    modifier = Modifier.weight(1.2f, fill = false).testTag("star_home_hands_free")
+                ) { Text("Talk hands-free") }
+            }
         }
     }
 }

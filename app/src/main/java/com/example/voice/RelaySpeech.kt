@@ -3,6 +3,8 @@ package com.example.voice
 import com.example.auth.RelayTokenSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -11,6 +13,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.coroutineContext
 
 /**
  * Reads a reply aloud in the user's ElevenLabs voice, through Aura's relay (which holds the
@@ -26,34 +29,52 @@ class RelaySpeech(
         .callTimeout(60, TimeUnit.SECONDS)
         .build()
 ) {
-    suspend fun fetch(text: String): Result<File> = withContext(Dispatchers.IO) {
-        try {
-            if (relayUrl.isBlank()) return@withContext Result.failure(SpeechError("the relay isn't set up in this build"))
-            val token = tokens.idToken()
-            val request = Request.Builder()
-                .url(relayUrl.trimEnd('/') + "/v1/speak")
-                .header("Authorization", "Bearer $token")
-                .post(JSONObject().put("text", text).toString().toRequestBody("application/json".toMediaType()))
-                .build()
-            client.newCall(request).execute().use { res ->
-                if (!res.isSuccessful) {
-                    val message = runCatching {
-                        JSONObject(res.body?.string().orEmpty()).optJSONObject("error")?.optString("message")
-                    }.getOrNull()?.takeIf { it.isNotBlank() } ?: "HTTP ${res.code}"
-                    return@withContext Result.failure(SpeechError(message))
+    suspend fun fetch(text: String): Result<File> {
+        // Keep ownership until the caller resumes. Cancellation can discard the result
+        // after the IO thread has closed the file but before the player receives it.
+        var pending: File? = null
+        return try {
+            val file = withContext(Dispatchers.IO) {
+                if (relayUrl.isBlank()) throw SpeechError("the relay isn't set up in this build")
+                val token = tokens.idToken()
+                ensureActive()
+                val request = Request.Builder()
+                    .url(relayUrl.trimEnd('/') + "/v1/speak")
+                    .header("Authorization", "Bearer $token")
+                    .post(JSONObject().put("text", text).toString().toRequestBody("application/json".toMediaType()))
+                    .build()
+                client.newCall(request).execute().use { res ->
+                    ensureActive()
+                    if (!res.isSuccessful) {
+                        val message = runCatching {
+                            JSONObject(res.body?.string().orEmpty()).optJSONObject("error")?.optString("message")
+                        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "HTTP ${res.code}"
+                        throw SpeechError(message)
+                    }
+                    // Another segment may still be playing or decoding. Only sweep crash leftovers.
+                    val cutoff = System.currentTimeMillis() - TimeUnit.HOURS.toMillis(1)
+                    cacheDir.listFiles { f ->
+                        f.name.startsWith("aura_reply") && f.name.endsWith(".mp3") &&
+                            f.isFile && f.lastModified() in 1L until cutoff
+                    }?.forEach { it.delete() }
+                    val input = res.body?.byteStream() ?: throw SpeechError("no audio came back")
+                    val out = File.createTempFile("aura_reply", ".mp3", cacheDir)
+                    pending = out
+                    input.use { source -> out.outputStream().use { source.copyTo(it) } }
+                    if (out.length() == 0L) throw SpeechError("no audio came back")
+                    out
                 }
-                // Each reply gets its own file (deleted after playback); leftovers from a crash are cleared here.
-                cacheDir.listFiles { f -> f.name.startsWith("aura_reply") }?.forEach { it.delete() }
-                val out = File.createTempFile("aura_reply", ".mp3", cacheDir)
-                res.body?.byteStream()?.use { input -> out.outputStream().use { input.copyTo(it) } }
-                    ?: run { out.delete(); return@withContext Result.failure(SpeechError("no audio came back")) }
-                if (out.length() == 0L) { out.delete(); return@withContext Result.failure(SpeechError("no audio came back")) }
-                Result.success(out)
             }
+            coroutineContext.ensureActive()
+            pending = null
+            Result.success(file)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            coroutineContext.ensureActive()
             Result.failure(SpeechError(e.message ?: e.javaClass.simpleName))
+        } finally {
+            pending?.let { file -> withContext(NonCancellable + Dispatchers.IO) { file.delete() } }
         }
     }
 

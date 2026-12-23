@@ -34,6 +34,9 @@ import com.example.data.model.ProjectEntity
 import com.example.data.model.ProjectStatus
 import com.example.data.model.Sender
 import com.example.data.model.TaskActionEntity
+import com.example.voice.SpokenOpening
+import com.example.voice.SpeechText
+import com.example.voice.TalkStream
 import com.example.voice.VoiceManager
 import com.example.voice.VoiceState
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -148,6 +151,7 @@ class AuraViewModel @JvmOverloads constructor(
     fun setCloudChatEnabled(enabled: Boolean) {
         privacyPrefs.edit().putBoolean("cloud_chat_enabled", enabled).apply()
         _cloudChatEnabled.value = enabled
+        if (!enabled) stopVoice()
     }
 
     // Off by default. When on, Claude also gets your name, main interest, and only the
@@ -776,7 +780,17 @@ class AuraViewModel @JvmOverloads constructor(
 
     fun setElevenLabsVoice(enabled: Boolean) {
         privacyPrefs.edit().putBoolean("elevenlabs_voice", enabled).apply()
+        if (enabled != _elevenLabsVoice.value) stopVoice()
         _elevenLabsVoice.value = enabled
+    }
+
+    private val _earlyElevenLabs = MutableStateFlow(privacyPrefs.getBoolean("early_elevenlabs", false))
+    val earlyElevenLabs: StateFlow<Boolean> = _earlyElevenLabs.asStateFlow()
+
+    fun setEarlyElevenLabs(enabled: Boolean) {
+        if (!enabled && _earlyElevenLabs.value) stopVoice()
+        _earlyElevenLabs.value = enabled
+        privacyPrefs.edit().putBoolean("early_elevenlabs", enabled).apply()
     }
 
     private val _quickVoiceModel = MutableStateFlow(privacyPrefs.getBoolean("quick_voice_model", true))
@@ -792,6 +806,60 @@ class AuraViewModel @JvmOverloads constructor(
         com.example.voice.RelaySpeech(BuildConfig.AURA_RELAY_URL, relayAuth, getApplication<Application>().cacheDir)
     }
     private var speechJob: kotlinx.coroutines.Job? = null
+    // Stop invalidates the entire performance, including a not-yet-saved remainder.
+    private var voiceEpoch = 0L
+
+    private fun startStream(turn: TalkStream, session: Long, external: Boolean) {
+        val epoch = voiceEpoch
+        val pitch = _identity.value.voicePitch
+        val speed = _identity.value.voiceSpeed
+        speechJob?.cancel()
+        voiceManager.stopAll()
+        voiceManager.markPreparing()
+        speechJob = viewModelScope.launch {
+            var relay = external
+            fun ownsTurn() = epoch == voiceEpoch && _activeSession.value?.id == session
+            fun canFetch() = relay && ownsTurn() && _cloudChatEnabled.value &&
+                _elevenLabsVoice.value && _earlyElevenLabs.value
+            try {
+                val started = turn.play(
+                    prepare = { line ->
+                        if (canFetch()) {
+                            val result = relaySpeech.fetch(line)
+                            if (result.isFailure && ownsTurn()) {
+                                relay = false
+                                voiceNotice("ElevenLabs unavailable. Using the phone's voice for this reply.")
+                            }
+                            result.getOrNull()
+                        } else null
+                    },
+                    start = { line, file ->
+                        when {
+                            !ownsTurn() -> { file?.delete(); false }
+                            file != null && canFetch() && voiceManager.playAudio(file, line) -> true
+                            else -> {
+                                file?.delete()
+                                relay = false
+                                voiceManager.speak(line, pitch, speed).also { ok ->
+                                    if (!ok) voiceNotice("The phone's voice isn't ready yet.")
+                                }
+                            }
+                        }
+                    },
+                    waitUntilIdle = { voiceManager.voiceState.first { it == VoiceState.IDLE } },
+                    waiting = { if (ownsTurn()) voiceManager.markPreparing() }
+                )
+                if (!started && ownsTurn()) voiceManager.stopAll()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (ownsTurn()) {
+                    voiceManager.stopAll()
+                    voiceNotice("Playback stopped. The text is still in Chat.")
+                }
+            }
+        }
+    }
 
     private val relayUsage by lazy { com.example.ai.RelayUsage(BuildConfig.AURA_RELAY_URL, relayAuth) }
     private val _spendToday = MutableStateFlow<String?>(null)
@@ -820,6 +888,7 @@ class AuraViewModel @JvmOverloads constructor(
         if (text.isBlank()) return
         val pitch = _identity.value.voicePitch
         val speed = _identity.value.voiceSpeed * if (_driveMode.value && !_talkMode.value) com.example.voice.DriveMode.SPEED_FACTOR else 1f
+        voiceEpoch++
         speechJob?.cancel()
         voiceManager.stopAll()
         if (!fromCloud || !_elevenLabsVoice.value || !cloudChatEnabled.value) {
@@ -848,6 +917,7 @@ class AuraViewModel @JvmOverloads constructor(
 
     /** Stops whatever voice is running: listening, fetching an ElevenLabs reply, or speaking. */
     fun stopVoice() {
+        voiceEpoch++
         retireReplyFace()
         speechJob?.cancel()
         speechJob = null
@@ -1721,8 +1791,12 @@ class AuraViewModel @JvmOverloads constructor(
         if (sendJob != null && (owner == null || owner == _activeSession.value?.id)) {
             editedDuringReply = true
         }
-        if (voiceManager.voiceState.value != VoiceState.IDLE || voiceManager.utterance.value != null) {
+        if (speechJob?.isActive == true || voiceManager.voiceState.value != VoiceState.IDLE ||
+            voiceManager.utterance.value != null) {
             stopVoice()
+        } else {
+            // A spoken follow-up may be awaiting the preceding save with the mic already idle.
+            voiceEpoch++
         }
     }
 
@@ -1849,6 +1923,26 @@ class AuraViewModel @JvmOverloads constructor(
         val sent = sendMessage(spoken.trim())
         if (!sent) speakNextReply = false
         return sent
+    }
+
+    // A user can interrupt playback before the first answer is saved. Keep that
+    // answer in history, and serialize the next turn behind its owner's job.
+    internal fun sendSpokenTurn(spoken: String, home: Boolean, sent: (Long) -> Unit = {}) {
+        val previous = sendJob
+        val session = _activeSession.value?.id
+        val epoch = voiceEpoch
+        viewModelScope.launch {
+            previous?.join()
+            if (previous?.isCancelled == true || epoch != voiceEpoch || sendJob != null ||
+                session != _activeSession.value?.id) return@launch
+            val at = System.currentTimeMillis()
+            if (home) {
+                if (!_driveMode.value && _selectedTab.value == com.example.ui.AuraTabs.STAR &&
+                    sendFromHome(spoken)) sent(at)
+            } else if (_talkMode.value && _driveMode.value && !_driveMuted.value && !_drivePushToTalk.value) {
+                sendMessage(spoken)
+            }
+        }
     }
 
     fun setRoutingMode(mode: HybridRoutingMode) {
@@ -2019,6 +2113,11 @@ class AuraViewModel @JvmOverloads constructor(
         editedDuringReply = false
         val speakThisReply = speakNextReply
         speakNextReply = false
+        if (speechJob?.isActive == true) stopVoice()
+        val voiceAtSend = ++voiceEpoch
+        val isTalkTurn = !summarize && (speakThisReply || (_driveMode.value && _talkMode.value))
+        val useExternal = _elevenLabsVoice.value
+        val allowEarly = isTalkTurn && (!useExternal || _earlyElevenLabs.value)
         val currentProj = _activeProject.value
         // Set before anything else runs, so a second tap can't send the message twice.
         _isGenerating.value = true
@@ -2029,6 +2128,8 @@ class AuraViewModel @JvmOverloads constructor(
         val job = viewModelScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             val thisJob = coroutineContext[kotlinx.coroutines.Job]
             var sessionId: Long? = null
+            var early: TalkStream? = null
+            var handedOff = false
             try {
                 if (_activeSession.value == null) {
                     val newId = chatRepository.createNewSession(title = "New Conversation", projectId = currentProj?.id)
@@ -2170,6 +2271,7 @@ class AuraViewModel @JvmOverloads constructor(
                     ) { (_fullAccess.value || _shareLibraryPictures.value) && cloudChatEnabled.value } else null,
                     drive = _driveMode.value && !summarize,
                     talk = _talkMode.value && !summarize,
+                    homeTalk = speakThisReply && !summarize,
                     // Spoken conversation (drives, talk mode, Talk on Star's home) may use the quicker model.
                     quick = _quickVoiceModel.value && !summarize && (_driveMode.value || speakThisReply),
                     summaryGuide = if (summarize) com.example.data.model.ChatSummary.guide() else null
@@ -2177,9 +2279,21 @@ class AuraViewModel @JvmOverloads constructor(
                     when (state) {
                         is HybridAiState.Starting -> {}
                         is HybridAiState.Streaming -> {
-                            _currentStreamingText.value = com.example.ai.ExpressionTag.stripStreaming(
+                            val visible = com.example.ai.ExpressionTag.stripStreaming(
                                 com.example.ai.FeelTag.stripStreaming(com.example.ai.OutfitTag.stripStreaming(state.text))
                             )
+                            _currentStreamingText.value = visible
+                            if (allowEarly && early == null && state.modelUsed == AiModelUsed.CLOUD &&
+                                voiceEpoch == voiceAtSend && sendJob === thisJob && !editedDuringReply &&
+                                _activeSession.value?.id == currentSessionId &&
+                                voiceManager.voiceState.value == VoiceState.IDLE && _cloudChatEnabled.value) {
+                                val first = SpokenOpening.find(visible)
+                                if (first != null && SpeechText.prepare(visible).startsWith(first + " ")) {
+                                    val stream = TalkStream(first)
+                                    early = stream
+                                    startStream(stream, currentSessionId, useExternal)
+                                }
+                            }
                             _streamingModelUsed.value = state.modelUsed
                             // New text means the search is done and Claude is writing again.
                             _streamingActivity.value = null
@@ -2262,6 +2376,7 @@ class AuraViewModel @JvmOverloads constructor(
                             // The database and memory updates can suspend. Recheck ownership
                             // after each wait without discarding the actual saved answer.
                             fun performHere() = sendJob === thisJob && !editedDuringReply &&
+                                (!isTalkTurn || voiceEpoch == voiceAtSend) &&
                                 _activeSession.value?.id == currentSessionId
                             if (!summarize && performHere()) {
                                 val tone = expression?.key ?: feelTagged.choice?.feeling?.key?.takeIf {
@@ -2282,7 +2397,13 @@ class AuraViewModel @JvmOverloads constructor(
 
                             // If auto-speak enabled, speak the answer
                             if (performHere() && (_identity.value.autoSpeakResponses || _driveMode.value || speakThisReply)) {
-                                speakReply(tagged.text, fromCloud = state.modelUsed == AiModelUsed.CLOUD)
+                                val started = early
+                                if (started == null) {
+                                    speakReply(tagged.text, fromCloud = state.modelUsed == AiModelUsed.CLOUD)
+                                } else if (state.modelUsed == AiModelUsed.CLOUD) {
+                                    started.finish(SpeechText.prepare(tagged.text))
+                                    handedOff = true
+                                }
                             }
                             _driveBusy.value = false
                         }
@@ -2325,6 +2446,7 @@ class AuraViewModel @JvmOverloads constructor(
                     }
                 }
             } finally {
+                if (early != null && !handedOff && voiceEpoch == voiceAtSend) stopVoice()
                 // Whatever happened (finished, failed or cancelled), the chat must accept messages again.
                 // (If the chat was cleared or deleted meanwhile, [cancelSend] already did this.)
                 if (sendJob === thisJob) {

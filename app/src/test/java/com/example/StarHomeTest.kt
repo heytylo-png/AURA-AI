@@ -15,6 +15,7 @@ import com.example.data.local.AppDatabase
 import com.example.ui.AuraTabs
 import com.example.ui.MainScreen
 import com.example.ui.screens.StarHomeTalk
+import com.example.voice.VoiceState
 import com.example.ui.theme.AuraTheme
 import com.example.viewmodel.AuraViewModel
 import org.junit.After
@@ -31,6 +32,21 @@ import org.robolectric.annotation.GraphicsMode
 
 /** Which reply the home screen shows for a Talk exchange. */
 class StarHomeTalkTest {
+    @Test fun bothPartsCanUseTheCurrentReplyFaceWithoutPickingAnOldOne() {
+        val full = "One peanut. He asked for two."
+        assertTrue(StarHomeTalk.matchesPlayback(full, full, false))
+        assertTrue(StarHomeTalk.matchesPlayback("One peanut.", full, true))
+        assertTrue(StarHomeTalk.matchesPlayback("He asked for two.", full, true))
+        assertFalse(StarHomeTalk.matchesPlayback("One peanut.", full, false))
+        assertFalse(StarHomeTalk.matchesPlayback("two.", full, true))
+    }
+
+    @Test fun oneTapInterruptionOnlyDuringPlayback() {
+        for (state in VoiceState.values()) {
+            assertEquals(state == VoiceState.SPEAKING, StarHomeTalk.canInterrupt(state))
+        }
+    }
+
     @Test fun attentionFollowsChatAndYieldsToVoice() {
         assertEquals(StarAttention.IDLE, StarAttention.from(false, false, false, false))
         assertEquals(StarAttention.TYPING, StarAttention.from(false, false, false, true))
@@ -116,6 +132,8 @@ class StarHomeTest {
         rule.onNodeWithTag("star_home_body").assertIsDisplayed()
         rule.onNodeWithTag("star_home_talk").assertIsDisplayed()
         rule.onNodeWithTag("star_home_type").assertIsDisplayed()
+        rule.onNodeWithTag("star_home_talk_now").assertDoesNotExist()
+        rule.onNodeWithTag("star_home_hands_free").assertIsDisplayed()
         rule.onNodeWithTag("nav_tab_star").assertIsSelected()
     }
 

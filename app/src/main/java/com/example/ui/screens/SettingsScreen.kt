@@ -771,6 +771,32 @@ fun SettingsScreen(
                         )
                     }
 
+                    if (elevenLabsVoice) {
+                        val earlyVoice by viewModel.earlyElevenLabs.collectAsState()
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                                Text("Start speaking sooner", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    "In Talk and hands-free Talk, send the first sentence to ElevenLabs while the rest is being written. This can use two billable voice requests per reply.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            androidx.compose.material3.Switch(
+                                checked = earlyVoice,
+                                enabled = cloudChatEnabled,
+                                onCheckedChange = viewModel::setEarlyElevenLabs,
+                                colors = auraSwitchColors(),
+                                modifier = Modifier.testTag("early_elevenlabs_switch")
+                            )
+                        }
+                    }
+
                     // Quicker, cheaper model for spoken conversation.
                     val quickVoiceModel by viewModel.quickVoiceModel.collectAsState()
                     Spacer(Modifier.height(14.dp))
