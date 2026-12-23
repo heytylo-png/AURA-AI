@@ -41,7 +41,7 @@
       '<dialog id="sheet" aria-labelledby="sheetTitle"><div id="drawer"><div id="sheetHead">',
       '<button id="sheetBack" aria-label="Back">'+icon('back')+'</button><h2 id="sheetTitle"></h2>',
       '<button id="close" aria-label="Close" autofocus>'+icon('close')+'</button></div>',
-      '<div id="items"></div><div id="panels"></div></div></dialog>'
+      '<div id="sheetContent"><div id="items"></div><div id="panels"></div></div></div></dialog>'
     ].join('');
     const original = document.querySelector('main');
     document.body.append(app);
@@ -67,6 +67,38 @@
     input.setAttribute('aria-describedby', 'chatInfo');
     original.hidden = true;
     document.body.classList.add('inRoom');
+
+    // A WebView can give viewport units a height of zero after the original
+    // in-flow page is hidden. The fixed room still has its real pixel bounds.
+    // Follow that box and intersect it with the visible area when zoomed or
+    // typing. Ignore empty viewport reports during keyboard transitions.
+    function fitRoom() {
+      const {width, height} = app.getBoundingClientRect();
+      if (width <= 0 || height <= 0) return;
+      const vv = window.visualViewport;
+      let left = 0, top = 0, w = width, h = height;
+      if (vv && vv.width >= 120 && vv.height >= 120) {
+        const x = Math.max(0, vv.offsetLeft);
+        const y = Math.max(0, vv.offsetTop);
+        if (x + 120 <= width && y + 120 <= height) {
+          left = x;
+          top = y;
+          w = Math.min(width - x, vv.width);
+          h = Math.min(height - y, vv.height);
+        }
+      }
+      app.style.setProperty('--view-x', left+'px');
+      app.style.setProperty('--view-y', top+'px');
+      app.style.setProperty('--view-width', w+'px');
+      app.style.setProperty('--view-height', h+'px');
+      app.classList.toggle('short', h <= 540);
+      app.classList.toggle('compact', h <= 300);
+      app.classList.toggle('wide', w >= 560 && w > h);
+    }
+    new ResizeObserver(fitRoom).observe(app);
+    window.visualViewport?.addEventListener('resize', fitRoom);
+    window.visualViewport?.addEventListener('scroll', fitRoom);
+    fitRoom();
 
     // Only this separate, local channel can open app destinations. No chat
     // message or provider response is ever interpreted as a navigation action.
@@ -168,8 +200,9 @@
       byId('sheetBack').hidden = stack.length < 2;
       byId('sheetTitle').textContent = title;
       fill();
+      fitRoom();
       if (!sheet.open) sheet.showModal();
-      byId('drawer').scrollTop = 0;
+      byId('sheetContent').scrollTop = 0;
       byId('close').focus({preventScroll:true});
     }
     function page(title, fill) {
