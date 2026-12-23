@@ -32,6 +32,15 @@ import org.robolectric.annotation.GraphicsMode
 
 /** Which reply the home screen shows for a Talk exchange. */
 class StarHomeTalkTest {
+    @Test fun bothPartsCanUseTheCurrentReplyFaceWithoutPickingAnOldOne() {
+        val full = "One peanut. He asked for two."
+        assertTrue(StarHomeTalk.matchesPlayback(full, full, false))
+        assertTrue(StarHomeTalk.matchesPlayback("One peanut.", full, true))
+        assertTrue(StarHomeTalk.matchesPlayback("He asked for two.", full, true))
+        assertFalse(StarHomeTalk.matchesPlayback("One peanut.", full, false))
+        assertFalse(StarHomeTalk.matchesPlayback("two.", full, true))
+    }
+
     @Test fun oneTapInterruptionOnlyDuringPlayback() {
         for (state in VoiceState.values()) {
             assertEquals(state == VoiceState.SPEAKING, StarHomeTalk.canInterrupt(state))

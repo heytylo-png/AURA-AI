@@ -1794,6 +1794,9 @@ class AuraViewModel @JvmOverloads constructor(
         if (speechJob?.isActive == true || voiceManager.voiceState.value != VoiceState.IDLE ||
             voiceManager.utterance.value != null) {
             stopVoice()
+        } else {
+            // A spoken follow-up may be awaiting the preceding save with the mic already idle.
+            voiceEpoch++
         }
     }
 
@@ -1934,7 +1937,8 @@ class AuraViewModel @JvmOverloads constructor(
                 session != _activeSession.value?.id) return@launch
             val at = System.currentTimeMillis()
             if (home) {
-                if (!_driveMode.value && sendFromHome(spoken)) sent(at)
+                if (!_driveMode.value && _selectedTab.value == com.example.ui.AuraTabs.STAR &&
+                    sendFromHome(spoken)) sent(at)
             } else if (_talkMode.value && _driveMode.value && !_driveMuted.value && !_drivePushToTalk.value) {
                 sendMessage(spoken)
             }

@@ -70,11 +70,20 @@ import com.example.ui.components.MarkdownText
 import com.example.ui.theme.auraBackground
 import com.example.viewmodel.AuraViewModel
 import com.example.voice.VoiceState
+import com.example.voice.SpokenOpening
 
 /** What the home screen shows under Star for one Talk exchange. Pure, so it's unit-tested. */
 object StarHomeTalk {
     // PROCESSING can be the recognizer finishing the user's sentence.
     fun canInterrupt(state: VoiceState) = state == VoiceState.SPEAKING
+
+    /** Both parts of a streamed utterance belong to the same saved expression. */
+    internal fun matchesPlayback(line: String, whole: String, current: Boolean): Boolean {
+        if (line == whole) return true
+        if (!current || line.isBlank()) return false
+        val first = SpokenOpening.find(whole) ?: return false
+        return line == first || line == SpokenOpening.remainder(first, whole)
+    }
 
     /** Her reply to show: the live text while she writes, else her newest reply since [sentAt]; null if none yet. */
     fun replyToShow(sentAt: Long?, generating: Boolean, streaming: String?, replies: List<Pair<Long, String>>): String? {
@@ -166,11 +175,15 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
             reacting = false
         }
     }
-    val spokenFace = remember(utterance?.id, session?.id, current, messages) {
+    val spokenFace = remember(utterance?.id, session?.id, current, messages, here) {
         val line = utterance?.text
-        if (line == null) StarAttention.IDLE else {
+        if (line == null) StarAttention.IDLE
+        else if (here) com.example.rig.ReplyFace.choose("", line, null)
+        else {
             val latest = messages.lastOrNull { it.sender == Sender.AI && it.sessionId == session?.id }
-            val replyMessage = latest?.takeIf { com.example.voice.SpeechText.prepare(it.text) == line }
+            val replyMessage = latest?.takeIf {
+                StarHomeTalk.matchesPlayback(line, com.example.voice.SpeechText.prepare(it.text), current?.reply == it.id)
+            }
                 ?: messages.lastOrNull { it.sender == Sender.AI && it.sessionId == session?.id && it.text == line }
             when {
                 current != null && current.reply == replyMessage?.id -> current.animation
