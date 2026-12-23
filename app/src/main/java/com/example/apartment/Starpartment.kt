@@ -25,7 +25,7 @@ import kotlinx.coroutines.withContext
 
 /** The private room survives updates. The old station shortcuts stay available in Classic. */
 @Composable
-fun Starpartment(viewModel: AuraViewModel) {
+fun Starpartment(viewModel: AuraViewModel, onImmersiveChange: (Boolean) -> Unit) {
     val context = LocalContext.current
     val file = remember(context) { ApartmentPack.file(context) }
     val scope = rememberCoroutineScope()
@@ -84,24 +84,46 @@ fun Starpartment(viewModel: AuraViewModel) {
         if (!installed || classic || problem != null) {
             Box(Modifier.weight(1f)) { ApartmentScreen(viewModel) }
         } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                TextButton(onClick = { viewModel.setSelectedTab(AuraTabs.CHAT) }) { Text("Star chat") }
-                TextButton(onClick = { viewModel.setShowSettings(true) }) { Text("Settings") }
-                TextButton(onClick = { classic = true }) { Text("Classic") }
+            Box(Modifier.weight(1f)) {
+                RoomView(
+                    onImmersiveChange = onImmersiveChange,
+                    onNavigate = { destination ->
+                        when (destination) {
+                            RoomDestination.MORE -> viewModel.setSelectedTab(AuraTabs.MORE)
+                            RoomDestination.STAR_CHAT -> viewModel.setSelectedTab(AuraTabs.CHAT)
+                            RoomDestination.SETTINGS -> viewModel.openSettingsAt(AuraViewModel.SETTINGS_APARTMENT)
+                            RoomDestination.CLASSIC -> classic = true
+                        }
+                    },
+                    failed = { error = it }
+                )
             }
-            Box(Modifier.weight(1f)) { RoomView { error = it } }
         }
     }
 }
 
 @Composable
-private fun RoomView(failed: (String) -> Unit) {
+private fun RoomView(
+    onImmersiveChange: (Boolean) -> Unit,
+    onNavigate: (RoomDestination) -> Unit,
+    failed: (String) -> Unit
+) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(true) }
-    val browser = remember { RoomBrowser(scope, ApartmentPrefs(context), { loading = false }, failed) }
+    val browser = remember(context) {
+        RoomBrowser(scope, ApartmentPrefs(context), { loading = false }, onNavigate, failed)
+    }
     val view = remember(context) { WebView(context) }
+    // The app bar remains available until the verified page can handle navigation.
+    BackHandler(enabled = !loading) { browser.back(view) }
+    if (!loading) {
+        DisposableEffect(view) {
+            onImmersiveChange(true)
+            onDispose { onImmersiveChange(false) }
+        }
+    }
     DisposableEffect(view, owner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {

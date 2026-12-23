@@ -6,6 +6,7 @@ import com.example.apartment.ApartmentPack
 import com.example.apartment.ApartmentPrefs
 import com.example.apartment.NovaRelay
 import com.example.apartment.RoomBrowser
+import com.example.apartment.RoomDestination
 import com.example.auth.RelayTokenSource
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
@@ -53,6 +54,28 @@ class StarpartmentTest {
             assertTrue(host.contains("NovaChat.connect"))
             assertFalse(host.contains("Bearer"))
         } finally { storage.edit().clear().commit() }
+    }
+
+    @Test fun navigationOnlyAcceptsExactDestinations() {
+        assertEquals(RoomDestination.MORE, RoomDestination.parse("more"))
+        assertEquals(RoomDestination.STAR_CHAT, RoomDestination.parse("starChat"))
+        assertEquals(RoomDestination.SETTINGS, RoomDestination.parse("settings"))
+        assertEquals(RoomDestination.CLASSIC, RoomDestination.parse("classic"))
+        for (bad in listOf(null, "", "Settings", "more ", "classic?open=1", "https://example.com", """{"prompt":"Hi"}""")) {
+            assertNull(RoomDestination.parse(bad))
+        }
+    }
+
+    @Test fun roomStyleAndControlsAreLoadedBeforeTheHostReadinessCheck() {
+        fun read(name: String) = app.assets.open("apartment/$name").bufferedReader().use { it.readText() }
+        val script = RoomBrowser.hostScript(app.assets, reduceMotion = true)
+        assertTrue(script.startsWith("window.auraReduceMotion = true;"))
+        val style = script.indexOf(JSONObject.quote(read("room.css")))
+        val controls = script.indexOf(read("room.js"))
+        assertTrue(style >= 0 && controls > style)
+        assertTrue(script.endsWith(read("host.js")))
+        assertTrue(script.contains("aura.navigation.v1"))
+        assertTrue(script.contains("apartmentBack"))
     }
 
     @Test fun novaSendsOnlyTheCurrentTurnAndWhitelistedFields() = runBlocking<Unit> {
