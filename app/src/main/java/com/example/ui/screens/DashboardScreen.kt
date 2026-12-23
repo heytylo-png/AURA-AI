@@ -1186,7 +1186,7 @@ private fun ApartmentEntryCard(onOpen: () -> Unit) {
             Column(modifier = Modifier.weight(1f)) {
                 Text("Apartment", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "See what Starai is up to and jump to her stations. Early test version with placeholder boxes.",
+                    "Visit Star, Nova and Pip in Starpartment.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

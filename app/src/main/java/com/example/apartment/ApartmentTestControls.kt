@@ -111,6 +111,7 @@ fun ApartmentTestControls(
 fun ApartmentSettingsCard() {
     val context = LocalContext.current
     val prefs = remember { ApartmentPrefs(context) }
+    var novaEnabled by remember { mutableStateOf(prefs.novaEnabled) }
     var reduceMotion by remember { mutableStateOf(prefs.reduceMotion) }
     var testButtons by remember { mutableStateOf(prefs.testButtons) }
     var showAnchors by remember { mutableStateOf(prefs.showAnchors) }
@@ -123,6 +124,16 @@ fun ApartmentSettingsCard() {
         Column(Modifier.padding(16.dp)) {
             Text("Starai's apartment", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
+            SettingSwitch(
+                title = "Chat with Nova",
+                detail = if (com.example.BuildConfig.AURA_RELAY_URL.isBlank()) "The relay is unavailable in this build. Offline activities still work."
+                    else "Only when you tap Send, Aura shares your message and Nova’s current room, activity, held item and music status with OpenAI through your relay. API charges may apply. Star chat stays separate.",
+                checked = novaEnabled && com.example.BuildConfig.AURA_RELAY_URL.isNotBlank(),
+                onChange = { novaEnabled = it; prefs.novaEnabled = it },
+                tag = "apartment_nova_switch",
+                enabled = com.example.BuildConfig.AURA_RELAY_URL.isNotBlank()
+            )
+            Spacer(Modifier.height(12.dp))
             SettingSwitch(
                 title = "Reduce apartment motion",
                 detail = "The camera jumps straight to a place instead of gliding, with no fades, rain or moving light. " +
@@ -154,13 +165,13 @@ fun ApartmentSettingsCard() {
 }
 
 @Composable
-private fun SettingSwitch(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit, tag: String) {
+private fun SettingSwitch(title: String, detail: String, checked: Boolean, onChange: (Boolean) -> Unit, tag: String, enabled: Boolean = true) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(2.dp))
             Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onChange, colors = auraSwitchColors(), modifier = Modifier.testTag(tag))
+        Switch(checked = checked, enabled = enabled, onCheckedChange = onChange, colors = auraSwitchColors(), modifier = Modifier.testTag(tag))
     }
 }

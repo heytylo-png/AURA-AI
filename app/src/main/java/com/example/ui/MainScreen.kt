@@ -195,7 +195,7 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
                 4 -> MemoryTab(viewModel = viewModel)
                 5 -> IdentityScreen(viewModel = viewModel)
                 // Starai's apartment, opened from More or its Dashboard card (no bottom-bar button).
-                6 -> com.example.apartment.ApartmentScreen(viewModel = viewModel)
+                6 -> com.example.apartment.Starpartment(viewModel = viewModel)
             }
         }
     }

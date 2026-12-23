@@ -11,6 +11,12 @@ class ApartmentPrefs(context: Context) {
     private val app = context.applicationContext
     private val prefs = app.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
+    // Network consent is local to this installation and excluded from Aura preference exports.
+    private val nova = app.getSharedPreferences("starpartment_local", Context.MODE_PRIVATE)
+    var novaEnabled: Boolean
+        get() = nova.getBoolean("live_nova", false)
+        set(value) { nova.edit().putBoolean("live_nova", value).apply() }
+
     /** "Reduce apartment motion": the camera cuts instead of moving; no fades, rain or animated light. */
     var reduceMotion: Boolean
         get() = prefs.getBoolean(KEY_REDUCE_MOTION, false)

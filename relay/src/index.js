@@ -5,6 +5,7 @@
 //   response: Anthropic Messages API server-sent events. Passed through unchanged, unless Claude
 //             calls read_notebook_entry: the relay runs that read and calls Claude again with the
 //             result, still inside this one response (see notebook.js).
+// POST /v1/nova   same sign-in and chat limits, one apartment message and state to OpenAI.
 // POST /v1/speak  same sign-in; body: { "text": "..." }; response: MP3 audio from ElevenLabs.
 // POST /v1/image, /v1/video, GET /v1/video/status, /v1/video/content: images and videos made by
 //                 OpenAI, same sign-in (see media.js).
@@ -36,6 +37,7 @@
 import { MEDIA_TOOLS, MEDIA_PATHS, MediaError, handleMedia, mediaConfigured } from "./media.js";
 import { keyRejectedMessage } from "./keys.js";
 import { handleListen } from "./listen.js";
+import { askNova } from "./nova.js";
 import { addSpend, claudeCostUsd, mediaCostUsd, speechCostUsd, spendLimitMessage, spendLimitUsd, spentTodayUsd, withinSpendLimit } from "./spend.js";
 import { READ_NOTEBOOK_TOOL, NotebookInputError, cleanNotebook, notebookReadStream, MAX_FULL_NOTEBOOK_READS, MAX_NOTEBOOK_READ_ROUNDS } from "./notebook.js";
 import { VIEW_LIBRARY_TOOL, INFO_LIBRARY_TOOL, VIDEO_LIBRARY_TOOL, sealViewState, openViewState, mergeViewResults } from "./library-view.js";
@@ -970,9 +972,10 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         limits: Boolean(env.USAGE),
       });
     }
+    const isNova = url.pathname === "/v1/nova";
     const isListen = url.pathname === "/v1/listen";
     const isMedia = MEDIA_PATHS.includes(url.pathname) || isListen;
-    if (url.pathname !== "/v1/chat" && url.pathname !== "/v1/speak" && url.pathname !== "/v1/usage" && !isMedia) {
+    if (url.pathname !== "/v1/chat" && url.pathname !== "/v1/speak" && url.pathname !== "/v1/usage" && !isNova && !isMedia) {
       return json(404, { error: { type: "not_found", message: "Not found." } });
     }
     if (request.method !== "POST" && !isMedia && url.pathname !== "/v1/usage") return json(405, { error: { type: "method_not_allowed", message: "Use POST." } });
@@ -1108,8 +1111,9 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
     }
 
     try {
-      if (!configured) throw new RelayError(503, "relay_not_configured", "The relay is missing its Anthropic key or Firebase project setting.");
+      if (!isNova && !configured) throw new RelayError(503, "relay_not_configured", "The relay is missing its Anthropic key or Firebase project setting.");
       const uid = await authorize();
+      if (isNova && !mediaConfigured(env)) throw new RelayError(503, "nova_not_configured", "The relay needs an OpenAI key for Nova.");
       await checkLimit(env.CHAT_LIMITER, uid, "chat", Number(env.DAILY_CHAT_LIMIT) || DEFAULT_DAILY_CHAT_LIMIT);
 
       let body;
@@ -1117,6 +1121,12 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         body = await request.json();
       } catch {
         throw new RelayError(400, "invalid_request", "Body must be valid JSON.");
+      }
+      if (isNova) {
+        return json(200, await askNova({
+          body, env, uid, fetchImpl,
+          recordSpend: usd => addSpend(env.USAGE, uid, usd, now()),
+        }));
       }
       let state = null;
       let viewResults = null;
@@ -1247,7 +1257,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         callModel: (messages, { offerRead }) => callAnthropic(messages, chatTools(chat, env, { offerRead: offerRead && chat.notebook.length > 0 })),
       }), { status: 200, headers: sseHeaders });
     } catch (e) {
-      if (e instanceof RelayError) return errorResponse(e);
+      if (e instanceof RelayError || (isNova && e instanceof MediaError)) return errorResponse(e);
       return errorResponse(new RelayError(500, "relay_error", "The relay failed unexpectedly."));
     }
   };
