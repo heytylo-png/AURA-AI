@@ -344,6 +344,42 @@ fun SettingsScreen(
 
             com.example.ui.components.ExpressionStickersCard(viewModel)
 
+            val interruptions by viewModel.voiceInterruptions.collectAsState()
+            val micContext = androidx.compose.ui.platform.LocalContext.current
+            val supported = remember(micContext) {
+                com.example.voice.LocalInterruptionInput.supported(micContext)
+            }
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text("Voice interruptions", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (supported) "Talk and hands-free Talk can listen while Star speaks on screen. " +
+                                "English speech is recognized on this device. An interruption can send a normal chat message. " +
+                                "Nearby voices can also trigger it. Say “stop” to end playback without sending a message."
+                            else "Requires Android 12 or newer, an English phone language and on-device speech recognition. You can still tap to interrupt.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    androidx.compose.material3.Switch(
+                        checked = interruptions,
+                        onCheckedChange = viewModel::setVoiceInterruptions,
+                        enabled = supported || interruptions,
+                        colors = auraSwitchColors(),
+                        modifier = Modifier.testTag("voice_interruptions_switch")
+                    )
+                }
+            }
+
             com.example.ui.components.DriveSettingsCard(viewModel)
 
             // Opened from the apartment's turntable: scroll to the Spotify card once Settings is shown.
