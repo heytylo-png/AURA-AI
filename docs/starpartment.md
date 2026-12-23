@@ -18,6 +18,7 @@ Choose **Enable Chat with Nova** and turn on the switch in apartment settings. R
 1. With chat off, open the 3D room and check that the setup button reaches the Nova switch. Test the camera, a drag, a pinch, a visit to Pip, and the reading and music box controls.
 2. With chat enabled, check that a draft survives opening and closing the camera sheet. Send a message, then check its caption and history. Test cancel and retry. Make sure the keyboard leaves Send reachable.
 3. Check that Back closes nested controls in order, the classic room keeps its navigation and the imported room survives an update.
+4. Open **+** and **Camera** in portrait, then rotate with each sheet open. Repeat with the keyboard up. Check that Close stays visible and the last option scrolls into reach. At 360 × 697 with a simulated zero viewport height and an intact fixed room, the title, camera button and both menus should still be usable.
 
 ## New private room versions
 

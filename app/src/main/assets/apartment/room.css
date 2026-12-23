@@ -1,4 +1,5 @@
 /* Edge-to-edge stage. Android supplies safe drawing and keyboard insets. */
+html, body.inRoom { height:100%; width:100% }
 body.inRoom { margin:0; overflow:hidden; color:#fffbf7; background:#12101c; min-height:0 }
 #app {
   position:fixed; inset:0; isolation:isolate; overflow:hidden;
@@ -38,7 +39,7 @@ body.inRoom { margin:0; overflow:hidden; color:#fffbf7; background:#12101c; min-
 #app #liveAsk .novaTop { display:none }
 #app #liveAsk .lineTools { display:flex; align-self:flex-end; gap:0; margin:0 }
 #app #livePrompt {
-  font:16px/22px system-ui,sans-serif; flex:1; min-width:0; min-height:44px; height:44px; max-height:min(106px,26vh);
+  font:16px/22px system-ui,sans-serif; flex:1; min-width:0; min-height:44px; height:44px; max-height:min(106px,calc(var(--view-height, 600px) * .26));
   color:#fff; background:transparent!important; border:0!important; resize:none; padding:11px 4px 11px 13px;
   outline:none; margin:0; overflow:auto;
 }
@@ -59,7 +60,7 @@ body.inRoom { margin:0; overflow:hidden; color:#fffbf7; background:#12101c; min-
 #app #liveAsk.pending #askState { color:#e5dcf6; font-size:14px }
 /* The V1 animation updates inline bubble coordinates. Dock captions in flow. */
 #app #bubble {
-  position:static; transform:none; min-width:0; width:100%; max-width:none; max-height:28vh;
+  position:static; transform:none; min-width:0; width:100%; max-width:none; max-height:calc(var(--view-height, 600px) * .28);
   pointer-events:auto; overflow:auto; box-shadow:none; border:none; background:none; color:#fff;
   line-height:1.44; font-size:clamp(17px,4.7vw,20px); font-weight:400; text-align:left;
   letter-spacing:-.012em; border-radius:0; text-shadow:0 2px 7px #121020; padding:0 4px; margin:0 0 22px;
@@ -75,17 +76,28 @@ body.inRoom { margin:0; overflow:hidden; color:#fffbf7; background:#12101c; min-
   padding:0 10px; background:#171423aa; border-radius:24px; font-size:13px }
 #app #bubble[hidden] + #stopTurn { top:auto; bottom:5px }
 
-/* A native modal keeps focus and touch events inside the active sheet. */
+/* Fill the measured room with the native modal. Its bottom-aligned panel
+   has a fixed header and only the list below it scrolls. */
+#front, #sheet {
+  inset:var(--view-y, 0px) auto auto var(--view-x, 0px);
+  width:var(--view-width, 100%); height:var(--view-height, 100%);
+}
 #sheet {
-  background:transparent; color:#fffbf7; border:0; padding:0; width:min(100%,560px);
-  max-width:100%; max-height:92%; margin:auto auto 0; overflow:visible;
+  position:fixed; max-width:none; max-height:none; margin:0; padding:0;
+  background:transparent; color:#fffbf7; border:0; overflow:hidden;
 }
 #sheet::backdrop { background:#08061282; backdrop-filter:blur(4px) }
-#drawer { background:linear-gradient(152deg,#292639,#181723 73%); border:1px solid #ffffff24;
+#drawer {
+  position:absolute; inset:auto 0 0; width:min(100%,560px); margin:0 auto;
+  display:flex; flex-direction:column; max-height:calc(100% - 8px); overflow:hidden;
+  background:linear-gradient(152deg,#292639,#181723 73%); border:1px solid #ffffff24;
   border-bottom:0; border-radius:28px 28px 0 0; box-shadow:0 -5px 30px #0e0d1822;
-  padding:0 var(--edge) 22px; overflow:auto; overscroll-behavior:contain; max-height:91vh }
-#sheetHead { display:flex; align-items:center; position:sticky; top:0; background:#292639;
-  z-index:2; padding:17px var(--edge) 11px; margin:0 calc(-1 * var(--edge)); gap:9px }
+}
+#sheetContent {
+  min-height:0; padding:0 var(--edge) 22px; overflow:auto; overscroll-behavior:contain;
+}
+#sheetHead { display:flex; align-items:center; position:relative; flex:none;
+  background:#292639; padding:17px var(--edge) 11px; gap:9px }
 #sheetHead:before { content:""; height:4px; width:38px; border-radius:12px; position:absolute;
   top:9px; left:calc(50% - 19px); background:#7f798d }
 #sheetTitle { flex:1; font:normal 25px/1.18 Georgia,serif }
@@ -102,7 +114,7 @@ body.inRoom { margin:0; overflow:hidden; color:#fffbf7; background:#12101c; min-
 #items .views button { display:grid; place-items:center; gap:8px; position:relative;
   min-width:0; border:0; background:none; padding:0; font-size:15px }
 #items .views :is(canvas,svg) { width:100%; height:auto; aspect-ratio:.88; object-fit:cover;
-  max-height:28vh; border-radius:17px; padding:2px; border:2px solid transparent }
+  max-height:calc(var(--view-height, 600px) * .28); border-radius:17px; padding:2px; border:2px solid transparent }
 #items .views svg { background:#3a3551; padding:22%; color:var(--gold) }
 #items .views [aria-pressed=true] :is(canvas,svg) { border-color:var(--lilac) }
 #items .views [aria-pressed=true] { color:var(--lilac); font-weight:bold }
@@ -110,33 +122,29 @@ body.inRoom { margin:0; overflow:hidden; color:#fffbf7; background:#12101c; min-
   width:23px; height:23px; background:var(--lilac); color:#201633; border-radius:50%; display:grid; place-items:center }
 #panels { overflow-wrap:anywhere }
 #panels .panel { margin-top:12px }
-#panels #lines { white-space:pre-wrap; max-height:60vh; font-size:16px; line-height:1.55;
+#panels #lines { white-space:pre-wrap; max-height:calc(var(--view-height, 600px) * .6); font-size:16px; line-height:1.55;
   overflow:auto; color:#f9f7fd; margin:8px 0 14px }
 #panels #novaTake:before { border-left-color:currentColor }
 #panels #settings { margin-top:14px }
 #panels button, #panels select, #panels input { max-width:100% }
 #panels .controls { flex-wrap:wrap }
 #panels summary { min-height:44px }
-@media(max-height:540px) {
-  #front header { top:8px }
-  #front h1 { font-size:21px }
-  #front footer { bottom:9px }
-  #app #bubble { margin-bottom:8px; font-size:16px }
-  #app #pipTools:not([hidden]) { top:62px }
-  #front footer:focus-within #speech { display:none }
-  #app #front footer:focus-within #chatInfo { font-size:12px; margin-bottom:5px }
-  #shade { background:linear-gradient(#0e0c1caa,transparent 28%,#14121d11 38%,#100e1bf5 88%) }
-}
-@media(orientation:landscape) and (min-width:560px) {
-  #app:not(.bare) #stage { width:53% }
-  #shade { background:linear-gradient(90deg,transparent 34%,#14121d 53%) }
-  #front header, #front footer { left:54% }
-  #app #pipTools:not([hidden]) { top:8px }
-  #app #bubble { max-height:40vh; font-size:16px }
-  #sheet { width:max(49%,390px); margin-right:0 }
-}
-@media(max-height:300px) {
-  #front header { display:none }
-  #front footer:focus-within #notice { display:none }
-  #app #bubble { font-size:14px; margin-bottom:6px }
-}
+#app.short #front header { top:8px }
+#app.short #front h1 { font-size:21px }
+#app.short #front footer { bottom:9px }
+#app.short #bubble { margin-bottom:8px; font-size:16px }
+#app.short #pipTools:not([hidden]) { top:62px }
+#app.short #front footer:focus-within #speech { display:none }
+#app.short #front footer:focus-within #chatInfo { font-size:12px; margin-bottom:5px }
+#app.short #shade { background:linear-gradient(#0e0c1caa,transparent 28%,#14121d11 38%,#100e1bf5 88%) }
+#app.wide:not(.bare) #stage { width:53% }
+#app.wide #shade { background:linear-gradient(90deg,transparent 34%,#14121d 53%) }
+#app.wide #front header, #app.wide #front footer { left:54% }
+#app.wide #pipTools:not([hidden]) { top:8px }
+#app.wide #bubble { max-height:calc(var(--view-height) * .4); font-size:16px }
+#app.wide #drawer { width:max(49%,390px); margin-right:0 }
+#app.compact #front header { display:none }
+#app.compact #front footer:focus-within #notice { display:none }
+#app.compact #bubble { font-size:14px; margin-bottom:6px }
+#app.compact #sheetHead { padding-block:9px 3px }
+#app.compact #sheetHead:before { display:none }
