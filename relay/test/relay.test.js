@@ -1943,3 +1943,82 @@ test("quick: the flag reaches Claude as the quick model and must be a boolean", 
   const bad = await post(handle, env, { token, body: { messages: [{ role: "user", content: "hi" }], quick: "yes" } });
   assert.equal(bad.status, 400);
 });
+
+const novaBody = { prompt: "What are you doing?", state: { room: "Living room", held: "notebook", reading: true } };
+async function postNova(handle, env, { token, body = novaBody } = {}) {
+  return handle(new Request("https://relay.example/v1/nova", {
+    method: "POST",
+    headers: { authorization: `Bearer ${token ?? await makeToken()}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }), { OPENAI_API_KEY: "openai-test", ...env });
+}
+
+test("Nova uses only the current message and allowed state, with a fixed model and no tools", async () => {
+  const { handle, env, calls } = setup({ openaiUpstream: () => Response.json({
+    choices: [{ message: { content: " What did you spot on that page? " } }],
+    usage: { prompt_tokens: 200, prompt_tokens_details: { cached_tokens: 100 },
+      completion_tokens: 25, completion_tokens_details: { reasoning_tokens: 5 } },
+  }) });
+  const store = fakeStore();
+  const res = await postNova(handle, { ...env, ANTHROPIC_API_KEY: "", USAGE: store }, { body: {
+    ...novaBody, model: "different", tools: ["anything"], max_completion_tokens: 9999,
+    state: { ...novaBody.state, events: ["private history"], text: "previous message" },
+  } });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await res.json(), { text: "What did you spot on that page?", style: "curious" });
+  const paid = calls.filter(c => !c.url.includes("googleapis.com"));
+  assert.equal(paid.length, 1);
+  assert.equal(paid[0].url, "https://api.openai.com/v1/chat/completions");
+  assert.equal(paid[0].init.headers.authorization, "Bearer openai-test");
+  const sent = JSON.parse(paid[0].init.body);
+  assert.equal(sent.model, "gpt-5.6-luna");
+  assert.equal(sent.store, false);
+  assert.equal(sent.reasoning_effort, "none");
+  assert.equal(sent.max_completion_tokens, 160);
+  assert.equal(sent.tools, undefined);
+  assert.ok(sent.safety_identifier && sent.safety_identifier !== ALLOWED);
+  assert.deepEqual(sent.messages.map(m => m.role), ["developer", "user"]);
+  assert.deepEqual(JSON.parse(sent.messages[1].content), novaBody);
+  assert.equal(await SPEND.spentTodayUsd(store, ALLOWED, NOW), 0.000052);
+  assert.doesNotMatch(JSON.stringify(store.puts), /notebook|previous message|What did you spot/);
+});
+
+test("Nova requires sign-in, relay access, a configured key, valid inputs and budget", async () => {
+  const { handle, env, calls } = setup();
+  assert.equal((await postNova(handle, env, { token: "" })).status, 401);
+  assert.equal((await postNova(handle, env, { token: await makeToken({ sub: "stranger" }) })).status, 403);
+  assert.equal((await postNova(handle, { ...env, OPENAI_API_KEY: "not-set" })).status, 503);
+  for (const [body, status] of [[null, 400], [{ ...novaBody, prompt: " " }, 400],
+      [{ ...novaBody, state: { held: ["invalid"] } }, 400], [{ ...novaBody, prompt: "x".repeat(601) }, 413]]) {
+    assert.equal((await postNova(handle, env, { body })).status, status);
+  }
+  const store = fakeStore();
+  await SPEND.addSpend(store, ALLOWED, 3.01, NOW);
+  const blocked = await postNova(handle, { ...env, USAGE: store });
+  assert.equal(blocked.status, 429);
+  assert.equal((await blocked.json()).error.type, "daily_spend");
+  const limited = await postNova(handle, { ...env, CHAT_LIMITER: { limit: async () => ({ success: false }) } });
+  assert.equal(limited.status, 429);
+  const daily = { ...env, USAGE: fakeStore(), DAILY_CHAT_LIMIT: "1" };
+  await post(handle, daily, { token: await makeToken() });
+  assert.equal((await postNova(handle, daily)).status, 429);
+  assert.equal(calls.filter(c => c.url.startsWith("https://api.openai.com")).length, 0);
+});
+
+test("Nova strips upstream errors and bounds replies without splitting a surrogate pair", async () => {
+  const outputs = [
+    new Response("secret key must stay private", { status: 401 }),
+    Response.json({ error: "secret" }, { status: 503 }),
+    Response.json({ choices: [] }),
+    Response.json({ choices: [{ message: { content: "x".repeat(398) + "🌙 more" } }] }),
+  ];
+  const { handle, env } = setup({ openaiUpstream: () => outputs.shift() });
+  for (let i = 0; i < 3; ++i) {
+    const res = await postNova(handle, env);
+    assert.equal(res.status, 502);
+    assert.doesNotMatch(await res.text(), /secret|openai-test/);
+  }
+  const res = await postNova(handle, env, { body: { ...novaBody, prompt: "x".repeat(600) } });
+  assert.deepEqual(await res.json(), { text: "x".repeat(398) + "…", style: "soft" });
+});

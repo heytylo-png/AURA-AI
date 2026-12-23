@@ -5,6 +5,11 @@ Anthropic API key inside the (public) APK.
 
 - `POST /v1/chat`: needs `Authorization: Bearer <Firebase ID token>` from a user
   listed in `ALLOWED_UIDS`; streams Claude's reply back unchanged.
+- `POST /v1/nova` uses the same sign-in, allowlist and chat limits. Each explicit message sends
+  up to 600 characters and a short apartment state to OpenAI through the relay's existing
+  `OPENAI_API_KEY`. It returns `{text, style}` with up to 400 characters. The fixed model is
+  `gpt-5.6-luna`. No tools, message history or microphone audio are sent. The relay sets
+  `store: false` and keeps no Nova transcripts.
 - `POST /v1/speak`: same sign-in; turns up to 1,500 characters of text into speech with
   ElevenLabs (fixed voice and model) and returns MP3 audio.
 - `GET /health`: shows only whether chat and speech are configured, and `limits`: whether the
@@ -20,8 +25,8 @@ dashboard (Storage & Databases -> KV -> Create), copy its ID into a repository s
 before, with only the per-minute limits.
 
 Daily spending cap (`DAILY_SPEND_LIMIT_USD`, default $3 per user per day, same KV store): the relay
-estimates what each request costs (Claude from the token usage it reports, speech by characters,
-images, videos and listening by a fixed estimate; prices in `src/spend.js`) and refuses paid
+estimates what each request costs (Claude and Nova from reported token usage, speech by characters,
+images, videos and listening by a fixed estimate; prices in `src/spend.js` and `src/nova.js`) and refuses paid
 requests with `daily_spend` once the day's total reaches the cap, until midnight UTC. Set it to
 `"0"` to turn it off. It is an estimate: keep the spend limits in the Anthropic, ElevenLabs and
 OpenAI consoles as the hard backstop.
