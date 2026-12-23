@@ -33,6 +33,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.example.ui.screens.DashboardScreen
@@ -102,10 +104,11 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
         return
     }
 
+    val immersiveRoom = remember(selectedTab) { mutableStateOf(false) }
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
-            NavigationBar(
+            if (!immersiveRoom.value) NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surface,
                 modifier = Modifier
                     .coverWithKeyboard()
@@ -195,7 +198,10 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
                 4 -> MemoryTab(viewModel = viewModel)
                 5 -> IdentityScreen(viewModel = viewModel)
                 // Starai's apartment, opened from More or its Dashboard card (no bottom-bar button).
-                6 -> com.example.apartment.Starpartment(viewModel = viewModel)
+                AuraTabs.APARTMENT -> com.example.apartment.Starpartment(
+                    viewModel = viewModel,
+                    onImmersiveChange = { immersiveRoom.value = it }
+                )
             }
         }
     }

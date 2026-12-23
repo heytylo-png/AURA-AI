@@ -85,6 +85,7 @@ class ApartmentScreenTest {
     @Test fun `the Dashboard card opens the apartment, which draws the room, Starai and a Chat button`() {
         open()
         rule.onNodeWithTag("apartment_import").assertIsDisplayed()
+        rule.onNodeWithTag("bottom_nav_bar").assertIsDisplayed()
         rule.onNodeWithTag("apartment_viewport").assertIsDisplayed()
         rule.onNodeWithTag("apartment_starai_marker").assertExists()
         rule.onNodeWithTag("apartment_state").assertTextEquals("Relaxing on the couch")

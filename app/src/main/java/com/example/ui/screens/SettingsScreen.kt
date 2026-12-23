@@ -340,7 +340,10 @@ fun SettingsScreen(
 
             com.example.rig.StarMotionSettingsCard()
 
-            com.example.apartment.ApartmentSettingsCard()
+            val apartmentRequester = remember { BringIntoViewRequester() }
+            Box(Modifier.bringIntoViewRequester(apartmentRequester)) {
+                com.example.apartment.ApartmentSettingsCard()
+            }
 
             com.example.ui.components.ExpressionStickersCard(viewModel)
 
@@ -382,15 +385,18 @@ fun SettingsScreen(
 
             com.example.ui.components.DriveSettingsCard(viewModel)
 
-            // Opened from the apartment's turntable: scroll to the Spotify card once Settings is shown.
+            // The room menu focuses apartment settings. The classic turntable still focuses Spotify.
             val settingsFocus by viewModel.settingsFocus.collectAsState()
             val spotifyRequester = remember { BringIntoViewRequester() }
             LaunchedEffect(settingsFocus) {
-                if (settingsFocus == AuraViewModel.SETTINGS_SPOTIFY) {
-                    delay(150) // let the cards above it be laid out first
-                    spotifyRequester.bringIntoView()
-                    viewModel.clearSettingsFocus()
+                val target = when (settingsFocus) {
+                    AuraViewModel.SETTINGS_APARTMENT -> apartmentRequester
+                    AuraViewModel.SETTINGS_SPOTIFY -> spotifyRequester
+                    else -> return@LaunchedEffect
                 }
+                delay(150) // let the cards above it be laid out first
+                target.bringIntoView()
+                viewModel.clearSettingsFocus()
             }
             Box(
                 Modifier

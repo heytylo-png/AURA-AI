@@ -2903,6 +2903,7 @@ class AuraViewModel @JvmOverloads constructor(
     companion object {
         /** [openSettingsAt]: the Spotify card. */
         const val SETTINGS_SPOTIFY = "spotify"
+        const val SETTINGS_APARTMENT = "apartment"
     }
 }
 
