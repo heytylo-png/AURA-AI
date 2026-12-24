@@ -90,6 +90,7 @@ fun DriveScreen(viewModel: AuraViewModel) {
     val talk by viewModel.talkMode.collectAsState()
     val wardrobe by viewModel.wardrobe.collectAsState()
     val keptMood by viewModel.keptMood.collectAsState()
+    var retryKey by remember { mutableIntStateOf(0) }
     var misses by remember { mutableIntStateOf(0) }
     var holding by remember { mutableStateOf(false) }
     // A confirmed interruption can start a follow-up while the previous answer is saving.
@@ -175,7 +176,7 @@ fun DriveScreen(viewModel: AuraViewModel) {
     }
 
     // Hands-free: whenever nothing is being heard, thought or said, listen (again).
-    LaunchedEffect(voiceState, generating, busy, muted, pushToTalk, hasMic, cutIn, resumed) {
+    LaunchedEffect(voiceState, generating, busy, muted, pushToTalk, hasMic, cutIn, resumed, retryKey) {
         if (talk && !resumed) return@LaunchedEffect
         if (muted || pushToTalk || !hasMic || voiceState != VoiceState.IDLE) return@LaunchedEffect
         if ((generating || busy) && !cutIn) return@LaunchedEffect
@@ -183,6 +184,7 @@ fun DriveScreen(viewModel: AuraViewModel) {
         if ((talk && !resumed) || viewModel.voiceState.value != VoiceState.IDLE ||
             viewModel.driveMuted.value || viewModel.drivePushToTalk.value) return@LaunchedEffect
         viewModel.voiceManager.startListening(
+            handsFreeTalk = talk,
             silenceMs = silenceMs,
             onSpeechStart = { speechStarted = true },
             onResult = { spoken ->
@@ -200,6 +202,8 @@ fun DriveScreen(viewModel: AuraViewModel) {
                 }
             },
             onEnded = {
+                // Fast results can return to IDLE before Compose observes LISTENING.
+                if (talk && buffer.isEmpty()) retryKey++
                 // Speech started but nothing came of it: give the pause timer a fresh start.
                 if (speechStarted) {
                     speechStarted = false
@@ -226,6 +230,7 @@ fun DriveScreen(viewModel: AuraViewModel) {
         muted && !pushToTalk -> "Muted"
         voiceState == VoiceState.LISTENING -> "Listening"
         generating || busy -> "Thinking"
+        talk && !pushToTalk && resumed -> "Listening"
         voiceState == VoiceState.PROCESSING -> "Thinking"
         pushToTalk -> "Hold to talk"
         buffer.isNotEmpty() -> "Listening"
