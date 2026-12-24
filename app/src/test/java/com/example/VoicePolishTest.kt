@@ -19,6 +19,17 @@ class VoicePolishTest {
         assertNull(VoiceErrors.message(SpeechRecognizer.ERROR_CLIENT))
     }
 
+    @Test fun quietTalkWindowsDoNotCountTowardAutoMute() {
+        for (code in listOf(SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) {
+            assertNull(VoiceErrors.message(code, handsFreeTalk = true))
+            assertTrue(VoiceErrors.message(code)!!.startsWith("Didn't catch that"))
+        }
+        assertEquals(
+            "The microphone couldn't record.",
+            VoiceErrors.message(SpeechRecognizer.ERROR_AUDIO, handsFreeTalk = true)
+        )
+    }
+
     @Test fun breathRange() {
         assertEquals(0.8f, breath(0.35f), 1e-4f)
         assertEquals(1.2f, breath(1f), 1e-4f)
