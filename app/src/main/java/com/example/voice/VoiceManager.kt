@@ -27,9 +27,10 @@ enum class VoiceState {
 
 /** Plain-language reasons for speech-recognition errors. */
 object VoiceErrors {
-    /** Null for errors that need no message (the user stopped it, or simply said nothing). */
-    fun message(code: Int): String? = when (code) {
-        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Didn't catch that. Tap the mic and try again."
+    /** Talk reopens the mic on silence. Manual input and Drive still report misses. */
+    fun message(code: Int, handsFreeTalk: Boolean = false): String? = when (code) {
+        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+            if (handsFreeTalk) null else "Didn't catch that. Tap the mic and try again."
         SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Voice input needs a connection right now."
         SpeechRecognizer.ERROR_AUDIO -> "The microphone couldn't record."
         SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Aura needs microphone permission for voice input."
@@ -338,6 +339,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
         silenceMs: Long? = null,
         /** Called when the recognizer hears speech start. */
         onSpeechStart: () -> Unit = {},
+        handsFreeTalk: Boolean = false,
         /** Called when the recognizer ends without a result (any error, including the user stopping it). */
         onEnded: () -> Unit = {}
     ) {
@@ -395,7 +397,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
                     listening = null
                     Log.e(TAG, "SpeechRecognizer error: $error")
                     _voiceState.value = VoiceState.IDLE
-                    VoiceErrors.message(error)?.let(onError)
+                    VoiceErrors.message(error, handsFreeTalk)?.let(onError)
                     onEnded()
                 }
 
