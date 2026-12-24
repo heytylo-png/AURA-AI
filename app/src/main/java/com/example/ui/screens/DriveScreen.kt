@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.border
 import androidx.compose.material3.Icon
+import kotlinx.coroutines.flow.first
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
@@ -98,6 +99,43 @@ fun DriveScreen(viewModel: AuraViewModel) {
     // What's been heard so far, waiting for the pause to end (hands-free only).
     var buffer by remember { mutableStateOf("") }
     var speechStarted by remember { mutableStateOf(false) }
+    // Local to this screen. Never persist partial recognition results.
+    var feedback by remember { mutableStateOf("") }
+    var partial by remember { mutableStateOf("") }
+    var pending by remember { mutableStateOf<String?>(null) }
+    var previousIds by remember { mutableStateOf(emptySet<Long>()) }
+
+    fun trackSubmission(words: String) {
+        if (!talk) return
+        previousIds = viewModel.chatMessages.value.map { it.id.toLong() }.toSet()
+        partial = ""
+        feedback = "Checking chat · $words"
+        pending = words
+    }
+
+    LaunchedEffect(pending, previousIds) {
+        val words = pending ?: return@LaunchedEffect
+        val confirmed = kotlinx.coroutines.withTimeoutOrNull(8000L) {
+            viewModel.chatMessages.first { messages ->
+                messages.any { message ->
+                    message.sender == com.example.data.model.Sender.USER &&
+                        message.id.toLong() !in previousIds &&
+                        (message.text == words || message.text.startsWith(words + "\n\n"))
+                }
+            }
+        }
+        feedback = if (confirmed != null) "In chat · $words" else "Chat unconfirmed · $words"
+        pending = null
+    }
+
+    fun recognitionIssue(reason: String) {
+        if (buffer.isNotEmpty() || pending != null) return
+        if (partial.isNotEmpty() || feedback.isEmpty() || pushToTalk || speechStarted) {
+            feedback = if (partial.isEmpty()) reason else "$reason · $partial"
+        }
+        partial = ""
+    }
+
     var graceKey by remember { mutableIntStateOf(0) }
     var hasMic by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
@@ -159,6 +197,7 @@ fun DriveScreen(viewModel: AuraViewModel) {
         speechStarted = false
         cutIn = false
         if (text.isNotEmpty()) {
+            trackSubmission(text)
             if (talk) viewModel.sendSpokenTurn(text, home = false, stillAllowed = valid)
             else viewModel.sendMessage(text)
         }
@@ -167,6 +206,8 @@ fun DriveScreen(viewModel: AuraViewModel) {
     // Muting (or switching to push-to-talk) closes the mic at once and drops anything half-heard.
     LaunchedEffect(muted, pushToTalk) {
         if (muted || pushToTalk) {
+            if (buffer.isNotEmpty() || partial.isNotEmpty()) feedback = "Unsent · mic closed"
+            partial = ""
             cutIn = false
             viewModel.voiceManager.stopListening()
             buffer = ""
@@ -185,14 +226,21 @@ fun DriveScreen(viewModel: AuraViewModel) {
             viewModel.driveMuted.value || viewModel.drivePushToTalk.value) return@LaunchedEffect
         viewModel.voiceManager.startListening(
             handsFreeTalk = talk,
+            onPartial = { partial = it },
+            onRecognitionIssue = { recognitionIssue(it) },
             silenceMs = silenceMs,
             onSpeechStart = { speechStarted = true },
             onResult = { spoken ->
                 misses = 0
+                partial = ""
                 buffer = DriveListening.join(buffer, spoken)
+                feedback = "Recognized · $buffer"
                 speechStarted = false
             },
             onError = {
+                if (buffer.isEmpty()) {
+                    feedback = it
+                }
                 if (buffer.isEmpty()) {
                     misses += 1
                     if (misses >= DriveMode.MAX_MISSES) {
@@ -305,6 +353,14 @@ fun DriveScreen(viewModel: AuraViewModel) {
                             Spacer(Modifier.width(10.dp))
                             Text(status, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("drive_status"))
                         }
+                        val detail = if (partial.isNotEmpty()) "Hearing · $partial" else feedback
+                        if (detail.isNotEmpty()) {
+                            Text(
+                                detail, color = Color.White, fontSize = 14.sp,
+                                maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 12.dp).testTag("talk_transcript")
+                            )
+                        }
                         val hint = when {
                             canCutIn -> "Mic on · Speak or tap to interrupt"
                             voiceState == VoiceState.SPEAKING -> "Tap her to interrupt"
@@ -348,11 +404,23 @@ fun DriveScreen(viewModel: AuraViewModel) {
                                     onLongPress = { if (!holding) viewModel.setDrivePushToTalk(false) },
                                     onPress = {
                                         if (generating || busy) return@detectTapGestures
+                                        partial = ""
+                                        feedback = ""
                                         holding = true
                                         viewModel.stopVoice()
                                         viewModel.voiceManager.startListening(
                                             silenceMs = DriveListening.HOLD_SILENCE_MS,
-                                            onResult = { spoken -> viewModel.sendMessage(spoken.trim()) }
+                                            onPartial = { partial = it },
+                                            onRecognitionIssue = { recognitionIssue(it) },
+                                            onError = { if (feedback.isEmpty()) feedback = it },
+                                            onResult = { spoken ->
+                                                val words = spoken.trim()
+                                                trackSubmission(words)
+                                                if (!viewModel.sendMessage(words)) {
+                                                    pending = null
+                                                    feedback = "Chat busy · not sent"
+                                                }
+                                            }
                                         )
                                         tryAwaitRelease()
                                         holding = false
