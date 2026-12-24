@@ -340,6 +340,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
         /** Called when the recognizer hears speech start. */
         onSpeechStart: () -> Unit = {},
         handsFreeTalk: Boolean = false,
+        onRecognitionIssue: (String) -> Unit = {},
         /** Called when the recognizer ends without a result (any error, including the user stopping it). */
         onEnded: () -> Unit = {}
     ) {
@@ -397,6 +398,11 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
                     listening = null
                     Log.e(TAG, "SpeechRecognizer error: $error")
                     _voiceState.value = VoiceState.IDLE
+                    onRecognitionIssue(when (error) {
+                        SpeechRecognizer.ERROR_NO_MATCH -> "No words recognized"
+                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected"
+                        else -> VoiceErrors.message(error) ?: "Recognition cancelled"
+                    })
                     VoiceErrors.message(error, handsFreeTalk)?.let(onError)
                     onEnded()
                 }
@@ -411,6 +417,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
                         _recognizedText.value = spoken
                         onResult(spoken)
                     } else {
+                        onRecognitionIssue("Empty transcript")
                         onEnded()
                     }
                 }
