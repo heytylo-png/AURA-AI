@@ -77,6 +77,8 @@ internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
     var listening by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var draft by remember { mutableStateOf("") }
+    var limit by remember { mutableIntStateOf(3) }
+    var requested by remember { mutableIntStateOf(0) }
     var next by remember { mutableStateOf("Nova") }
     val enabled = cloud && prefs.novaEnabled
 
@@ -92,12 +94,14 @@ internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
         if (!enabled || current != null || listening) return
         if (draft.isNotBlank()) lines.add(RoomLine("User", draft.trim()))
         draft = ""
+        requested = 0
         current = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
-                repeat(3) {
+                while (limit == 0 || requested < limit) {
                     if (!model.cloudChatEnabled.value || !prefs.novaEnabled) error("Cloud access disabled")
                     val name = next
                     status = "$name is thinking"
+                    requested++
                     val answer = speakers.reply(name, lines.toList(), model)
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     lines.add(RoomLine(name, answer))
@@ -110,7 +114,7 @@ internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
                         error("Playback timed out")
                     }
                 }
-                status = "Your turn"
+                status = "Reply limit reached"
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
@@ -135,9 +139,25 @@ internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
                 Text("Group talk", style = MaterialTheme.typography.headlineSmall)
                 TextButton(onClick = { stop(); leave() }) { Text("Back to Talk") }
             }
-            Text(if (enabled) "Each round sends recent group messages to OpenAI and Claude for up to 3 paid replies. Leaving clears this screen."
+            Text(if (enabled) "Recent group messages go to OpenAI and Claude. Each reply can cost money. Leaving clears this screen."
                 else "Enable cloud chat and live Nova in apartment settings to use group talk.",
                 style = MaterialTheme.typography.bodySmall)
+            if (current == null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (count in listOf(3, 12, 0)) {
+                        FilterChip(
+                            selected = limit == count,
+                            onClick = { limit = count },
+                            label = { Text(if (count == 0) "Until stopped" else "$count replies") }
+                        )
+                    }
+                }
+            }
+            if (limit == 0) {
+                Text("No reply limit. Paid requests continue until you stop, jump in or leave.",
+                    color = MaterialTheme.colorScheme.error)
+            }
+            if (requested > 0) Text("Requests this run · $requested")
             LazyColumn(Modifier.weight(1f), state = scroll) {
                 items(lines) { line ->
                     Text(line.speaker, color = MaterialTheme.colorScheme.primary)
@@ -152,7 +172,7 @@ internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
                 if (current != null || listening) {
                     Button(onClick = { stop() }) { Text("Stop") }
                 } else {
-                    Button(enabled = enabled, onClick = { start() }) { Text("Start round") }
+                    Button(enabled = enabled, onClick = { start() }) { Text(if (limit == 0) "Start continuous" else "Start") }
                 }
                 OutlinedButton(enabled = enabled && !listening, onClick = {
                     stop()
@@ -166,7 +186,7 @@ internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
                         onResult = { words ->
                             listening = false
                             draft = words.take(400)
-                            status = "Check your words, then start the round."
+                            status = "Check your words, then tap Start."
                         },
                         onError = { status = it },
                         onEnded = {
