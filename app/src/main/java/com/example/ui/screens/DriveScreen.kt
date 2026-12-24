@@ -89,6 +89,11 @@ fun DriveScreen(viewModel: AuraViewModel) {
     val silenceMs by viewModel.driveSilenceMs.collectAsState()
     // Talk mode: the same loop at home, with Star on screen in the outfit she chose.
     val talk by viewModel.talkMode.collectAsState()
+    var group by remember { mutableStateOf(false) }
+    if (talk && group) {
+        GroupTalk(viewModel) { group = false }
+        return
+    }
     val wardrobe by viewModel.wardrobe.collectAsState()
     val keptMood by viewModel.keptMood.collectAsState()
     var retryKey by remember { mutableIntStateOf(0) }
@@ -460,8 +465,16 @@ fun DriveScreen(viewModel: AuraViewModel) {
                         }
                     }
                 }
-                TextButton(onClick = { viewModel.setDrivePushToTalk(!pushToTalk) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (talk) {
+                        TextButton(enabled = !generating && !busy && !holding, onClick = {
+                            viewModel.stopVoice()
+                            group = true
+                        }) { Text("Group talk", color = Color(0xFFB9A4FF)) }
+                    }
+                    TextButton(onClick = { viewModel.setDrivePushToTalk(!pushToTalk) }) {
                     Text(if (pushToTalk) "Switch to hands-free" else "Switch to push-to-talk", color = Color(0xFF9A9A9A), fontSize = 15.sp)
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
                 Button(
