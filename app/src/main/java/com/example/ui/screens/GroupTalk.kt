@@ -65,6 +65,11 @@ private class RoomSpeakers {
 
 @Composable
 internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
+    var liveAudio by remember { mutableStateOf(false) }
+    if (liveAudio) {
+        LiveAudioPrototype(model) { liveAudio = false }
+        return
+    }
     val context = LocalContext.current
     val prefs = remember { ApartmentPrefs(context) }
     val cloud by model.cloudChatEnabled.collectAsState()
@@ -142,6 +147,9 @@ internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
             Text(if (enabled) "Recent group messages go to OpenAI and Claude. Each reply can cost money. Leaving clears this screen."
                 else "Enable cloud chat and live Nova in apartment settings to use group talk.",
                 style = MaterialTheme.typography.bodySmall)
+            if (current == null && !listening) {
+                TextButton(onClick = { stop(); liveAudio = true }) { Text("Live audio test (experimental)") }
+            }
             if (current == null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (count in listOf(3, 12, 0)) {

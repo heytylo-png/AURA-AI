@@ -38,6 +38,7 @@ import { MEDIA_TOOLS, MEDIA_PATHS, MediaError, handleMedia, mediaConfigured } fr
 import { keyRejectedMessage } from "./keys.js";
 import { handleListen } from "./listen.js";
 import { askNova } from "./nova.js";
+import { askNovaAudio, readLimitedJson, validateAudioTurn, validateStarSpeech, speakStarPcm, LIVE_AUDIO_COST_ESTIMATE } from "./live-audio.js";
 import { addSpend, claudeCostUsd, mediaCostUsd, speechCostUsd, spendLimitMessage, spendLimitUsd, spentTodayUsd, withinSpendLimit } from "./spend.js";
 import { READ_NOTEBOOK_TOOL, NotebookInputError, cleanNotebook, notebookReadStream, MAX_FULL_NOTEBOOK_READS, MAX_NOTEBOOK_READ_ROUNDS } from "./notebook.js";
 import { VIEW_LIBRARY_TOOL, INFO_LIBRARY_TOOL, VIDEO_LIBRARY_TOOL, sealViewState, openViewState, mergeViewResults } from "./library-view.js";
@@ -973,12 +974,13 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
       });
     }
     const isNova = url.pathname === "/v1/nova";
+    const isLiveAudio = ["/v1/live-audio/nova", "/v1/live-audio/star-speech", "/v1/live-audio/status"].includes(url.pathname);
     const isListen = url.pathname === "/v1/listen";
     const isMedia = MEDIA_PATHS.includes(url.pathname) || isListen;
-    if (url.pathname !== "/v1/chat" && url.pathname !== "/v1/speak" && url.pathname !== "/v1/usage" && !isNova && !isMedia) {
+    if (url.pathname !== "/v1/chat" && url.pathname !== "/v1/speak" && url.pathname !== "/v1/usage" && !isNova && !isMedia && !isLiveAudio) {
       return json(404, { error: { type: "not_found", message: "Not found." } });
     }
-    if (request.method !== "POST" && !isMedia && url.pathname !== "/v1/usage") return json(405, { error: { type: "method_not_allowed", message: "Use POST." } });
+    if (request.method !== "POST" && !isMedia && !isLiveAudio && url.pathname !== "/v1/usage") return json(405, { error: { type: "method_not_allowed", message: "Use POST." } });
 
     // Same sign-in and allowlist for every endpoint.
     async function authorize() {
@@ -1028,6 +1030,67 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
       } catch (e) {
         if (e instanceof RelayError) return errorResponse(e);
         return errorResponse(new RelayError(500, "relay_error", "The relay failed unexpectedly."));
+      }
+    }
+
+    if (isLiveAudio) {
+      try {
+        const uid = await authorize();
+        if (env.LIVE_AUDIO_ENABLED !== "true" || !env.USAGE || !env.MEDIA_LIMITER || !env.SPEAK_LIMITER || !(spendLimitUsd(env) > 0)) {
+          throw new RelayError(503, "live_audio_disabled", "Audio prototype is not enabled on this relay.");
+        }
+        if (url.pathname.endsWith("/status")) {
+          if (request.method !== "GET") throw new RelayError(405, "method_not_allowed", "Use GET.");
+          if (!mediaConfigured(env) || !env.ANTHROPIC_API_KEY || !env.ELEVENLABS_API_KEY || env.ELEVENLABS_API_KEY === "not-set" || !env.ELEVENLABS_VOICE_ID) {
+            throw new RelayError(503, "live_audio_disabled", "Audio providers are not configured.");
+          }
+          return json(200, { enabled: true });
+        }
+        if (request.method !== "POST") throw new RelayError(405, "method_not_allowed", "Use POST.");
+        // Unlike legacy paths, this experiment requires functioning budget bindings. KV counters
+        // are estimates (not atomic); provider console limits remain the hard backstop.
+        async function reserve(kind, limiter, estimate) {
+          const store = env.USAGE;
+          const date = new Date(now()).toISOString().slice(0, 10);
+          const dailyKey = `${kind}:${uid}:${date}`;
+          const spendKey = `spend:${uid}:${date}`;
+          try {
+            if ((await limiter.limit({ key: uid })).success !== true) {
+              throw new RelayError(429, "rate_limited", "Audio request limit reached.");
+            }
+            const count = Number(await store.get(dailyKey) ?? 0);
+            const spent = Number(await store.get(spendKey) ?? 0);
+            if (![count, spent].every(n => Number.isFinite(n) && n >= 0)) throw new Error("Invalid usage");
+            if (count >= 12) throw new RelayError(429, "daily_limit", "Daily audio turn limit reached.");
+            const reserved = Math.ceil(estimate * 1_000_000);
+            if (spent + reserved > spendLimitUsd(env) * 1_000_000) {
+              throw new RelayError(429, "daily_spend", "Audio spending estimate would exceed the daily cap.");
+            }
+            const ttl = { expirationTtl: 2 * 86400 };
+            await store.put(dailyKey, String(count + 1), ttl);
+            await store.put(spendKey, String(spent + reserved), ttl);
+          } catch (e) {
+            if (e instanceof RelayError) throw e;
+            throw new RelayError(503, "live_audio_disabled", "Audio budget tracking is unavailable.");
+          }
+        }
+        const body = await readLimitedJson(request);
+        if (url.pathname.endsWith("/nova")) {
+          if (!mediaConfigured(env)) throw new RelayError(503, "nova_not_configured", "Nova audio is not configured.");
+          const turn = validateAudioTurn(body);
+          // Reserve an estimated maximum before connecting. No retry or silent fallback.
+          await reserve("live_audio", env.MEDIA_LIMITER, LIVE_AUDIO_COST_ESTIMATE);
+          return json(200, await askNovaAudio({ turn, env, uid, fetchImpl, signal: request.signal }));
+        }
+        const text = validateStarSpeech(body);
+        if (!env.ELEVENLABS_API_KEY || env.ELEVENLABS_API_KEY === "not-set" || !env.ELEVENLABS_VOICE_ID) {
+          throw new RelayError(503, "tts_not_configured", "Star audio is not configured.");
+        }
+        await reserve("live_star_speech", env.SPEAK_LIMITER, speechCostUsd(text.length));
+        return json(200, await speakStarPcm({ text, env, fetchImpl, signal: request.signal }));
+      } catch (e) {
+        if (e instanceof RelayError || e instanceof MediaError) return errorResponse(e);
+        return errorResponse(new RelayError(500, "relay_error", "The audio relay failed unexpectedly."));
       }
     }
 
