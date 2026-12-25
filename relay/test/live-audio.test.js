@@ -123,3 +123,17 @@ test("configured Star voice returns PCM bytes; validates text and refuses oversi
   await assert.rejects(speakStarPcm({ text: "reply", env, fetchImpl: async () =>
     new Response(new Uint8Array(MAX_AUDIO_BYTES + 2)) }));
 });
+
+test("prior captions are bounded user data before the new audio item", async () => {
+  const ws = new FakeSocket();
+  const body = { ...turn, sampleRateHz: 24000, recent: "Nova: Earlier topic" };
+  assert.throws(() => validateAudioTurn({ ...body, recent: "a".repeat(1801) }));
+  const result = runRealtimeTurn(ws, validateAudioTurn(body));
+  setup(ws);
+  assert.equal(ws.sent[1].item.role, "user");
+  assert.ok(ws.sent[1].item.content[0].text.includes(body.recent));
+  assert.equal(ws.sent[2].item.content[0].audio, audio);
+  ws.emit({ type: "response.output_audio.delta", delta: "AQI=" });
+  ws.emit({ type: "response.done", response: { status: "completed" } });
+  await result;
+});

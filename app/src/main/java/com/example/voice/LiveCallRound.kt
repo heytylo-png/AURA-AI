@@ -1,5 +1,7 @@
 package com.example.voice
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -9,7 +11,7 @@ internal interface LiveAudioGateway {
     suspend fun speakStar(text: String, generation: Long): LiveAudioReply
 }
 
-/** One explicit run, three audible replies. No retry, continuous loop or text-only fallback.
+/** One foreground run. Requests are never retried.
  * Star receives an audio model's description, not native audio inside Claude.
  */
 internal suspend fun runLiveAudioRound(
@@ -18,6 +20,8 @@ internal suspend fun runLiveAudioRound(
     reasonStar: suspend (LiveAudioObservation) -> String,
     onPhase: (String) -> Unit,
     checkEnabled: () -> Unit,
+    replyLimit: Int = 3,
+    beforeAudioRequest: suspend () -> Unit = {},
     onReply: suspend (LiveAudioReply) -> Unit
 ) {
     require(initial.source == CallParticipant.USER)
@@ -32,18 +36,38 @@ internal suspend fun runLiveAudioRound(
         phase(if (expected == CallParticipant.NOVA) "Nova audio playing" else "Star audio playing")
         onReply(reply)
     }
-    phase("Nova processing user audio")
-    val first = gateway.nova(initial)
-    play(first, CallParticipant.NOVA)
-    phase("Audio listener analyzing Nova's waveform for Star")
-    val heard = gateway.listen(first.frame)
-    phase("Star processing the listener's report")
-    val text = reasonStar(heard).trim().take(200).trimEnd { it.isHighSurrogate() }
-    check(text.isNotBlank()) { "Star returned no reply." }
-    phase("Rendering Star's voice")
-    val star = gateway.speakStar(text, initial.generation)
-    play(star, CallParticipant.STAR)
-    phase("Nova processing Star's actual audio")
-    play(gateway.nova(star.frame), CallParticipant.NOVA)
+    require(replyLimit in 1..12)
+    var source = initial
+    var remaining = replyLimit
+    while (remaining > 0) {
+        beforeAudioRequest()
+        phase(if (source.source == CallParticipant.USER) "Nova listening to you" else "Nova listening to Star")
+        val nova = gateway.nova(source)
+        remaining--
+        if (remaining == 0) {
+            play(nova, CallParticipant.NOVA)
+            break
+        }
+        // The listener can work on the waveform while it plays. Cancel both on interruption.
+        val heard = coroutineScope {
+            val report = async {
+                beforeAudioRequest()
+                currentCoroutineContext().ensureActive()
+                checkEnabled()
+                gateway.listen(nova.frame)
+            }
+            play(nova, CallParticipant.NOVA)
+            if (!report.isCompleted) phase("Star listening")
+            report.await()
+        }
+        phase("Star thinking")
+        val text = reasonStar(heard).trim().take(200).trimEnd { it.isHighSurrogate() }
+        check(text.isNotBlank()) { "Star returned no reply." }
+        phase("Preparing Star’s voice")
+        val star = gateway.speakStar(text, initial.generation)
+        play(star, CallParticipant.STAR)
+        source = star.frame
+        remaining--
+    }
     phase("Audio round complete")
 }
