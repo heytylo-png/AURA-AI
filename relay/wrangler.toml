@@ -6,6 +6,8 @@ compatibility_date = "2025-06-01"
 workers_dev = true
 
 [vars]
+# Allowlisted opt-in phone test. Disable and redeploy to stop new rounds.
+LIVE_AUDIO_ENABLED = "true"
 ANTHROPIC_MODEL = "claude-sonnet-5-5"
 MAX_OUTPUT_TOKENS = "2048"
 # ElevenLabs voice for read-aloud (the key is a secret set by the deploy workflow).

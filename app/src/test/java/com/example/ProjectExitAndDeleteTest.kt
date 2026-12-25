@@ -1,6 +1,11 @@
 package com.example
 
 import android.app.Application
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AppDatabase
 import com.example.data.model.ProjectEntity
@@ -10,6 +15,7 @@ import com.example.ui.screens.deleteProjectWarning
 import com.example.viewmodel.AuraViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -35,8 +41,11 @@ class ProjectExitAndDeleteTest {
     @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
     @After fun tearDown() {
-        Dispatchers.resetMain()
-        AppDatabase.closeDatabase()
+        try {
+            AppDatabase.closeDatabase()
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
 
     @Test fun `leaving a project switches to a general chat`() = runBlocking {
@@ -44,20 +53,31 @@ class ProjectExitAndDeleteTest {
         val db = AppDatabase.getInstance(app)
         val chats = DefaultChatRepository(db.chatMessageDao(), db.chatSessionDao())
         val projects = DefaultProjectRepository(db.projectDao())
-        val viewModel = AuraViewModel(app, chats, projectRepository = projects)
-        val projectId = projects.insertProject(ProjectEntity(title = "Garden", description = "", category = "General"))
-        val project = projects.getProjectById(projectId)!!
+        val store = ViewModelStore()
+        val factory = viewModelFactory {
+            initializer { AuraViewModel(app, chats, projectRepository = projects) }
+        }
+        val viewModel = ViewModelProvider(store, factory)[AuraViewModel::class.java]
+        val scopeJob = viewModel.viewModelScope.coroutineContext.job
+        try {
+            val projectId = projects.insertProject(ProjectEntity(title = "Garden", description = "", category = "General"))
+            val project = projects.getProjectById(projectId)!!
 
-        viewModel.setActiveProject(project)
-        val inProject = withTimeout(5_000) { viewModel.activeSession.first { it?.associatedProjectId == projectId } }
-        assertNotNull(inProject)
+            viewModel.setActiveProject(project)
+            val inProject = withTimeout(5_000) { viewModel.activeSession.first { it?.associatedProjectId == projectId } }
+            assertNotNull(inProject)
 
-        viewModel.setActiveProject(null)
-        val after = withTimeout(5_000) { viewModel.activeSession.first { it != null && it.associatedProjectId == null } }
-        assertEquals(null, after!!.associatedProjectId)
-        assertEquals(null, viewModel.activeProject.value)
-        // The project's chat is still there to come back to.
-        assertNotNull(chats.getSessionForProject(projectId))
+            viewModel.setActiveProject(null)
+            val after = withTimeout(5_000) { viewModel.activeSession.first { it != null && it.associatedProjectId == null } }
+            assertEquals(null, after!!.associatedProjectId)
+            assertEquals(null, viewModel.activeProject.value)
+            // The project's chat is still there to come back to.
+            assertNotNull(chats.getSessionForProject(projectId))
+        } finally {
+            // Cancel the collectors and await their termination before resetting Main in tearDown.
+            store.clear()
+            withTimeout(5_000) { scopeJob.join() }
+        }
     }
 
     @Test fun `the delete warning lists what is removed`() {

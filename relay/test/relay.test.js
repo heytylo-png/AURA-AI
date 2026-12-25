@@ -2022,3 +2022,44 @@ test("Nova strips upstream errors and bounds replies without splitting a surroga
   const res = await postNova(handle, env, { body: { ...novaBody, prompt: "x".repeat(600) } });
   assert.deepEqual(await res.json(), { text: "x".repeat(398) + "…", style: "soft" });
 });
+
+test("live audio routes are authenticated, disabled by default, and require working limits", async () => {
+  const { handle, env, calls } = setup();
+  const token = await makeToken();
+  const body = { source: "user", sampleRateHz: 24000, audio: Buffer.alloc(4800).toString("base64") };
+  const run = (path, config, tokenValue = token, payload = body) =>
+    handle(new Request("https://relay.example/v1/live-audio/" + path, {
+      method: "POST", headers: { authorization: "Bearer " + tokenValue }, body: JSON.stringify(payload)
+    }), config);
+  assert.equal((await run("nova", env, "bad-token")).status, 401);
+  assert.equal((await run("nova", env)).status, 503);
+  assert.equal((await run("nova", { ...env, LIVE_AUDIO_ENABLED: "true" })).status, 503);
+  const map = new Map(), limiter = { limit: async () => ({ success: true }) };
+  const config = { ...env, LIVE_AUDIO_ENABLED: "true", OPENAI_API_KEY: "fixture",
+    USAGE: { get: async k => map.get(k), put: async (k, v) => { map.set(k, v); } },
+    MEDIA_LIMITER: limiter, SPEAK_LIMITER: limiter };
+  assert.equal((await run("nova", config, token, { ...body, sampleRateHz: 16000 })).status, 400);
+  assert.equal(map.size, 0);
+  assert.equal((await run("nova", { ...config, MEDIA_LIMITER: { limit: async () => { throw Error("offline"); } } })).status, 503);
+  assert.equal((await run("nova", { ...config, DAILY_SPEND_LIMIT_USD: "0.01" })).status, 429);
+  assert.equal(calls.filter(c => c.url.startsWith("https://api.openai.com")).length, 0);
+});
+
+test("Star PCM route reserves estimated usage and uses existing voice; status checks only configuration", async () => {
+  const { handle, env, calls } = setup({ speechUpstream: () => new Response(new Uint8Array([1,2,3,4])) });
+  const map = new Map(), limiter = { limit: async () => ({ success: true }) };
+  const config = { ...env, LIVE_AUDIO_ENABLED: "true", OPENAI_API_KEY: "fixture",
+    ELEVENLABS_API_KEY: "fixture", ELEVENLABS_VOICE_ID: "voice",
+    USAGE: { get: async k => map.get(k), put: async (k, v) => { map.set(k, v); } },
+    MEDIA_LIMITER: limiter, SPEAK_LIMITER: limiter };
+  const token = await makeToken(), headers = { authorization: "Bearer " + token };
+  assert.equal((await handle(new Request("https://relay.example/v1/live-audio/status", { headers }), config)).status, 200);
+  assert.equal(map.size, 0);
+  const res = await handle(new Request("https://relay.example/v1/live-audio/star-speech", {
+    method: "POST", headers, body: JSON.stringify({ text: "reply" })
+  }), config);
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).audio, "AQIDBA==");
+  assert.ok(calls.some(c => c.url.endsWith("output_format=pcm_24000")));
+  assert.ok([...map.keys()].some(k => k.startsWith("spend:")));
+});
