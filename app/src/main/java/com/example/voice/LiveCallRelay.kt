@@ -45,7 +45,8 @@ internal fun pcmWave(pcm: ByteArray): ByteArray {
 internal class LiveCallRelay(
     private val url: String = BuildConfig.AURA_RELAY_URL,
     private val tokens: RelayTokenSource = FirebaseRelayAuth(),
-    private val http: OkHttpClient = client
+    private val http: OkHttpClient = client,
+    private val recent: () -> String = { "" }
 ) : LiveAudioGateway {
     companion object {
         private val client by lazy {
@@ -63,6 +64,7 @@ internal class LiveCallRelay(
         require(frame.pcm16.size in 4800..LIVE_MAX_BYTES && frame.pcm16.size % 2 == 0)
         val data = JSONObject().put("source", if (frame.source == CallParticipant.STAR) "star" else "user")
             .put("sampleRateHz", LIVE_PCM_HZ).put("audio", b64(frame.pcm16))
+        data.put("recent", recent().takeLast(1800).trimStart { it.isLowSurrogate() })
         return decode(request("/v1/live-audio/nova", data), CallParticipant.NOVA, frame.generation)
     }
 

@@ -89,4 +89,32 @@ class LiveCallRoundTest {
         assertEquals(2, received.size)
         assertEquals(listOf(1L, 1L, 1L), interrupted)
     }
+
+    @Test fun extendedRoundsRespectBudgetAndOverlapListeningWithPlayback() = runBlocking {
+        for (limit in listOf(1, 3, 6, 12)) {
+            var plays = 0
+            var listens = 0
+            var requests = 0
+            val gateway = object : LiveAudioGateway {
+                override suspend fun nova(frame: CallAudioFrame): LiveAudioReply {
+                    assertEquals(if (plays == 0) CallParticipant.USER else CallParticipant.STAR, frame.source)
+                    return LiveAudioReply(nova, "Nova")
+                }
+                override suspend fun listen(frame: CallAudioFrame): LiveAudioObservation {
+                    listens++
+                    return LiveAudioObservation("text", "sound")
+                }
+                override suspend fun speakStar(text: String, generation: Long) = LiveAudioReply(star, text)
+            }
+            runLiveAudioRound(user, gateway, { "Star" }, {}, {}, replyLimit = limit,
+                beforeAudioRequest = { requests++ }, onReply = {
+                    kotlinx.coroutines.yield()
+                    plays++
+                    if (plays % 2 == 1 && plays < limit) assertEquals((plays + 1) / 2, listens)
+                })
+            assertEquals(limit, plays)
+            assertEquals(limit / 2, listens)
+            assertEquals(limit, requests)
+        }
+    }
 }
