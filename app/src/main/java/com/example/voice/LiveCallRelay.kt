@@ -114,7 +114,10 @@ internal class LiveCallRelay(
                             check(res.isSuccessful) {
                                 when (res.code) {
                                     401, 403 -> "Check the relay access ID in Settings."
-                                    429 -> "Audio request or spending limit reached."
+                                    429 -> liveLimitMessage(path, runCatching {
+                                        JSONObject(res.peekBody(4096L).string())
+                                            .optJSONObject("error")?.optString("type")
+                                    }.getOrNull())
                                     503, 404 -> "Live audio is not enabled on this relay."
                                     else -> "Audio relay returned an error (${res.code})."
                                 }
@@ -128,5 +131,33 @@ internal class LiveCallRelay(
                 }
             })
         }
+    }
+}
+
+/** Quota dates are UTC on the relay. Use the phone's zone for the next reset. */
+internal fun liveLimitMessage(
+    path: String,
+    type: String?,
+    now: Long = System.currentTimeMillis(),
+    zone: java.util.TimeZone = java.util.TimeZone.getDefault()
+): String {
+    val next = (now / 86_400_000L + 1) * 86_400_000L
+    val local = java.text.SimpleDateFormat("MMM d, h:mm a z", java.util.Locale.US).apply {
+        timeZone = zone
+    }.format(java.util.Date(next))
+    val name = when (path) {
+        "/v1/live-audio/nova" -> "Nova audio"
+        "/v1/live-audio/star-speech" -> "Star voice"
+        "/v1/listen" -> "Audio listener"
+        else -> "Audio"
+    }
+    return when (type) {
+        "rate_limited" -> {
+            val pool = if (path == "/v1/live-audio/star-speech") "speech" else "media"
+            "$name reached the shared $pool rate limit. Wait a full minute before trying again."
+        }
+        "daily_limit" -> "$name daily request limit reached. Resets $local (midnight UTC)."
+        "daily_spend" -> "This request would exceed the relay’s daily spending cap. Resets $local (midnight UTC)."
+        else -> "$name request limited (429). No reset time supplied. Check relay usage before retrying."
     }
 }
