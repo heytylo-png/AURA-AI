@@ -64,6 +64,7 @@ internal fun LiveAudioPrototype(model: AuraViewModel, leave: () -> Unit) {
     val enabled = cloud && prefs.novaEnabled
 
     fun stop() {
+        if (job == null) return // Keep failure details visible when returning to the screen.
         generation++
         stopCapture?.set(true)
         job?.cancel()
@@ -138,7 +139,7 @@ internal fun LiveAudioPrototype(model: AuraViewModel, leave: () -> Unit) {
                                 "Do not use tools. Return one spoken sentence, at most 200 characters.\n" + report
                             val event = star.generateStream(AiProviderRequest(prompt = prompt, identity = model.identity.value,
                                 talk = true)).first { it is AiProviderEvent.Completed || it is AiProviderEvent.Error }
-                            if (event is AiProviderEvent.Error) error("Star could not answer.")
+                            if (event is AiProviderEvent.Error) error(if (event.message.startsWith("Claude relay error (HTTP 429)")) event.message else "Star could not answer.")
                             (event as AiProviderEvent.Completed).fullText
                         }, onPhase = { status = it }, checkEnabled = { active() }, onReply = { reply ->
                             active()
