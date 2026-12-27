@@ -2331,7 +2331,7 @@ class AuraViewModel @JvmOverloads constructor(
                         is HybridAiState.Starting -> {}
                         is HybridAiState.Streaming -> {
                             val visible = com.example.ai.ExpressionTag.stripStreaming(
-                                com.example.ai.FeelTag.stripStreaming(com.example.ai.OutfitTag.stripStreaming(state.text))
+                                com.example.ai.FeelTag.stripStreaming(com.example.ai.OutfitTag.stripStreaming(com.example.rig.GestureTag.strip(state.text)))
                             )
                             _currentStreamingText.value = visible
                             if (allowEarly && early == null && state.modelUsed == AiModelUsed.CLOUD &&
@@ -2363,7 +2363,7 @@ class AuraViewModel @JvmOverloads constructor(
                             val summaryDraft = if (summarize && state.modelUsed == AiModelUsed.CLOUD) {
                                 val sess = _activeSession.value
                                 com.example.data.model.ChatSummary.draft(
-                                    state.fullText,
+                                    com.example.rig.GestureTag.strip(state.fullText),
                                     chatTitle = sess?.title.orEmpty(),
                                     dateMillis = (earlier.maxOfOrNull { it.timestamp } ?: System.currentTimeMillis())
                                 )
@@ -2379,7 +2379,7 @@ class AuraViewModel @JvmOverloads constructor(
                             }
 
                             // Star's <<outfit:...>> choice is applied here and never reaches the chat.
-                            val outfitTagged = com.example.ai.OutfitTag.parse(state.fullText)
+                            val outfitTagged = com.example.ai.OutfitTag.parse(com.example.rig.GestureTag.strip(state.fullText))
                             if (!summarize && state.modelUsed == AiModelUsed.CLOUD) outfitTagged.choice?.let(::wearOutfit)
                             // Her <<feel:...>> mood change is kept between replies and never reaches the chat.
                             val feelTagged = com.example.ai.FeelTag.parse(outfitTagged.text)
@@ -2433,10 +2433,11 @@ class AuraViewModel @JvmOverloads constructor(
                                 val tone = expression?.key ?: feelTagged.choice?.feeling?.key?.takeIf {
                                     state.modelUsed == AiModelUsed.CLOUD
                                 }
-                                _replyFace.value = com.example.rig.ReplyFace(
-                                    currentSessionId, replyId,
-                                    com.example.rig.ReplyFace.choose(text, tagged.text, tone),
-                                    android.os.SystemClock.elapsedRealtime() + 3600L
+                                _replyFace.value = com.example.rig.ReplyFace.plan(
+                                    currentSessionId, replyId, text, tagged.text, tone,
+                                    if (state.modelUsed == AiModelUsed.CLOUD) com.example.rig.GestureTag.read(state.fullText)
+                                    else emptyList(),
+                                    android.os.SystemClock.elapsedRealtime()
                                 )
                             }
                             if (state.sentMemoryIds.isNotEmpty()) {

@@ -137,6 +137,18 @@ class StarHomeTest {
         rule.onNodeWithTag("nav_tab_star").assertIsSelected()
     }
 
+    @Test fun previewPanelOffersTheWholeGestureSetWithoutOpeningChat() {
+        rule.setContent { AuraTheme { com.example.rig.StarMotionSettingsCard() } }
+        rule.onNodeWithTag("open_motion_preview").performClick()
+        rule.onNodeWithTag("preview_star").assertIsDisplayed()
+        for (name in listOf("nod", "shake", "shrug", "amused", "curious", "skeptical", "concerned",
+            "thinking", "typing", "listening", "replying", "speaking")) {
+            rule.onNodeWithTag("preview_$name").assertExists()
+        }
+        rule.onNodeWithTag("preview_sequence").performClick()
+        rule.onNodeWithTag("chat_input_field").assertDoesNotExist()
+    }
+
     @Test fun typeOpensChat() {
         val viewModel = open()
         rule.onNodeWithTag("star_home_type").performClick()

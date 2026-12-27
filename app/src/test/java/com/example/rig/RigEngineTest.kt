@@ -162,6 +162,32 @@ class RigEngineTest {
         }
     }
 
+    @Test fun gestureSuffixNeverLeaksWhileStreaming() {
+        val suffix = "<<gesture:skeptical,shake,smirk>>"
+        for (n in 1..suffix.length) {
+            assertEquals("Well played.", GestureTag.strip("Well played. " + suffix.take(n)))
+        }
+        assertEquals(listOf(StarAttention.SKEPTICAL, StarAttention.SHAKE, StarAttention.AMUSED),
+            GestureTag.read("Well played. $suffix"))
+        assertEquals("Hello", GestureTag.strip("Hello <<gesture:bad>>"))
+        assertTrue(GestureTag.read("<<gesture:nod,unknown>>").isEmpty())
+        assertTrue(GestureTag.read("<<gesture:nod,shake,nod,shake>>").isEmpty())
+        assertEquals("One < two", GestureTag.strip("One < two"))
+    }
+
+    @Test fun sequenceResumesFromElapsedTimeAndSeriousContextWins() {
+        val steps = GestureTag.read("<<gesture:skeptical,shake,smirk>>")
+        val cue = ReplyFace.plan(1, 2, "", "Nice try.", null, steps, 100)
+        assertEquals(StarAttention.SKEPTICAL, cue.frame(100)?.first)
+        assertEquals(StarAttention.SHAKE, cue.frame(1350)?.first)
+        assertEquals(StarAttention.AMUSED, cue.frame(3150)?.first)
+        assertTrue(cue.frame(4400) == null)
+        val serious = ReplyFace.plan(1, 2, "I'm in hospital", "Okay.", null, steps, 100)
+        assertEquals(listOf(StarAttention.CONCERNED), serious.sequence)
+        assertEquals(StarAttention.NOD, ReplyFace.choose("", "Well, yes.", null))
+        assertEquals(StarAttention.SHRUG, ReplyFace.choose("", "Honestly, I'm not sure.", null))
+    }
+
     private fun golden(outfit: String) =
         JSONObject(javaClass.classLoader!!.getResource("rig/golden_$outfit.json")!!.readText())
 
