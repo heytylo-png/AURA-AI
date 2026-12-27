@@ -173,16 +173,8 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
     val current = cue?.takeIf { it.session == session?.id }
     var column by remember(chatOpen, session?.id) { mutableStateOf(-1) }
     val here = generating && (generatingSession == null || generatingSession == session?.id)
-    var reacting by remember(current) { mutableStateOf(false) }
-    LaunchedEffect(current) {
-        val remaining = (current?.untilMs ?: 0L) - android.os.SystemClock.elapsedRealtime()
-        if (remaining > 0) {
-            reacting = true
-            kotlinx.coroutines.delay(remaining)
-            reacting = false
-        }
-    }
-    val spokenFace = remember(utterance?.id, session?.id, current, messages, here) {
+    val step = com.example.rig.activeGesture(current)
+    val spokenFace = remember(utterance?.id, session?.id, current, messages, here, step) {
         val line = utterance?.text
         if (line == null) StarAttention.IDLE
         else if (here) com.example.rig.ReplyFace.choose("", line, null)
@@ -193,7 +185,7 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
             }
                 ?: messages.lastOrNull { it.sender == Sender.AI && it.sessionId == session?.id && it.text == line }
             when {
-                current != null && current.reply == replyMessage?.id -> current.animation
+                current != null && current.reply == replyMessage?.id -> step ?: current.sequence.last()
                 replyMessage != null -> com.example.rig.ReplyFace.choose("", line, replyMessage.expression)
                 else -> StarAttention.IDLE
             }
@@ -205,7 +197,7 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
         generatingHere = here,
         hasTokens = !streaming.isNullOrBlank(),
         readingPosition = column,
-        reaction = current?.animation?.takeIf { reacting },
+        reaction = step,
     )
     val replies = remember(messages, session?.id) {
         messages.filter { it.sender == Sender.AI && it.sessionId == session?.id }.map { it.timestamp to it.text }
