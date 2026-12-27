@@ -138,6 +138,13 @@ object AuraPrompt {
         if (drive && !talk) appendLine(com.example.voice.DriveMode.GUIDE)
         // Nothing to see while driving, so no stickers either.
         if (expressions && !drive) appendLine(EXPRESSION_GUIDE)
+        if (wardrobe != null && summaryGuide == null && (!drive || talk)) {
+            appendLine("Your avatar can act. When a gesture adds meaning, optionally end with one hidden " +
+                "<<gesture:nod>> tag. Choose 1–3 comma-separated names in performance order from " +
+                "nod, shake, shrug, smirk, curious, skeptical, concerned, thinking. " +
+                "Use a sequence sparingly, e.g. <<gesture:skeptical,shake,smirk>>. " +
+                "Skip gestures for serious topics. Never narrate or quote the tag.")
+        }
         if (wardrobe != null && summaryGuide == null) appendLine(WardrobePrompt.guide(wardrobe))
         if (moodGuide != null && summaryGuide == null) appendLine(moodGuide)
         if (programs) {
