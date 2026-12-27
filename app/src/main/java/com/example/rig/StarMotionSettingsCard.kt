@@ -18,6 +18,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -41,6 +49,11 @@ fun StarMotionSettingsCard() {
         Column(Modifier.padding(16.dp)) {
             Text("Star's animation", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(2.dp))
+            var preview by remember { mutableStateOf(false) }
+            TextButton(onClick = { preview = true }, modifier = Modifier.testTag("open_motion_preview")) {
+                Text("Preview animations")
+            }
+            if (preview) MotionPreview(choice == StarMotionPrefs.FULL && !systemOff) { preview = false }
             Text(
                 "On her home screen and in talk mode she breathes, blinks, talks, and her hair and accessories move. " +
                     "Gentle keeps it small and calm; Still holds her in place." +
@@ -70,6 +83,75 @@ fun StarMotionSettingsCard() {
                     )
                 }
                 Switch(checked = showStats, onCheckedChange = prefs::setShowStats, modifier = Modifier.testTag("star_motion_stats"))
+            }
+        }
+    }
+}
+
+/** Local rig only. Preview choices never write to the wardrobe or start a voice session. */
+@Composable
+private fun MotionPreview(full: Boolean, close: () -> Unit) {
+    var coat by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(listOf<StarAttention>()) }
+    var run by remember { mutableStateOf(0) }
+    var pose by remember { mutableStateOf(StarAttention.IDLE) }
+    LaunchedEffect(run) {
+        pose = StarAttention.IDLE
+        if (selected.isEmpty()) return@LaunchedEffect
+        kotlinx.coroutines.delay(140)
+        val preview = ReplyFace(0L, 0L, selected.first(), 0L, selected)
+        selected.forEachIndexed { i, item ->
+            pose = item
+            kotlinx.coroutines.delay(if (selected.size == 1) 2350L else preview.duration(i))
+        }
+        pose = StarAttention.IDLE
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = close) {
+        Card(Modifier.fillMaxWidth().fillMaxHeight(0.9f).testTag("motion_preview")) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Animation preview", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = close) { Text("Done") }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    StarRig(if (coat) "painter_coat" else "cardigan",
+                        modifier = Modifier.fillMaxHeight().testTag("preview_star"),
+                        utterance = if (pose == StarAttention.SPEAKING)
+                            com.example.voice.VoiceManager.Utterance(run.toLong(), "Hello. This is a silent preview.")
+                            else null,
+                        attention = pose, readingPosition = if (pose == StarAttention.TYPING) 4 else -1)
+                }
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                    Text(if (full) "Now playing · " + pose.name.lowercase()
+                         else "Motion is limited. Use Full with phone animations enabled to see all gestures.",
+                         style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        TextButton(onClick = { coat = !coat }) { Text(if (coat) "Use cardigan" else "Use coat") }
+                        TextButton(onClick = {
+                            selected = listOf(StarAttention.SKEPTICAL, StarAttention.SHAKE, StarAttention.AMUSED)
+                            run++
+                        }, modifier = Modifier.testTag("preview_sequence")) { Text("Play sequence") }
+                    }
+                    val items = listOf(StarAttention.NOD, StarAttention.SHAKE, StarAttention.SHRUG,
+                        StarAttention.AMUSED, StarAttention.SKEPTICAL, StarAttention.CURIOUS,
+                        StarAttention.CONCERNED, StarAttention.THINKING, StarAttention.TYPING,
+                        StarAttention.LISTENING, StarAttention.REPLYING, StarAttention.SPEAKING)
+                    for (row in items.chunked(3)) {
+                        Row(Modifier.fillMaxWidth()) {
+                            for (item in row) {
+                                TextButton(
+                                    onClick = { selected = listOf(item); run++ },
+                                    modifier = Modifier.weight(1f).testTag("preview_" + item.name.lowercase()),
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(2.dp)
+                                ) {
+                                    Text(if (item == StarAttention.AMUSED) "Smirk"
+                                        else item.name.lowercase().replaceFirstChar { it.uppercase() },
+                                        style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
