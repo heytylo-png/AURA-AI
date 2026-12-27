@@ -326,9 +326,15 @@ fun DriveScreen(viewModel: AuraViewModel) {
                 // allows and pinned to its top: the status lines sit over her legs, so changing text never moves her.
                 Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp)) {
                     val utterance by viewModel.voiceManager.utterance.collectAsState()
+                    val session by viewModel.activeSession.collectAsState()
+                    val cue by viewModel.replyFace.collectAsState()
+                    val step = com.example.rig.activeGesture(cue?.takeIf { it.session == session?.id })
                     com.example.rig.StarRig(
                         outfit = wardrobe.outfit.key,
                         utterance = utterance,
+                        attention = com.example.rig.conversationCue(
+                            voiceState, step?.takeIf { utterance != null }, generating, false, -1, step
+                        ),
                         contentDescription = "${identity.name} in the ${wardrobe.outfit.title.lowercase()}",
                         modifier = Modifier
                             .align(Alignment.TopCenter)
