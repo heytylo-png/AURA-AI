@@ -166,17 +166,6 @@ internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
                     else "Enable cloud chat and live Nova in apartment settings to use group talk.",
                     style = MaterialTheme.typography.bodySmall)
                 if (current == null && !listening) {
-                    TextButton(onClick = { stop(); liveAudio = true }) { Text("Live audio test (experimental)") }
-                }
-                if (current == null && !listening) {
-                    if (scene != null) {
-                        FilterChip(selected = shareScene, onClick = { shareScene = !shareScene },
-                            label = { Text("Share with both · ${scene.description}") })
-                    }
-                    if (limit != 0) {
-                        FilterChip(selected = autoResume, onClick = { autoResume = !autoResume },
-                            label = { Text("Auto-send Jump in · remaining replies only") })
-                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for (count in listOf(3, 12, 0)) {
                             FilterChip(
@@ -186,6 +175,15 @@ internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
                             )
                         }
                     }
+                    if (scene != null) {
+                        FilterChip(selected = shareScene, onClick = { shareScene = !shareScene },
+                            label = { Text("Share with both · ${scene.description}") })
+                    }
+                    if (limit != 0) {
+                        FilterChip(selected = autoResume, onClick = { autoResume = !autoResume },
+                            label = { Text("Auto-send Jump in · remaining replies only") })
+                    }
+                    TextButton(onClick = { stop(); liveAudio = true }) { Text("Live audio test (experimental)") }
                 }
                 if (limit == 0) {
                     Text("No reply limit. Paid requests continue until you stop, jump in or leave.",

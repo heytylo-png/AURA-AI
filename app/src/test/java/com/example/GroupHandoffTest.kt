@@ -3,11 +3,25 @@ package com.example
 import com.example.apartment.RecentScene
 import com.example.apartment.RoomEvent
 import com.example.voice.GroupHandoff
+import com.example.voice.DriveListening
 import org.junit.Assert.*
 import org.junit.Test
 
 class GroupHandoffTest {
     private val gate = GroupHandoff()
+
+    @Test fun pauseTimerRequiresCurrentCompleteTurn() {
+        fun ready(text: String = "blue", same: Boolean = true, partial: Boolean = false,
+                  active: Boolean = true, muted: Boolean = false, push: Boolean = false) =
+            DriveListening.canSubmit("blue", text, same, partial, active, muted, push)
+        assertTrue(ready())
+        assertFalse(ready("blue notebook"))
+        assertFalse(ready(same = false))
+        assertFalse(ready(partial = true))
+        assertFalse(ready(active = false))
+        assertFalse(ready(muted = true))
+        assertFalse(ready(push = true))
+    }
 
     @Test fun resultConsumedOnlyOnce() {
         val token = gate.open()

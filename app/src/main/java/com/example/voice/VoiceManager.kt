@@ -337,6 +337,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
         onError: (String) -> Unit = {},
         /** Silence (ms) the recognizer should wait before deciding speech ended; null = its default. Not every recognizer honours it. */
         silenceMs: Long? = null,
+        onSpeechEnd: () -> Unit = {},
         onMicReady: () -> Unit = {},
         onConfidence: (Float?) -> Unit = {},
         /** Called when the recognizer hears speech start. */
@@ -394,6 +395,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
                 override fun onEndOfSpeech() {
                     if (listening !== turn) return
                     _voiceState.value = VoiceState.PROCESSING
+                    onSpeechEnd()
                 }
 
                 override fun onError(error: Int) {

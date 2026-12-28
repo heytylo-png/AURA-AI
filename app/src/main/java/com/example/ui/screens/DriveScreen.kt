@@ -111,8 +111,27 @@ fun DriveScreen(viewModel: AuraViewModel) {
     var pending by remember { mutableStateOf<String?>(null) }
     var previousIds by remember { mutableStateOf(emptySet<Long>()) }
 
+    // Local timings only. No transcripts, audio, identifiers, files or analytics.
+    var timings by remember { mutableStateOf(false) }
+    var lastMark by remember { mutableStateOf(0L) }
+    var marks by remember { mutableStateOf(emptyList<String>()) }
+    fun mark(event: String) {
+        if (!timings || !talk) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        val delta = if (lastMark == 0L) "" else " +${now - lastMark}ms"
+        marks = (marks + (event + delta)).takeLast(4)
+        lastMark = now
+    }
+    var playing by remember { mutableStateOf(false) }
+    LaunchedEffect(voiceState) {
+        if (voiceState == VoiceState.SPEAKING) mark("Playback")
+        else if (playing) mark("Ended")
+        playing = voiceState == VoiceState.SPEAKING
+    }
+
     fun trackSubmission(words: String) {
         if (!talk) return
+        mark("Submit")
         previousIds = viewModel.chatMessages.value.map { it.id.toLong() }.toSet()
         partial = ""
         feedback = "Checking chat · $words"
@@ -130,6 +149,7 @@ fun DriveScreen(viewModel: AuraViewModel) {
                 }
             }
         }
+        mark(if (confirmed != null) "In chat" else "Unconfirmed")
         feedback = if (confirmed != null) "In chat · $words" else "Chat unconfirmed · $words"
         pending = null
     }
@@ -236,7 +256,11 @@ fun DriveScreen(viewModel: AuraViewModel) {
             (!cutIn && (viewModel.isGenerating.value || viewModel.driveBusy.value))) return@LaunchedEffect
         viewModel.voiceManager.startListening(
             handsFreeTalk = talk,
-            onMicReady = { micReady = true },
+            onMicReady = {
+                micReady = true
+                mark("Mic ready")
+            },
+            onSpeechEnd = { mark("Speech end") },
             onPartial = {
                 // Some recognizers emit words before onBeginningOfSpeech.
                 partial = it
@@ -245,10 +269,14 @@ fun DriveScreen(viewModel: AuraViewModel) {
             },
             onRecognitionIssue = { recognitionIssue(it) },
             silenceMs = silenceMs,
-            onSpeechStart = { speechStarted = true; micReady = true },
+            onSpeechStart = {
+                speechStarted = true
+                micReady = true
+            },
             onResult = { spoken ->
                 micReady = false
                 if (viewModel.driveMuted.value || viewModel.drivePushToTalk.value || (talk && !resumed)) return@startListening
+                mark("Final")
                 retryKey++
                 misses = 0
                 partial = ""
@@ -284,10 +312,13 @@ fun DriveScreen(viewModel: AuraViewModel) {
 
     // After something was heard: if no new speech starts within the grace window, send it all.
     LaunchedEffect(buffer, graceKey, talk, silenceMs) {
-        if (buffer.isEmpty()) return@LaunchedEffect
-        kotlinx.coroutines.delay(DriveListening.graceMs(buffer, silenceMs, talk))
-        if (!speechStarted && (!talk || resumed) && !viewModel.driveMuted.value &&
-            !viewModel.drivePushToTalk.value && buffer.isNotEmpty()) {
+        val waitingFor = buffer
+        val generation = graceKey
+        if (waitingFor.isEmpty()) return@LaunchedEffect
+        kotlinx.coroutines.delay(DriveListening.graceMs(waitingFor, silenceMs, talk))
+        // A final or a retry can arrive just before Compose cancels this timer.
+        if (DriveListening.canSubmit(waitingFor, buffer, generation == graceKey, speechStarted,
+                !talk || resumed, viewModel.driveMuted.value, viewModel.drivePushToTalk.value)) {
             viewModel.voiceManager.stopListening()
             send()
         }
@@ -337,8 +368,17 @@ fun DriveScreen(viewModel: AuraViewModel) {
         ) {
             Text(
                 (if (talk) "Talking with " else "Driving with ") + identity.name,
-                color = Color(0xFF9A9A9A), fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp)
+                color = Color(0xFF9A9A9A), fontSize = 16.sp,
+                modifier = Modifier.clickable(enabled = talk, onClickLabel = "Toggle local voice timings") {
+                    timings = !timings
+                    lastMark = 0L
+                    marks = emptyList()
+                }.padding(top = 8.dp)
             )
+            if (talk && timings) {
+                Text(marks.joinToString(" · ").ifEmpty { "Voice timings on · tap title to hide" },
+                    color = Color(0xFFB9A4FF), fontSize = 12.sp, maxLines = 2)
+            }
             if (talk) {
                 // Star herself, in the outfit she picked, as large as the space between the title and the buttons
                 // allows and pinned to its top: the status lines sit over her legs, so changing text never moves her.
