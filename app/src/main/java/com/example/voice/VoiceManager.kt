@@ -337,6 +337,9 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
         onError: (String) -> Unit = {},
         /** Silence (ms) the recognizer should wait before deciding speech ended; null = its default. Not every recognizer honours it. */
         silenceMs: Long? = null,
+        onSpeechEnd: () -> Unit = {},
+        onMicReady: () -> Unit = {},
+        onConfidence: (Float?) -> Unit = {},
         /** Called when the recognizer hears speech start. */
         onSpeechStart: () -> Unit = {},
         handsFreeTalk: Boolean = false,
@@ -376,6 +379,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
                 override fun onReadyForSpeech(params: Bundle?) {
                     if (listening !== turn) return
                     _voiceState.value = VoiceState.LISTENING
+                    onMicReady()
                 }
 
                 override fun onBeginningOfSpeech() {
@@ -391,6 +395,7 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
                 override fun onEndOfSpeech() {
                     if (listening !== turn) return
                     _voiceState.value = VoiceState.PROCESSING
+                    onSpeechEnd()
                 }
 
                 override fun onError(error: Int) {
@@ -415,6 +420,8 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
                     val spoken = matches?.firstOrNull()
                     if (!spoken.isNullOrBlank()) {
                         _recognizedText.value = spoken
+                        onConfidence(results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
+                            ?.firstOrNull()?.takeIf { it in 0f..1f })
                         onResult(spoken)
                     } else {
                         onRecognitionIssue("Empty transcript")

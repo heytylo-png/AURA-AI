@@ -3,6 +3,8 @@ package com.example.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,6 +23,9 @@ import com.example.apartment.ApartmentPrefs
 import com.example.apartment.NovaRelay
 import com.example.viewmodel.AuraViewModel
 import com.example.voice.VoiceState
+import com.example.voice.GroupHandoff
+import com.example.apartment.RecentScene
+import com.example.apartment.RoomEvent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -35,7 +40,7 @@ private class RoomSpeakers {
     private val nova = NovaRelay()
     private val star = ClaudeRelayProvider.create()
 
-    suspend fun reply(name: String, lines: List<RoomLine>, model: AuraViewModel): String {
+    suspend fun reply(name: String, lines: List<RoomLine>, model: AuraViewModel, scene: RoomEvent?): String {
         val instruction = "Group call with Star, Nova and the user. Speak as $name in one short sentence. " +
             "Respond to the last speaker or start a conversation. No speaker label.\n"
         // Nova accepts 600 characters. Keep complete speaker labels on recent turns.
@@ -50,11 +55,14 @@ private class RoomSpeakers {
         }
         val prompt = instruction + recent
         if (name == "Nova") {
-            val result = nova.ask(JSONObject().put("prompt", prompt).put("state", JSONObject()))
+            val state = JSONObject()
+            if (scene != null) state.put("activity", "Past event only: ${scene.description}")
+            val result = nova.ask(JSONObject().put("prompt", prompt).put("state", state))
             if (result.has("error")) error(result.getString("error"))
             return result.getString("text")
         }
-        val request = AiProviderRequest(prompt = prompt, identity = model.identity.value, talk = true)
+        val context = scene?.let { "Past apartment event (not live status): ${it.description}.\n" }.orEmpty()
+        val request = AiProviderRequest(prompt = context + prompt, identity = model.identity.value, talk = true)
         val event = star.generateStream(request).first {
             it is AiProviderEvent.Completed || it is AiProviderEvent.Error
         }
@@ -85,9 +93,17 @@ internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
     var limit by remember { mutableIntStateOf(3) }
     var requested by remember { mutableIntStateOf(0) }
     var next by remember { mutableStateOf("Nova") }
+    val handoff = remember { GroupHandoff() }
+    var opening by remember { mutableStateOf<Job?>(null) }
+    var autoResume by remember { mutableStateOf(false) }
+    val scene = remember { RecentScene.pending.take(android.os.SystemClock.elapsedRealtime()) }
+    var shareScene by remember { mutableStateOf(false) }
     val enabled = cloud && prefs.novaEnabled
 
     fun stop() {
+        handoff.cancel()
+        opening?.cancel()
+        opening = null
         current?.cancel()
         current = null
         listening = false
@@ -95,11 +111,11 @@ internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
         status = ""
     }
 
-    fun start() {
+    fun start(resumeRound: Boolean = false) {
         if (!enabled || current != null || listening) return
         if (draft.isNotBlank()) lines.add(RoomLine("User", draft.trim()))
         draft = ""
-        requested = 0
+        if (!resumeRound) requested = 0
         current = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 while (limit == 0 || requested < limit) {
@@ -107,7 +123,7 @@ internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
                     val name = next
                     status = "$name is thinking"
                     requested++
-                    val answer = speakers.reply(name, lines.toList(), model)
+                    val answer = speakers.reply(name, lines.toList(), model, scene.takeIf { shareScene })
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     lines.add(RoomLine(name, answer))
                     next = if (name == "Nova") "Star" else "Nova"
@@ -123,6 +139,7 @@ internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (failure: Exception) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 status = failure.message?.take(160) ?: "Round stopped"
             } finally {
                 if (current == coroutineContext[Job]) current = null
@@ -144,26 +161,34 @@ internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
                 Text("Group talk", style = MaterialTheme.typography.headlineSmall)
                 TextButton(onClick = { stop(); leave() }) { Text("Back to Talk") }
             }
-            Text(if (enabled) "Recent group messages go to OpenAI and Claude. Each reply can cost money. Leaving clears this screen."
-                else "Enable cloud chat and live Nova in apartment settings to use group talk.",
-                style = MaterialTheme.typography.bodySmall)
-            if (current == null && !listening) {
-                TextButton(onClick = { stop(); liveAudio = true }) { Text("Live audio test (experimental)") }
-            }
-            if (current == null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (count in listOf(3, 12, 0)) {
-                        FilterChip(
-                            selected = limit == count,
-                            onClick = { limit = count },
-                            label = { Text(if (count == 0) "Until stopped" else "$count replies") }
-                        )
+            Column(Modifier.fillMaxWidth().heightIn(max = 208.dp).verticalScroll(rememberScrollState())) {
+                Text(if (enabled) "Recent group messages go to OpenAI and Claude. Each reply can cost money. Leaving clears this screen."
+                    else "Enable cloud chat and live Nova in apartment settings to use group talk.",
+                    style = MaterialTheme.typography.bodySmall)
+                if (current == null && !listening) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (count in listOf(3, 12, 0)) {
+                            FilterChip(
+                                selected = limit == count,
+                                onClick = { limit = count },
+                                label = { Text(if (count == 0) "Until stopped" else "$count replies") }
+                            )
+                        }
                     }
+                    if (scene != null) {
+                        FilterChip(selected = shareScene, onClick = { shareScene = !shareScene },
+                            label = { Text("Share with both · ${scene.description}") })
+                    }
+                    if (limit != 0) {
+                        FilterChip(selected = autoResume, onClick = { autoResume = !autoResume },
+                            label = { Text("Auto-send Jump in · remaining replies only") })
+                    }
+                    TextButton(onClick = { stop(); liveAudio = true }) { Text("Live audio test (experimental)") }
                 }
-            }
-            if (limit == 0) {
-                Text("No reply limit. Paid requests continue until you stop, jump in or leave.",
-                    color = MaterialTheme.colorScheme.error)
+                if (limit == 0) {
+                    Text("No reply limit. Paid requests continue until you stop, jump in or leave.",
+                        color = MaterialTheme.colorScheme.error)
+                }
             }
             if (requested > 0) Text("Requests this run · $requested")
             LazyColumn(Modifier.weight(1f), state = scroll) {
@@ -183,25 +208,45 @@ internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
                     Button(enabled = enabled, onClick = { start() }) { Text(if (limit == 0) "Start continuous" else "Start") }
                 }
                 OutlinedButton(enabled = enabled && !listening, onClick = {
+                    val resume = current != null && autoResume && limit != 0
                     stop()
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                         status = "Allow microphone access or type your turn."
                         return@OutlinedButton
                     }
                     listening = true
-                    status = "Listening"
-                    voice.startListening(
-                        onResult = { words ->
-                            listening = false
-                            draft = words.take(400)
-                            status = "Check your words, then tap Start."
-                        },
-                        onError = { status = it },
-                        onEnded = {
-                            listening = false
-                            if (status == "Listening") status = "No words recognized"
-                        }
-                    )
+                    val token = handoff.open()
+                    status = "Opening mic…"
+                    opening = scope.launch {
+                        // Allow the speaker to drain before accepting an interruption.
+                        kotlinx.coroutines.delay(300)
+                        if (!handoff.owns(token)) return@launch
+                        var confidence: Float? = null
+                        voice.startListening(
+                            silenceMs = model.driveSilenceMs.value,
+                            onMicReady = { if (handoff.owns(token)) status = "Listening" },
+                            onConfidence = { confidence = it },
+                            onResult = { spoken ->
+                                if (handoff.finish(token)) {
+                                    listening = false
+                                    draft = spoken.take(400)
+                                    if (resume && model.cloudChatEnabled.value && prefs.novaEnabled &&
+                                        handoff.canResume(spoken, confidence, requested, limit)) {
+                                        start(resumeRound = true)
+                                    } else {
+                                        status = "Check your words, then tap Start for a new round."
+                                    }
+                                }
+                            },
+                            onError = { if (handoff.owns(token)) status = it },
+                            onEnded = {
+                                if (handoff.finish(token)) {
+                                    listening = false
+                                    if (status == "Listening" || status == "Opening mic…") status = "No words recognized"
+                                }
+                            }
+                        )
+                    }
                 }) { Text(if (current != null) "Jump in" else "Dictate") }
             }
         }

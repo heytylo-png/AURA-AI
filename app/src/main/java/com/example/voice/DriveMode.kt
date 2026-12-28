@@ -75,6 +75,12 @@ object DriveListening {
         return if (words(buffer) <= 2) TalkPacing.shortPauseMs(buffer, base, talk) else base
     }
 
+    fun canSubmit(
+        expected: String, actual: String, sameWindow: Boolean, speechStarted: Boolean,
+        active: Boolean, muted: Boolean, pushToTalk: Boolean
+    ): Boolean = active && !muted && !pushToTalk && !speechStarted &&
+        sameWindow && expected.isNotBlank() && actual == expected
+
     fun join(buffer: String, next: String): String =
         listOf(buffer.trim(), next.trim()).filter { it.isNotEmpty() }.joinToString(" ")
 }

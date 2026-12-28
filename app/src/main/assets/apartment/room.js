@@ -351,7 +351,11 @@
       });
       row(watching ? 'Stop music box scene' : 'The music box','music', () => {
         if (pipCorner.active) byId('pipBack').click();
+        const before = !!watching;
         choose('watchMusic');
+        if (navigation && before !== !!watching) {
+          navigation.postMessage(watching ? 'scene.music.start' : 'scene.music.stop');
+        }
         if (!watching) note(byId('watchNote').textContent);
       });
       row(pipCorner.active ? 'Leave Pip' : 'Visit Pip','pip', () => {

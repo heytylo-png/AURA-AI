@@ -130,7 +130,10 @@ internal class RoomBrowser(
         navigationPort = channel[0]
         channel[0].setWebMessageCallback(object : WebMessagePort.WebMessageCallback() {
             override fun onMessage(port: WebMessagePort, message: WebMessage) {
-                if (active(view)) RoomDestination.parse(message.data)?.let(::leave)
+                if (!active(view)) return
+                val destination = RoomDestination.parse(message.data)
+                if (destination != null) leave(destination)
+                else RecentScene.pending.record(message.data, android.os.SystemClock.elapsedRealtime())
             }
         })
         view.postWebMessage(WebMessage("aura.navigation.v1", arrayOf(channel[1])), Uri.parse(ORIGIN))
