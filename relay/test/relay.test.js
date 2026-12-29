@@ -41,7 +41,7 @@ async function makeToken(claims = {}, { kid = "k1", key = keyPair.privateKey, al
   return `${signingInput}.${b64url(new Uint8Array(sig))}`;
 }
 
-function setup({ upstream, speechUpstream, openaiUpstream } = {}) {
+function setup({ upstream, speechUpstream, openaiUpstream, xaiUpstream } = {}) {
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url: String(url), init });
@@ -57,6 +57,7 @@ function setup({ upstream, speechUpstream, openaiUpstream } = {}) {
       return upstream ? upstream(init) : new Response("event: message_stop\ndata: {}\n\n", { headers: { "content-type": "text/event-stream" } });
     }
     if (String(url).startsWith("https://api.openai.com/") && openaiUpstream) return openaiUpstream(String(url), init);
+    if (String(url) === "https://api.x.ai/v1/responses" && xaiUpstream) return xaiUpstream(init);
     throw new Error(`unexpected fetch ${url}`);
   };
   const handle = createHandler({ fetchImpl, now: () => NOW });
@@ -1942,6 +1943,52 @@ test("quick: the flag reaches Claude as the quick model and must be a boolean", 
   assert.equal(sent.model, "claude-haiku-5-5");
   const bad = await post(handle, env, { token, body: { messages: [{ role: "user", content: "hi" }], quick: "yes" } });
   assert.equal(bad.status, 400);
+});
+
+async function postGrok(handle, env, prompt = "Hello", token) {
+  return handle(new Request("https://relay.example/v1/grok", {
+    method: "POST", headers: { authorization: "Bearer " + (token ?? await makeToken()) },
+    body: JSON.stringify({ prompt, tools: [{}], model: "untrusted", state: { text: "private" } }),
+  }), env);
+}
+
+test("Grok uses the xAI account only, with no tools or raw reasoning", async () => {
+  const { handle, env, calls } = setup({ xaiUpstream: () => Response.json({
+    output: [{ type: "reasoning", text: "internal" }, { type: "message", role: "assistant", content: [{ type: "output_text", text: "Hello there." }] }],
+    usage: { input_tokens: 200, output_tokens: 40 },
+  }) });
+  const store = fakeStore();
+  const response = await postGrok(handle, { ...env, USAGE: store, XAI_API_KEY: "test-xai", ANTHROPIC_API_KEY: "" });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { text: "Hello there." });
+  const paid = calls.filter(c => !c.url.includes("googleapis.com"));
+  assert.equal(paid.length, 1);
+  assert.equal(paid[0].init.headers.authorization, "Bearer test-xai");
+  const sent = JSON.parse(paid[0].init.body);
+  assert.equal(sent.model, "grok-4.7");
+  assert.equal(sent.store, false);
+  assert.equal(sent.tools, undefined);
+  assert.equal(sent.input[1].content, "Hello");
+});
+
+test("Grok requires sign-in, allowlist, key, bounded text and budget, with no fallback", async () => {
+  const { handle, env, calls } = setup();
+  const ready = { ...env, XAI_API_KEY: "test-xai" };
+  assert.equal((await postGrok(handle, ready, "hello", "")).status, 401);
+  assert.equal((await postGrok(handle, ready, "hello", await makeToken({ sub: "other" }))).status, 403);
+  assert.equal((await postGrok(handle, env)).status, 503);
+  assert.equal((await postGrok(handle, { ...env, XAI_API_KEY: "not-set" })).status, 503);
+  assert.equal((await postGrok(handle, ready, " ")).status, 400);
+  assert.equal((await postGrok(handle, ready, "x".repeat(3201))).status, 413);
+  assert.equal((await postGrok(handle, { ...ready, CHAT_LIMITER: { limit: async () => ({ success: false }) } })).status, 429);
+  assert.equal(calls.filter(c => !c.url.includes("googleapis.com")).length, 0);
+});
+
+test("xAI errors are redacted", async () => {
+  const { handle, env } = setup({ xaiUpstream: () => new Response("sensitive provider error", { status: 401 }) });
+  const res = await postGrok(handle, { ...env, XAI_API_KEY: "test-xai" });
+  assert.equal(res.status, 502);
+  assert.ok(!(await res.text()).includes("sensitive"));
 });
 
 const novaBody = { prompt: "What are you doing?", state: { room: "Living room", held: "notebook", reading: true } };

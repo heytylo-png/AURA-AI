@@ -12,7 +12,6 @@ object SpotifyAuth {
     const val REDIRECT_URI = "aura-spotify://callback"
     const val SCHEME = "aura-spotify"
     val SCOPES = listOf(
-        "user-modify-playback-state", "user-read-playback-state",
         "playlist-modify-private", "playlist-modify-public", "playlist-read-private"
     )
 

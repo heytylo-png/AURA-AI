@@ -19,7 +19,7 @@ internal class GroupThread(context: Context) {
                 for (i in 0 until items.length()) {
                     val item = items.getJSONArray(i)
                     val name = item.getString(0)
-                    if (name == "User" || name in GroupMembers.all) add(RoomLine(
+                    if (name == "User" || name == "Claude" || name in GroupMembers.all) add(RoomLine(
                         name, item.getString(1), item.optString(2), item.optString(3)
                     ))
                 }
@@ -34,7 +34,7 @@ internal class GroupThread(context: Context) {
     }
 
     fun readMembers() = GroupMembers.all.filter { it in prefs.getStringSet("members", null).orEmpty() }
-        .takeIf { it.size >= 2 } ?: GroupMembers.original
+        .ifEmpty { GroupMembers.original }
     fun members(names: List<String>) = prefs.edit().putStringSet("members", names.toSet()).apply()
     fun note(who: String) = prefs.getString("note_$who", "").orEmpty()
     fun note(who: String, text: String) = prefs.edit().putString("note_$who", text.trim().take(120)).apply()
@@ -43,14 +43,14 @@ internal class GroupThread(context: Context) {
         set(value) { prefs.edit().putBoolean("paced", value).apply() }
 
     fun clear() {
-        val edit = prefs.edit().remove("messages")
+        val edit = prefs.edit().remove("messages").remove("note_Claude")
         GroupMembers.all.forEach { edit.remove("note_$it") }
         edit.apply()
     }
 }
 
 internal object GroupTurns {
-    private val mention = Regex("""(?<![\w@])@(Starai|Star|Nova|Claude)\b""", RegexOption.IGNORE_CASE)
+    private val mention = Regex("""(?<![\w@])@(Starai|Star|Nova|Grok)\b""", RegexOption.IGNORE_CASE)
     fun addressed(text: String) = mention.findAll(text).map {
         GroupMembers.canonical(it.groupValues[1])
     }.distinct().toList()
@@ -58,7 +58,7 @@ internal object GroupTurns {
     fun other(name: String) = if (name == "Star") "Nova" else "Star"
 
     // Addressing someone aloud is a lead cue. Only an explicit @ makes a solo round.
-    private val named = Regex("""^\s*(?:hey\s+)?(starai|star|nova|claude)(?:[,:!?]|\s+(?:can|could|would|do|what|why|how)\b)""", RegexOption.IGNORE_CASE)
+    private val named = Regex("""^\s*(?:hey\s+)?(starai|star|nova|grok)(?:[,:!?]|\s+(?:can|could|would|do|what|why|how)\b)""", RegexOption.IGNORE_CASE)
     fun lead(text: String): String? = named.find(text)?.groupValues?.get(1)?.let {
         GroupMembers.canonical(it)
     }
@@ -71,7 +71,8 @@ internal object GroupTurns {
 
     fun plan(text: String, previous: String?, limit: Int, attachment: Boolean,
              members: List<String> = GroupMembers.original, replyingTo: String? = null): List<String> {
-        if (members.isEmpty() || (attachment && "Star" !in members)) return emptyList()
+        if (Regex("""(?i)(?<![\w@])@claude\b""").containsMatchIn(text)) return emptyList()
+        if (members.size < 2 || (attachment && "Star" !in members)) return emptyList()
         val direct = addressed(text)
         if (!members.containsAll(direct)) return emptyList()
         val lead = when {
@@ -91,7 +92,7 @@ internal object GroupTurns {
     fun ideas(last: RoomLine?, members: List<String> = GroupMembers.original): List<String> = when {
         last == null -> listOf("What’s happening in the apartment?", "Who moved the music box?", "Let’s plan something together.")
         last.speaker == "User" -> listOf("What do you think?", "Any other ideas?")
-        else -> listOf("@"+members.first { it != last.speaker }+", what’s your take?", "@"+last.speaker.takeIf { it in members }.orEmpty().ifEmpty { members.first() }+", tell me more.", "How would you work that out?")
+        else -> listOf("@"+(members.firstOrNull { it != last.speaker } ?: members.first())+", what’s your take?", "@"+last.speaker.takeIf { it in members }.orEmpty().ifEmpty { members.first() }+", tell me more.", "How would you work that out?")
     }
 }
 

@@ -32,12 +32,14 @@ class GroupTurnsTest {
     }
 
     @Test fun optionalGuestRespectsMentionsAndBudget() {
-        assertTrue(GroupTurns.plan("@Claude", null, 2, false).isEmpty())
-        assertEquals(listOf("Claude"), GroupTurns.plan("@claude hi", null, 4, false, GroupMembers.all))
+        assertTrue(GroupTurns.plan("@Claude", null, 2, false, GroupMembers.all).isEmpty())
+        assertTrue(GroupTurns.plan("Hi", null, 2, false, listOf("Star")).isEmpty())
+        assertTrue(GroupTurns.plan("@Grok", null, 2, false).isEmpty())
+        assertEquals(listOf("Grok"), GroupTurns.plan("@grok hi", null, 4, false, GroupMembers.all))
         assertEquals(listOf("Star", "Nova"), GroupTurns.plan("", null, 2, false, GroupMembers.all))
-        assertEquals(listOf("Claude", "Star"), GroupTurns.plan("", "Nova", 2, false, GroupMembers.all))
-        assertEquals(listOf("Claude","Nova"), GroupTurns.plan("", null, 2, false, listOf("Nova","Claude"), "Claude"))
-        assertTrue(GroupTurns.plan("", null, 2, true, listOf("Nova","Claude")).isEmpty())
+        assertEquals(listOf("Grok", "Star"), GroupTurns.plan("", "Nova", 2, false, GroupMembers.all))
+        assertEquals(listOf("Grok","Nova"), GroupTurns.plan("", null, 2, false, listOf("Nova","Grok"), "Grok"))
+        assertTrue(GroupTurns.plan("", null, 2, true, listOf("Nova","Grok")).isEmpty())
     }
 
     @Test fun quoteAndNoteGoToPromptButReactionDoesNot() {
@@ -58,6 +60,6 @@ class GroupTurnsTest {
 
     @Test fun pacingIsBoundedAndDifferentPerMember() {
         assertEquals(3, GroupMembers.all.map { GroupMembers.pause(it, 10) }.distinct().size)
-        assertTrue(GroupMembers.pause("Claude", 1000) < 1000L)
+        assertTrue(GroupMembers.pause("Grok", 1000) < 1000L)
     }
 }

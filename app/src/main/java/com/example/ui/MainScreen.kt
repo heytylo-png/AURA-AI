@@ -74,14 +74,14 @@ private fun MainScreenContent(viewModel: AuraViewModel) {
 
     val driving by viewModel.driveMode.collectAsState()
     if (driving) {
-        com.example.ui.screens.DriveScreen(viewModel)
+        com.example.ui.screens.HandsFreeTalkScreen(viewModel)
         return
     }
     val driveSummary by viewModel.driveSummary.collectAsState()
     driveSummary?.let { summary ->
         androidx.compose.material3.AlertDialog(
             onDismissRequest = viewModel::clearDriveSummary,
-            title = { Text("Drive ended") },
+            title = { Text("Talk ended") },
             text = { Text(summary) },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {

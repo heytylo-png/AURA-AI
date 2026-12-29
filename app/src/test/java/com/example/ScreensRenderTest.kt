@@ -118,6 +118,13 @@ class ScreensRenderTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val thread = com.example.ui.screens.GroupThread(app)
         thread.clear()
+        thread.members(listOf("Star", "Nova", "Claude"))
+        thread.note("Claude", "old guest")
+        assertEquals(listOf("Star", "Nova"), thread.readMembers())
+        assertEquals("", thread.note("Grok"))
+        thread.save(listOf(com.example.ui.screens.RoomLine("Claude", "Old reply")))
+        assertEquals("Claude", thread.read().single().speaker)
+        thread.clear()
         val model = AuraViewModel(app)
         rule.setContent { AuraTheme(darkTheme = true) { MainScreen(viewModel = model) } }
         rule.runOnUiThread { model.setSelectedTab(com.example.ui.AuraTabs.STAR) }
@@ -141,9 +148,9 @@ class ScreensRenderTest {
         rule.onNodeWithText("😂").performClick()
         assertEquals("😂", thread.read()[1].reaction)
         rule.onNodeWithTag("group_members").performClick()
-        rule.onNodeWithTag("include_Claude").performClick()
+        rule.onNodeWithTag("include_Grok").performClick()
         rule.onNodeWithText("Done").performClick()
-        assertTrue("Claude" in thread.readMembers())
+        assertTrue("Grok" in thread.readMembers())
         rule.onNodeWithText("I moved it six inches.").performClick()
         rule.onNodeWithText("Reply to this message").performClick()
         thread.note("Star", "A note for Star")
@@ -166,23 +173,24 @@ class ScreensRenderTest {
         screens.forEach { (tab, name) ->
             rule.runOnUiThread { viewModel.setSelectedTab(tab) }
             rule.onNodeWithTag("bottom_nav_bar").assertExists()
+            if (name == "chat") rule.onNodeWithTag("start_drive_button").assertDoesNotExist()
             capture(name)
         }
         rule.runOnUiThread { viewModel.setShowSettings(true) }
         capture("settings")
     }
 
-    @Test fun driveScreenMutesAndSwitchesToPushToTalk() {
+    @Test fun handsFreeTalkMutesAndSwitchesToPushToTalk() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
         app.getSharedPreferences("aura_drive", android.content.Context.MODE_PRIVATE).edit().clear().commit()
         seed(app)
         val viewModel = AuraViewModel(app)
         rule.setContent { AuraTheme(darkTheme = true) { MainScreen(viewModel = viewModel) } }
-        rule.runOnUiThread { viewModel.startDrive() }
+        rule.runOnUiThread { viewModel.startTalk() }
         rule.waitUntil(5_000) { viewModel.driveMode.value }
-        rule.onNodeWithTag("drive_screen").assertExists()
-        capture("drive")
+        rule.onNodeWithTag("talk_screen").assertExists()
+        capture("talk")
 
         rule.onNodeWithTag("drive_mute").performClick()
         rule.waitForIdle()
@@ -190,7 +198,7 @@ class ScreensRenderTest {
         rule.onNodeWithTag("drive_status").assertTextEquals("Muted")
         // Muting is remembered for later drives.
         assertTrue(app.getSharedPreferences("aura_drive", android.content.Context.MODE_PRIVATE).getBoolean("muted", false))
-        capture("drive_muted")
+        capture("talk_muted")
 
         rule.runOnUiThread { viewModel.setDrivePushToTalk(true) }
         rule.waitForIdle()
@@ -211,6 +219,6 @@ class ScreensRenderTest {
         assertTrue("end-of-drive work finished", ending?.isCompleted ?: true)
         rule.waitForIdle()
         assertTrue(!viewModel.driveMode.value)
-        assertEquals(1, viewModel.selectedTab.value)
+        assertEquals(com.example.ui.AuraTabs.STAR, viewModel.selectedTab.value)
     }
 }

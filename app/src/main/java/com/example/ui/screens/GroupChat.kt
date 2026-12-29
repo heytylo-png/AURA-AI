@@ -82,7 +82,7 @@ private fun Bubble(line: RoomLine, faces: Map<String, android.graphics.Bitmap?>,
         }
         Column(Modifier.fillMaxWidth(if (user) .82f else .91f), horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
             if (!user) Text(line.speaker, color = groupColor(line.speaker), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Surface(onClick = open, enabled = enabled, color = when { user -> gold; star -> Color(0xFF302B2A); line.speaker == "Claude" -> Color(0xFF3C2826); else -> Color(0xFF2C263A) },
+            Surface(onClick = open, enabled = enabled, color = when { user -> gold; star -> Color(0xFF302B2A); line.speaker == "Grok" || line.speaker == "Claude" -> Color(0xFF3C2826); else -> Color(0xFF2C263A) },
                 shape = RoundedCornerShape(if (user) 18.dp else 4.dp, if (user) 4.dp else 18.dp, 18.dp, 18.dp)) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     if (line.quote.isNotBlank()) Text("↳ " + line.quote, color = if (user) Color(0xFF644417) else mutedInk,
@@ -116,7 +116,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     var share by remember { mutableStateOf(false) }
     val prefs = remember { ApartmentPrefs(context) }
     val cloud by model.cloudChatEnabled.collectAsState()
-    val enabled = cloud && ("Nova" !in members || prefs.novaEnabled)
+    val enabled = members.size >= 2 && cloud && ("Nova" !in members || prefs.novaEnabled)
     val speakers = remember { RoomSpeakers() }
     val scope = rememberCoroutineScope()
     val voice = model.voiceManager
@@ -174,7 +174,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         val selected = target.takeUnless { continueRound }
         val plan = GroupTurns.plan(text, lines.lastOrNull { it.speaker != "User" }?.speaker, replies, uri != null, members, selected?.speaker)
         if (plan.isEmpty()) {
-            status = "Add the mentioned speaker in Members first."
+            status = "That speaker isn’t in this group. Check Members."
             return
         }
         ideas = false
@@ -209,7 +209,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     append(RoomLine(name, result))
                     if (aloud) {
                         status = "$name is speaking…"
-                        check(voice.speak(result, when (name) { "Nova" -> 1.14f; "Claude" -> 1.03f; else -> .94f }))
+                        check(voice.speak(result, when (name) { "Nova" -> 1.14f; "Grok" -> 1.03f; else -> .94f }))
                         withTimeoutOrNull(60000L) { voice.voiceState.first { it == VoiceState.IDLE } }
                             ?: error("Playback timed out")
                     }
@@ -218,6 +218,9 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                 status = ""
             } catch (cancel: CancellationException) {
                 throw cancel
+            } catch (failure: GrokUnavailable) {
+                ensureActive()
+                status = failure.message.orEmpty()
             } catch (_: Exception) {
                 ensureActive()
                 voice.stopSpeaking()
@@ -272,7 +275,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         }
         HorizontalDivider(color = Color.White.copy(.09f))
         if (!enabled) {
-            Text("To send, enable cloud chat and, if Nova is here, enable live Nova in Apartment settings.", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = gold, fontSize = 13.sp)
+            Text(if (members.size < 2) "Tap the avatar above to choose another member." else "Enable cloud chat and, for Nova, live Nova in Apartment settings.", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = gold, fontSize = 13.sp)
         }
         if (lines.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -284,7 +287,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                 Spacer(Modifier.height(20.dp))
                 Text("Start a conversation or tap a name to ask just one person.", color = mutedInk, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(12.dp))
-                Text("Recent group messages go to Claude and OpenAI. Replies may cost money. Private chats stay separate.",
+                Text("Members receive recent lines via Anthropic, OpenAI or xAI. Replies may cost money. Private chats stay separate.",
                     color = mutedInk, textAlign = TextAlign.Center, fontSize = 13.sp, lineHeight = 18.sp)
             }
         } else {
@@ -313,7 +316,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (name in members) {
                     SuggestionChip(onClick = {
-                        val body = draft.replace(Regex("^@(Starai|Star|Nova|Claude)\\b\\s*"), "")
+                        val body = draft.replace(Regex("^@(Starai|Star|Nova|Grok)\\b\\s*"), "")
                         if (body.length + name.length + 2 <= 370) draft = "@$name $body" else status = "Shorten the draft to add a mention."
                     }, label = { Text("@$name", color = groupColor(name)) })
                 }
@@ -369,7 +372,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             if (scene != null) FilterChip(selected = share, onClick = { share = !share },
                 label = { Text("Share past event · ${scene.description}") })
             Spacer(Modifier.height(12.dp))
-            Text("The last 200 messages stay on this phone. Recent lines can go to Claude and OpenAI. Files aren’t kept in this thread.", fontSize = 14.sp)
+            Text("The last 200 messages stay on this phone. Recent lines can go to Anthropic, OpenAI or xAI. Files aren’t kept in this thread.", fontSize = 14.sp)
             TextButton(onClick = { settings = false; confirm = true }) { Text("Clear group history", color = MaterialTheme.colorScheme.error) }
         }
     }, confirmButton = { TextButton(onClick = { settings = false }) { Text("Done") } })
@@ -408,7 +411,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                         Spacer(Modifier.width(8.dp))
                         Column {
                             Text(name, fontWeight = FontWeight.Bold)
-                            Text(if (name == "Nova") "OpenAI" else "Anthropic", fontSize = 12.sp)
+                            Text(when (name) { "Nova" -> "OpenAI"; "Grok" -> "xAI"; else -> "Anthropic" }, fontSize = 12.sp)
                         }
                     }
                     Switch(checked = included, enabled = !included || members.size > 2,
@@ -419,7 +422,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                         })
                 }
             }
-            Text("New members can receive recent group messages. Only Star views attachments. Tap a bubble to react, reply or save a note.", fontSize = 13.sp)
+            Text("Enabling Grok shares recent group messages with xAI on its turns. API charges may apply. Only Star views attachments. Tap a bubble to react, reply or save a note.", fontSize = 13.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Character pacing", Modifier.weight(1f))
                 Switch(checked = paced, onCheckedChange = { paced = it; thread.paced = it })

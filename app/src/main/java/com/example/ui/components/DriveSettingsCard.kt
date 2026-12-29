@@ -29,7 +29,7 @@ import com.example.ui.theme.auraSwitchColors
 import com.example.viewmodel.AuraViewModel
 import com.example.voice.DriveListening
 
-/** Settings for drive mode's mic: how long a pause ends a message, and push-to-talk. */
+/** Settings for hands-free Talk's mic: how long a pause ends a message, and push-to-talk. */
 @Composable
 fun DriveSettingsCard(viewModel: AuraViewModel) {
     val silenceMs by viewModel.driveSilenceMs.collectAsState()
@@ -41,10 +41,10 @@ fun DriveSettingsCard(viewModel: AuraViewModel) {
         modifier = Modifier.fillMaxWidth().testTag("drive_settings_card")
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text("Drive mode", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text("Hands-free Talk", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(2.dp))
             Text(
-                "Start a drive with the car button in the chat. Mute closes the mic completely until you unmute.",
+                "Start hands-free Talk on the Star screen. Mute closes the mic completely until you unmute.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -68,7 +68,7 @@ fun DriveSettingsCard(viewModel: AuraViewModel) {
                 Column(Modifier.weight(1f).padding(end = 12.dp)) {
                     Text("Push-to-talk", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
                     Text(
-                        "Hold the big button to talk; releasing it sends. Also switchable on the drive screen (long-press).",
+                        "Hold the button to speak and release to send. Long-press to switch modes.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

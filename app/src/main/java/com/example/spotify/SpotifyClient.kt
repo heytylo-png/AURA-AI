@@ -170,7 +170,7 @@ class SpotifyClient(
             pages++
         }
         val body = JSONObject().put("name", PLAYLIST_NAME).put("public", false)
-            .put("description", "Songs picked together on drives, made by Aura.").toString()
+            .put("description", "Songs picked together in Aura.").toString()
         var r = api("POST", "/v1/me/playlists", body.toRequestBody(JSON))
         if (!r.ok && r.code != 401 && r.code != 429) {
             // Older API: playlists are created under the user's ID.

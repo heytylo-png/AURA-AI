@@ -37,6 +37,7 @@
 import { MEDIA_TOOLS, MEDIA_PATHS, MediaError, handleMedia, mediaConfigured } from "./media.js";
 import { keyRejectedMessage } from "./keys.js";
 import { handleListen } from "./listen.js";
+import { askGrok } from "./grok.js";
 import { askNova } from "./nova.js";
 import { askNovaAudio, readLimitedJson, validateAudioTurn, validateStarSpeech, speakStarPcm, LIVE_AUDIO_COST_ESTIMATE } from "./live-audio.js";
 import { addSpend, claudeCostUsd, mediaCostUsd, speechCostUsd, spendLimitMessage, spendLimitUsd, spentTodayUsd, withinSpendLimit } from "./spend.js";
@@ -321,7 +322,7 @@ export const PROPOSAL_TOOLS = [
   {
     name: "propose_song",
     description:
-      "Suggest a song for the shared Spotify playlist the user and you build together (mostly on drives): its title " +
+      "Suggest a song for the shared Spotify playlist the user and you build together: its title " +
       "and artist. Suggest a real, existing song. The user approves or dismisses it later in the app; only approved " +
       "songs are added.",
     input_schema: {
@@ -973,11 +974,12 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         limits: Boolean(env.USAGE),
       });
     }
+    const isGrok = url.pathname === "/v1/grok";
     const isNova = url.pathname === "/v1/nova";
     const isLiveAudio = ["/v1/live-audio/nova", "/v1/live-audio/star-speech", "/v1/live-audio/status"].includes(url.pathname);
     const isListen = url.pathname === "/v1/listen";
     const isMedia = MEDIA_PATHS.includes(url.pathname) || isListen;
-    if (url.pathname !== "/v1/chat" && url.pathname !== "/v1/speak" && url.pathname !== "/v1/usage" && !isNova && !isMedia && !isLiveAudio) {
+    if (url.pathname !== "/v1/chat" && url.pathname !== "/v1/speak" && url.pathname !== "/v1/usage" && !isNova && !isGrok && !isMedia && !isLiveAudio) {
       return json(404, { error: { type: "not_found", message: "Not found." } });
     }
     if (request.method !== "POST" && !isMedia && !isLiveAudio && url.pathname !== "/v1/usage") return json(405, { error: { type: "method_not_allowed", message: "Use POST." } });
@@ -1174,8 +1176,11 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
     }
 
     try {
-      if (!isNova && !configured) throw new RelayError(503, "relay_not_configured", "The relay is missing its Anthropic key or Firebase project setting.");
+      if (!isNova && !isGrok && !configured) throw new RelayError(503, "relay_not_configured", "The relay is missing its Anthropic key or Firebase project setting.");
       const uid = await authorize();
+      if (isGrok && (!env.XAI_API_KEY?.trim() || env.XAI_API_KEY === "not-set")) {
+        throw new RelayError(503, "grok_not_configured", "Grok requires an xAI key on the relay.");
+      }
       if (isNova && !mediaConfigured(env)) throw new RelayError(503, "nova_not_configured", "The relay needs an OpenAI key for Nova.");
       await checkLimit(env.CHAT_LIMITER, uid, "chat", Number(env.DAILY_CHAT_LIMIT) || DEFAULT_DAILY_CHAT_LIMIT);
 
@@ -1184,6 +1189,12 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         body = await request.json();
       } catch {
         throw new RelayError(400, "invalid_request", "Body must be valid JSON.");
+      }
+      if (isGrok) {
+        return json(200, await askGrok({
+          body, env, fetchImpl, signal: request.signal,
+          recordSpend: usd => addSpend(env.USAGE, uid, usd, now()),
+        }));
       }
       if (isNova) {
         return json(200, await askNova({
@@ -1320,7 +1331,7 @@ export function createHandler({ fetchImpl = (...a) => fetch(...a), now = () => D
         callModel: (messages, { offerRead }) => callAnthropic(messages, chatTools(chat, env, { offerRead: offerRead && chat.notebook.length > 0 })),
       }), { status: 200, headers: sseHeaders });
     } catch (e) {
-      if (e instanceof RelayError || (isNova && e instanceof MediaError)) return errorResponse(e);
+      if (e instanceof RelayError || ((isNova || isGrok) && e instanceof MediaError)) return errorResponse(e);
       return errorResponse(new RelayError(500, "relay_error", "The relay failed unexpectedly."));
     }
   };
