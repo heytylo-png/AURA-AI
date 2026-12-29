@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertTextEquals
@@ -110,6 +111,34 @@ class ScreensRenderTest {
             y += 7
         }
         assertTrue("$name drew only ${colours.size} colours", colours.size > 20)
+    }
+
+    @Test fun groupRoomOpensFromStarAndRestoresOnlyGroupMessages() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val thread = com.example.ui.screens.GroupThread(app)
+        thread.clear()
+        val model = AuraViewModel(app)
+        rule.setContent { AuraTheme(darkTheme = true) { MainScreen(viewModel = model) } }
+        rule.runOnUiThread { model.setSelectedTab(com.example.ui.AuraTabs.STAR) }
+        rule.onNodeWithTag("star_group_chat").performClick()
+        rule.onNodeWithTag("group_room").assertExists()
+        capture("group_empty")
+        rule.onNodeWithTag("group_back").performClick()
+        val messages = listOf(
+            com.example.ui.screens.RoomLine("User", "Who moved the music box?"),
+            com.example.ui.screens.RoomLine("Star", "Nova. Obviously."),
+            com.example.ui.screens.RoomLine("Nova", "I moved it six inches."),
+            com.example.ui.screens.RoomLine("Star", "Six inches from where I put it.")
+        )
+        thread.save(messages)
+        assertEquals(messages, thread.read())
+        rule.onNodeWithTag("star_group_chat").performClick()
+        capture("group_chat")
+        rule.onNodeWithTag("group_options").performClick()
+        rule.onNodeWithText("Clear group history").performClick()
+        rule.onNodeWithText("Clear").performClick()
+        rule.waitForIdle()
+        assertTrue(thread.read().isEmpty())
     }
 
     @Test fun everyMainScreenDraws() {

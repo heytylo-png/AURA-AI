@@ -34,14 +34,17 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
-private data class RoomLine(val speaker: String, val words: String)
+internal data class RoomLine(val speaker: String, val words: String)
 
-private class RoomSpeakers {
+internal class RoomSpeakers {
     private val nova = NovaRelay()
     private val star = ClaudeRelayProvider.create()
 
-    suspend fun reply(name: String, lines: List<RoomLine>, model: AuraViewModel, scene: RoomEvent?): String {
-        val instruction = "Group call with Star, Nova and the user. Speak as $name in one short sentence. " +
+    suspend fun reply(name: String, lines: List<RoomLine>, model: AuraViewModel, scene: RoomEvent?, media: GroupMedia? = null, groupChat: Boolean = false): String {
+        val instruction = if (groupChat) {
+            "Group chat with Star, Nova and User. Reply as $name to the latest line. " +
+                "Use one short sentence, no label. Name the other character if asking them a question.\n"
+        } else "Group call with Star, Nova and the user. Speak as $name in one short sentence. " +
             "Respond to the last speaker or start a conversation. No speaker label.\n"
         // Nova accepts 600 characters. Keep complete speaker labels on recent turns.
         var recent = ""
@@ -62,7 +65,8 @@ private class RoomSpeakers {
             return result.getString("text")
         }
         val context = scene?.let { "Past apartment event (not live status): ${it.description}.\n" }.orEmpty()
-        val request = AiProviderRequest(prompt = context + prompt, identity = model.identity.value, talk = true)
+        val request = AiProviderRequest(prompt = context + prompt, identity = model.identity.value, talk = true,
+            images = media?.images.orEmpty(), videoFrames = media?.frames ?: 0, attachmentNote = media?.note)
         val event = star.generateStream(request).first {
             it is AiProviderEvent.Completed || it is AiProviderEvent.Error
         }
