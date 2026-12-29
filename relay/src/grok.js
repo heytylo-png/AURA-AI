@@ -27,7 +27,8 @@ export async function askGrok({ body, env, fetchImpl, signal, recordSpend }) {
   let response;
   try {
     response = await fetchImpl("https://api.x.ai/v1/responses", {
-      method: "POST", signal, redirect: "error",
+      // The pinned Workers runtime rejects the "error" mode before sending.
+      method: "POST", signal, redirect: "manual",
       headers: { authorization: "Bearer " + env.XAI_API_KEY.trim(), "content-type": "application/json" },
       body: JSON.stringify({
         model: "grok-4.7", store: false, max_output_tokens: 640, reasoning: { effort: "low" },
@@ -38,6 +39,10 @@ export async function askGrok({ body, env, fetchImpl, signal, recordSpend }) {
       }),
     });
   } catch {
+    throw new MediaError(502, "xai_transport", "Could not reach xAI.");
+  }
+  // Never forward credentials or process a redirect body as a reply.
+  if (response.status >= 300 && response.status < 400) {
     throw new MediaError(502, "xai_transport", "Could not reach xAI.");
   }
   if (!response.ok) throw await grokFailure(response);
