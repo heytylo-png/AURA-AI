@@ -20,6 +20,12 @@ class GroupTurnsTest {
         assertEquals(4, GroupTurns.plan("", null, 900, false).size)
         assertEquals(listOf("Star","Nova"), GroupTurns.plan("@Nova", "Star", 2, true))
     }
+    @Test fun voiceCuesAndDirectQuestionsYieldTheFloor() {
+        assertEquals(listOf("Nova", "Star"), GroupTurns.plan("Hey Nova, what happened?", null, 2, false))
+        assertTrue(GroupTurns.waitForUser("What do you think?"))
+        assertFalse(GroupTurns.waitForUser("Nova, what do you think?"))
+        assertFalse(GroupTurns.waitForUser("What about you, @Star?"))
+    }
     @Test fun ideasCanInviteAnotherSpeaker() {
         assertTrue(GroupTurns.ideas(RoomLine("Star", "Hi")).first().startsWith("@Nova"))
     }

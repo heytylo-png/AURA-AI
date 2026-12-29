@@ -42,12 +42,24 @@ internal object GroupTurns {
 
     fun other(name: String) = if (name == "Star") "Nova" else "Star"
 
+    // Addressing someone aloud is a lead cue. Only an explicit @ makes a solo round.
+    private val named = Regex("""^\s*(?:hey\s+)?(starai|star|nova)(?:[,:!?]|\s+(?:can|could|would|do|what|why|how)\b)""", RegexOption.IGNORE_CASE)
+    fun lead(text: String): String? = named.find(text)?.groupValues?.get(1)?.let {
+        if (it.equals("Nova", true)) "Nova" else "Star"
+    }
+
+    fun waitForUser(reply: String): Boolean {
+        val end = reply.trimEnd()
+        return end.endsWith("?") && lead(end) == null && addressed(end).isEmpty() &&
+            Regex("""\b(what about you|your turn|how about you|do you want|would you like|what do you think)\b""", RegexOption.IGNORE_CASE).containsMatchIn(end)
+    }
+
     fun plan(text: String, previous: String?, limit: Int, attachment: Boolean): List<String> {
         val direct = addressed(text)
         val lead = when {
             attachment -> "Star"
             direct.isNotEmpty() -> direct.first()
-            else -> other(previous ?: "Nova")
+            else -> lead(text) ?: other(previous ?: "Nova")
         }
         val count = if (!attachment && direct.size == 1) 1 else limit.coerceIn(1, 4)
         return List(count) { if (it % 2 == 0) lead else other(lead) }

@@ -119,7 +119,10 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     val busy = job != null || listening
     val scroll = rememberLazyListState()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) media = uri
+        if (uri != null) {
+            video = model.isVideo(uri)
+            media = uri
+        }
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         status = if (granted) "Tap the mic to dictate." else "Mic unavailable. You can still type."
@@ -175,7 +178,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     ensureActive()
                     check(model.cloudChatEnabled.value && prefs.novaEnabled)
                     status = "$name is typing…  ·  ${index + 1}/${plan.size}"
-                    val result = speakers.reply(name, lines, model, scene.takeIf { share }, attachment.takeIf { index == 0 })
+                    val result = speakers.reply(name, lines, model, scene.takeIf { share }, attachment.takeIf { index == 0 }, groupChat = true)
                     ensureActive()
                     check(model.cloudChatEnabled.value && prefs.novaEnabled)
                     append(RoomLine(name, result))
@@ -185,6 +188,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                         withTimeoutOrNull(60000L) { voice.voiceState.first { it == VoiceState.IDLE } }
                             ?: error("Playback timed out")
                     }
+                    if (GroupTurns.waitForUser(result)) break
                 }
                 status = ""
             } catch (cancel: CancellationException) {
@@ -231,7 +235,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
                 Text("Star & Nova", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 18.sp)
-                Text("Group chat · $replies " + if (replies == 1) "reply" else "replies", color = mutedInk, fontSize = 12.sp)
+                Text("Group · up to $replies " + if (replies == 1) "reply" else "replies", color = mutedInk, fontSize = 12.sp)
             }
             IconToggleButton(checked = aloud, enabled = !busy, onCheckedChange = { aloud = it }) {
                 Icon(if (aloud) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Read replies aloud", tint = if (aloud) gold else mutedInk)
@@ -242,7 +246,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         }
         HorizontalDivider(color = Color.White.copy(.09f))
         if (!enabled) {
-            Text("Enable cloud chat and live Nova in Apartment settings to send.", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = gold, fontSize = 13.sp)
+            Text("To send, turn on cloud chat and enable live Nova in Apartment settings.", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = gold, fontSize = 13.sp)
         }
         if (lines.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -276,11 +280,11 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (name in listOf("Star", "Nova")) {
                     SuggestionChip(onClick = {
-                        val body = draft.replace(Regex("^@(Star|Nova)\\s*"), "")
-                        if (body.length <= 364) draft = "@$name $body"
+                        val body = draft.replace(Regex("^@(Starai|Star|Nova)\\b\\s*"), "")
+                        if (body.length <= 364) draft = "@$name $body" else status = "Shorten the draft to add a mention."
                     }, label = { Text("@$name", color = if (name == "Star") gold else lilac) })
                 }
-                SuggestionChip(onClick = { ideas = true }, label = { Text("Ideas", color = Color.White) },
+                if (draft.isBlank()) SuggestionChip(onClick = { ideas = true }, label = { Text("Ideas", color = Color.White) },
                     icon = { Icon(Icons.Default.AutoAwesome, null, tint = gold, modifier = Modifier.size(16.dp)) })
                 if (lines.isNotEmpty() && draft.isBlank() && media == null) {
                     SuggestionChip(onClick = { send(true) }, enabled = enabled, label = { Text("Continue", color = gold) })
@@ -292,11 +296,11 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             Box {
                 IconButton(onClick = { attach = true }, enabled = !busy) { Icon(Icons.Default.Add, "Attach", tint = mutedInk) }
                 DropdownMenu(expanded = attach, onDismissRequest = { attach = false }) {
-                    DropdownMenuItem(text = { Text("Photo") }, onClick = { attach = false; picker.launch("image/*"); video = false; media = null })
-                    DropdownMenuItem(text = { Text("Video frames") }, onClick = { attach = false; picker.launch("video/*"); video = true; media = null })
+                    DropdownMenuItem(text = { Text("Photo") }, onClick = { attach = false; picker.launch("image/*") })
+                    DropdownMenuItem(text = { Text("Video frames") }, onClick = { attach = false; picker.launch("video/*") })
                 }
             }
-            OutlinedTextField(draft, { if (it.length <= 370) draft = it },
+            OutlinedTextField(draft, { if (it.length <= 370) { draft = it; status = "" } else status = "Up to 370 characters per message." },
                 Modifier.weight(1f).testTag("group_input"), enabled = !busy, shape = RoundedCornerShape(24.dp),
                 placeholder = { Text("Message group", color = mutedInk) }, maxLines = 4,
                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
@@ -323,7 +327,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     }, confirmButton = { TextButton(onClick = { ideas = false }) { Text("Close") } })
     if (settings) AlertDialog(onDismissRequest = { settings = false }, title = { Text("Group settings") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("Replies per round", fontWeight = FontWeight.Bold)
+            Text("Maximum replies per round", fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (n in listOf(1, 2, 4)) FilterChip(selected = replies == n, onClick = { replies = n }, label = { Text("$n") })
             }

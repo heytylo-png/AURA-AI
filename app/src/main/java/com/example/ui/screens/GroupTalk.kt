@@ -40,8 +40,11 @@ internal class RoomSpeakers {
     private val nova = NovaRelay()
     private val star = ClaudeRelayProvider.create()
 
-    suspend fun reply(name: String, lines: List<RoomLine>, model: AuraViewModel, scene: RoomEvent?, media: GroupMedia? = null): String {
-        val instruction = "Group call with Star, Nova and the user. Speak as $name in one short sentence. " +
+    suspend fun reply(name: String, lines: List<RoomLine>, model: AuraViewModel, scene: RoomEvent?, media: GroupMedia? = null, groupChat: Boolean = false): String {
+        val instruction = if (groupChat) {
+            "Group chat with Star, Nova and User. Reply as $name to the latest line. " +
+                "Use one short sentence, no label. Name the other character if asking them a question.\n"
+        } else "Group call with Star, Nova and the user. Speak as $name in one short sentence. " +
             "Respond to the last speaker or start a conversation. No speaker label.\n"
         // Nova accepts 600 characters. Keep complete speaker labels on recent turns.
         var recent = ""

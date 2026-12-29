@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertTextEquals
@@ -134,7 +135,9 @@ class ScreensRenderTest {
         rule.onNodeWithTag("star_group_chat").performClick()
         capture("group_chat")
         rule.onNodeWithTag("group_options").performClick()
-        thread.clear()
+        rule.onNodeWithText("Clear group history").performClick()
+        rule.onNodeWithText("Clear").performClick()
+        rule.waitForIdle()
         assertTrue(thread.read().isEmpty())
     }
 
