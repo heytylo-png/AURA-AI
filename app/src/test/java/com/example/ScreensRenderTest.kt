@@ -112,6 +112,32 @@ class ScreensRenderTest {
         assertTrue("$name drew only ${colours.size} colours", colours.size > 20)
     }
 
+    @Test fun groupRoomOpensFromStarAndRestoresOnlyGroupMessages() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val thread = com.example.ui.screens.GroupThread(app)
+        thread.clear()
+        val model = AuraViewModel(app)
+        rule.setContent { AuraTheme(darkTheme = true) { MainScreen(viewModel = model) } }
+        rule.runOnUiThread { model.setSelectedTab(com.example.ui.AuraTabs.STAR) }
+        rule.onNodeWithTag("star_group_chat").performClick()
+        rule.onNodeWithTag("group_room").assertExists()
+        capture("group_empty")
+        rule.onNodeWithTag("group_back").performClick()
+        val messages = listOf(
+            com.example.ui.screens.RoomLine("User", "Who moved the music box?"),
+            com.example.ui.screens.RoomLine("Star", "Nova. Obviously."),
+            com.example.ui.screens.RoomLine("Nova", "I moved it six inches."),
+            com.example.ui.screens.RoomLine("Star", "Six inches from where I put it.")
+        )
+        thread.save(messages)
+        assertEquals(messages, thread.read())
+        rule.onNodeWithTag("star_group_chat").performClick()
+        capture("group_chat")
+        rule.onNodeWithTag("group_options").performClick()
+        thread.clear()
+        assertTrue(thread.read().isEmpty())
+    }
+
     @Test fun everyMainScreenDraws() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         seed(app)

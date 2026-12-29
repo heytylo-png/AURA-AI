@@ -105,6 +105,11 @@ object StarHomeTalk {
 @Composable
 fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
     val context = LocalContext.current
+    var groupOpen by rememberSaveable(chatOpen) { mutableStateOf(false) }
+    if (groupOpen && !chatOpen) {
+        GroupChat(viewModel) { groupOpen = false }
+        return
+    }
     val identity by viewModel.identity.collectAsState()
     val voiceState by viewModel.voiceManager.voiceState.collectAsState()
     val generating by viewModel.isGenerating.collectAsState()
@@ -224,6 +229,12 @@ fun StarHomeScreen(viewModel: AuraViewModel, chatOpen: Boolean = false) {
                 .then(if (chatOpen) Modifier.chatPortrait() else Modifier)
                 .testTag("star_home_body")
         )
+        if (!chatOpen) {
+            SurfaceGroupEntry(Modifier.align(Alignment.TopEnd).padding(12.dp), !generating) {
+                viewModel.stopVoice()
+                groupOpen = true
+            }
+        }
         if (chatOpen) {
             StarChatPanel(viewModel) { column = it }
             return@Box
