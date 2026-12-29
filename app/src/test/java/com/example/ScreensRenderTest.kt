@@ -7,7 +7,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertTextEquals
@@ -158,7 +160,9 @@ class ScreensRenderTest {
         assertTrue(thread.note("Nova").isBlank())
         capture("group_chat")
         rule.onNodeWithTag("group_options").performClick()
-        rule.onNodeWithTag("group_nickname").performTextInput("Alex")
+        rule.onNodeWithTag("group_nickname").performSemanticsAction(SemanticsActions.SetText) {
+            it(AnnotatedString("Alex"))
+        }
         rule.onNodeWithText("Done").performClick()
         rule.waitForIdle()
         assertEquals("Alex", thread.nickname)
