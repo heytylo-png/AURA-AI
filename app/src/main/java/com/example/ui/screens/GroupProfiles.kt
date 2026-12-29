@@ -67,13 +67,13 @@ internal class Portraits(context: Context) {
 @Composable
 internal fun MemberFace(name: String, size: Int, faces: Map<String, Bitmap?>) {
     val face = faces[name]
-    if (face == null && name != "Claude") {
+    if (face == null && name != "Claude" && name != "Grok") {
         BadgeMark(name == "Star", size)
         return
     }
     Box(Modifier.size(size.dp).clip(CircleShape).background(Color(0xFF55322B))
         .border(1.dp, groupColor(name), CircleShape), contentAlignment = Alignment.Center) {
-        if (face == null) Text("C", color = groupColor(name), fontSize = (size * .52f).sp)
+        if (face == null) Text(if (name == "Grok") "G" else "C", color = groupColor(name), fontSize = (size * .52f).sp)
         else Image(face.asImageBitmap(), null, Modifier.fillMaxSize())
     }
 }

@@ -43,7 +43,6 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -517,7 +516,6 @@ fun ChatScreen(
                 onSummarizeChat = { viewModel.summarizeChat() },
                 onOpenSettings = { viewModel.setShowSettings(true) },
                 onOpenLibrary = { libraryOpen = true },
-                onStartDrive = { viewModel.startDrive() },
                 typing = typing.active && !isGenerating && voiceState == VoiceState.IDLE,
                 memoryNotice = memoryNotice,
                 mascotMood = viewModel.staraiMood.collectAsState().value.takeIf { viewModel.mascotEnabled.collectAsState().value },
@@ -992,8 +990,6 @@ fun ChatTopHeader(
     onSummarizeChat: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenLibrary: () -> Unit = {},
-    /** Starts hands-free drive mode. */
-    onStartDrive: () -> Unit = {},
     /** Starai's current expression, or null when the mascot is turned off. */
     mascotMood: com.example.ui.components.StaraiMood? = null,
     typing: Boolean = false,
@@ -1095,19 +1091,6 @@ fun ChatTopHeader(
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(4.dp))
-
-                // Hands-free drive mode.
-                IconButton(
-                    onClick = onStartDrive,
-                    modifier = Modifier.size(48.dp).testTag("start_drive_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.DirectionsCar,
-                        contentDescription = "Start drive mode",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
 
                 // The saved pictures, stickers and videos.
                 IconButton(

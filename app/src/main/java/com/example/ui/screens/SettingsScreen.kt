@@ -851,7 +851,7 @@ fun SettingsScreen(
                             Text("Quicker model when talking", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                text = "Spoken conversation (Talk, talk mode, drives) uses Claude Haiku: faster replies, much cheaper. Typed chat, and anything where she writes a program, keeps the main model.",
+                                text = "Spoken conversation (Talk and hands-free Talk) uses Claude Haiku: faster replies, much cheaper. Typed chat, and anything where she writes a program, keeps the main model.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

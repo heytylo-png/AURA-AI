@@ -71,14 +71,14 @@ import com.example.voice.DriveMode
 import com.example.voice.VoiceState
 
 /**
- * The drive screen: black, nearly empty. Hands-free, Starai listens, answers aloud, then listens
+ * Hands-free Talk listens, answers aloud and resumes listening.
  * again; short pauses are joined into one message. The big button mutes the mic (it stays muted
  * until unmuted), or in push-to-talk is held to talk. Long-press it to switch modes.
- * "End drive" (or Back) returns to the chat.
+ * End talk or Back returns to Star.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun DriveScreen(viewModel: AuraViewModel) {
+fun HandsFreeTalkScreen(viewModel: AuraViewModel) {
     val context = LocalContext.current
     val voiceState by viewModel.voiceManager.voiceState.collectAsState()
     val generating by viewModel.isGenerating.collectAsState()
@@ -226,8 +226,7 @@ fun DriveScreen(viewModel: AuraViewModel) {
         cutIn = false
         if (text.isNotEmpty()) {
             trackSubmission(text)
-            if (talk) viewModel.sendSpokenTurn(text, home = false, stillAllowed = valid)
-            else viewModel.sendMessage(text)
+            viewModel.sendSpokenTurn(text, home = false, stillAllowed = valid)
         }
     }
 
@@ -357,8 +356,8 @@ fun DriveScreen(viewModel: AuraViewModel) {
     Box(
         Modifier
             .fillMaxSize()
-            .then(if (talk) Modifier.background(Color(0xFF1A1A1C)) else Modifier.background(Color.Black))
-            .testTag(if (talk) "talk_screen" else "drive_screen")
+            .background(Color(0xFF1A1A1C))
+            .testTag("talk_screen")
             .safeDrawingPadding()
     ) {
         Column(
@@ -367,7 +366,7 @@ fun DriveScreen(viewModel: AuraViewModel) {
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                (if (talk) "Talking with " else "Driving with ") + identity.name,
+                "Talking with " + identity.name,
                 color = Color(0xFF9A9A9A), fontSize = 16.sp,
                 modifier = Modifier.clickable(enabled = talk, onClickLabel = "Toggle local voice timings") {
                     timings = !timings
@@ -440,21 +439,10 @@ fun DriveScreen(viewModel: AuraViewModel) {
                         Text(hint ?: "", color = Color(0xFF9A9A9A), fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp).testTag("talk_hint"))
                     }
                 }
-            } else {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        Modifier.size(180.dp).scale(scale).clip(CircleShape).background(ring.copy(alpha = 0.25f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(Modifier.size(110.dp).clip(CircleShape).background(ring))
-                    }
-                    Spacer(Modifier.height(32.dp))
-                    Text(status, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("drive_status"))
-                }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 val buttonShape = RoundedCornerShape(20.dp)
-                val talkModifier = Modifier.fillMaxWidth().height(if (talk) 72.dp else 96.dp).clip(buttonShape)
+                val talkModifier = Modifier.fillMaxWidth().height(72.dp).clip(buttonShape)
                 if (!hasMic) {
                     Box(
                         talkModifier.background(Color(0xFF2A2A2A)).combinedClickable(onClick = { micPermission.launch(Manifest.permission.RECORD_AUDIO) }),
@@ -545,8 +533,8 @@ fun DriveScreen(viewModel: AuraViewModel) {
                     onClick = { viewModel.endDrive() },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A2A2A), contentColor = Color.White),
                     shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.fillMaxWidth().height(if (talk) 56.dp else 72.dp).testTag("end_drive")
-                ) { Text(if (talk) "End talk" else "End drive", fontSize = 22.sp) }
+                    modifier = Modifier.fillMaxWidth().height(56.dp).testTag("end_drive")
+                ) { Text("End talk", fontSize = 22.sp) }
             }
         }
     }

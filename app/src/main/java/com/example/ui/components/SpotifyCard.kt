@@ -38,14 +38,13 @@ import com.example.spotify.SpotifyClient
 import com.example.ui.theme.auraSwitchColors
 import com.example.viewmodel.AuraViewModel
 
-/** Settings: connect Spotify for drive mode (the opener song and the shared playlist). */
+/** Settings: connect Spotify for the shared playlist. */
 @Composable
 fun SpotifyCard(viewModel: AuraViewModel) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val connected by viewModel.spotifyConnected.collectAsState()
     val savedId by viewModel.spotifyClientId.collectAsState()
-    val playOpener by viewModel.spotifyPlayOpener.collectAsState()
     val message by viewModel.spotifyMessage.collectAsState()
     var idText by remember(savedId) { mutableStateOf(savedId) }
 
@@ -55,11 +54,10 @@ fun SpotifyCard(viewModel: AuraViewModel) {
         modifier = Modifier.fillMaxWidth().testTag("spotify_card")
     ) {
         Column(Modifier.padding(16.dp)) {
-            Text("Spotify for drives", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+            Text("Spotify playlist", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(2.dp))
             Text(
-                if (connected) "Connected. Drives start with “${SpotifyClient.OPENER_TITLE}” by ${SpotifyClient.OPENER_ARTIST}, " +
-                    "and songs you approve go to the playlist “${SpotifyClient.PLAYLIST_NAME}”. Starting songs needs Spotify Premium."
+                if (connected) "Songs you approve go to the playlist “${SpotifyClient.PLAYLIST_NAME}”."
                 else "Make a free app at developer.spotify.com (Dashboard → Create app, Web API), add the redirect URI below, " +
                     "then paste its Client ID here and connect. No password or secret is stored; the sign-in stays on this phone.",
                 style = MaterialTheme.typography.bodySmall,
@@ -93,11 +91,6 @@ fun SpotifyCard(viewModel: AuraViewModel) {
                 ) { Text("Connect Spotify") }
             } else {
                 Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text("Play the opener when a drive starts", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                    Switch(checked = playOpener, onCheckedChange = viewModel::setSpotifyPlayOpener, colors = auraSwitchColors())
-                }
-                Spacer(Modifier.height(4.dp))
                 Row {
                     OutlinedButton(onClick = viewModel::disconnectSpotify) { Text("Disconnect") }
                     Spacer(Modifier.width(8.dp))

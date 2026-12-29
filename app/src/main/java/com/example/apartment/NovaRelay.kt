@@ -49,13 +49,17 @@ internal class NovaRelay(
         }
     }
 
-    suspend fun ask(message: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+    suspend fun ask(message: JSONObject): JSONObject = post(message, grok = false)
+
+    suspend fun askGrok(prompt: String): JSONObject = post(JSONObject().put("prompt", prompt), grok = true)
+
+    private suspend fun post(message: JSONObject, grok: Boolean): JSONObject = withContext(Dispatchers.IO) {
         try {
             if (url.isBlank()) return@withContext errorReply("This build has no Aura relay address.")
-            val data = payload(message)
+            val data = if (grok) message else payload(message)
             val token = tokens.idToken()
             ensureActive()
-            val request = Request.Builder().url(url.trimEnd('/') + "/v1/nova")
+            val request = Request.Builder().url(url.trimEnd('/') + (if (grok) "/v1/grok" else "/v1/nova"))
                 .header("Authorization", "Bearer $token")
                 .post(data.toString().toRequestBody("application/json".toMediaType())).build()
             val call = client.newCall(request)
@@ -64,8 +68,8 @@ internal class NovaRelay(
                 call.enqueue(object : Callback {
                     override fun onFailure(call: Call, e: IOException) = continuation.resumeWithException(e)
                     override fun onResponse(call: Call, response: Response) {
-                        val result = runCatching { response.use { decode(it) } }
-                            .getOrElse { errorReply("Nova’s reply couldn’t be read. Try again.") }
+                        val result = runCatching { response.use { decode(it, grok) } }
+                            .getOrElse { errorReply("The reply couldn’t be read. Try again.") }
                         continuation.resume(result)
                     }
                 })
@@ -73,11 +77,17 @@ internal class NovaRelay(
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Exception) {
-            errorReply("Couldn’t reach Nova. Check your connection and Aura relay access.")
+            errorReply("Couldn’t reach the relay. Check your connection and Aura relay access.")
         }
     }
 
-    private fun decode(res: Response): JSONObject {
+    private fun decode(res: Response, grok: Boolean): JSONObject {
+        if (grok && !res.isSuccessful) return errorReply(when (res.code) {
+            401, 403 -> "Check this phone’s relay access ID in Settings."
+            429, 402 -> "Grok’s relay limit was reached."
+            503 -> "Grok needs XAI_API_KEY on the Aura relay. Disable Grok in Members until it’s set."
+            else -> "Grok couldn’t answer. Check the relay’s xAI access."
+        })
         if (!res.isSuccessful) return errorReply(when (res.code) {
             401, 403 -> "Check this phone’s relay access ID in Settings."
             429, 402 -> "Nova’s relay limit was reached. Try again later."

@@ -1,16 +1,9 @@
 package com.example.ui.screens
 
-import com.example.data.model.AiIdentityConfig
-
 internal object GroupMembers {
     val original = listOf("Star", "Nova")
-    val all = original + "Claude"
+    val all = original + "Grok"
     fun canonical(name: String) = all.firstOrNull { it.equals(name, true) } ?: "Star"
-    val claude = AiIdentityConfig(
-        name = "Claude",
-        selfFile = "I am Claude, a guest in the apartment group chat. I enjoy books, ask precise questions and have dry, understated humor. I have no access to other chats or accounts.",
-        customDirectives = "Keep conversation friendly and age appropriate. Speak only for yourself."
-    )
     fun pause(name: String, words: Int) = when (name) {
         "Star" -> 180L
         "Nova" -> 340L
@@ -19,7 +12,7 @@ internal object GroupMembers {
 
     // Keep the latest line intact before allotting space for a quote or saved note.
     fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String): String {
-        val max = if (name == "Nova") 600 else 3200
+        val max = when (name) { "Nova" -> 600; "Grok" -> 3000; else -> 3200 }
         val header = "Group: ${members.joinToString()}, User. Reply as $name in one sentence, no label.\n"
         var space = max - header.length
         fun fit(s: String): String {
