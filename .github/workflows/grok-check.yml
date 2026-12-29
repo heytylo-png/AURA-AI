@@ -1,0 +1,39 @@
+name: One Grok access check
+on:
+  push:
+    branches: ['codex/grok-one-check-218']
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.event.created && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check fixed sentence once
+        env:
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+        run: |
+          node --input-type=module <<'JS'
+          import { askGrok } from "./relay/src/grok.js";
+          let status = 0;
+          let sent = false;
+          async function once(url, init) {
+            if (sent || url !== "https://api.x.ai/v1/responses") throw Error();
+            sent = true;
+            const response = await fetch(url, init);
+            status = response.status;
+            return response;
+          }
+          const codes = ["xai_key_rejected","xai_billing","xai_model","xai_forbidden","xai_request","xai_rate","grok_unavailable","xai_incomplete","xai_empty"];
+          if (!process.env.XAI_API_KEY) console.log("RESULT missing");
+          else try {
+            await askGrok({ body: { prompt: "Reply with the single word Ready." }, env: process.env, fetchImpl: once, recordSpend: async () => {}, signal: AbortSignal.timeout(40000) });
+            console.log("RESULT", status, "success");
+          } catch (e) {
+            console.log("RESULT", status, codes.includes(e.code) ? e.code : "transport");
+          }
+          JS
