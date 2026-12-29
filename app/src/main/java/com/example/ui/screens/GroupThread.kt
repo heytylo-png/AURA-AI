@@ -19,7 +19,9 @@ internal class GroupThread(context: Context) {
                 for (i in 0 until items.length()) {
                     val item = items.getJSONArray(i)
                     val name = item.getString(0)
-                    if (name in listOf("User", "Star", "Nova")) add(RoomLine(name, item.getString(1)))
+                    if (name == "User" || name in GroupMembers.all) add(RoomLine(
+                        name, item.getString(1), item.optString(2), item.optString(3)
+                    ))
                 }
             }.takeLast(200)
         }.getOrDefault(emptyList())
@@ -27,25 +29,38 @@ internal class GroupThread(context: Context) {
 
     fun save(lines: List<RoomLine>) {
         val array = JSONArray()
-        lines.takeLast(200).forEach { array.put(JSONArray().put(it.speaker).put(it.words)) }
+        lines.takeLast(200).forEach { array.put(JSONArray().put(it.speaker).put(it.words).put(it.quote).put(it.reaction)) }
         prefs.edit().putString("messages", array.toString()).apply()
     }
 
-    fun clear() = prefs.edit().remove("messages").apply()
+    fun readMembers() = GroupMembers.all.filter { it in prefs.getStringSet("members", null).orEmpty() }
+        .takeIf { it.size >= 2 } ?: GroupMembers.original
+    fun members(names: List<String>) = prefs.edit().putStringSet("members", names.toSet()).apply()
+    fun note(who: String) = prefs.getString("note_$who", "").orEmpty()
+    fun note(who: String, text: String) = prefs.edit().putString("note_$who", text.trim().take(120)).apply()
+    var paced: Boolean
+        get() = prefs.getBoolean("paced", false)
+        set(value) { prefs.edit().putBoolean("paced", value).apply() }
+
+    fun clear() {
+        val edit = prefs.edit().remove("messages")
+        GroupMembers.all.forEach { edit.remove("note_$it") }
+        edit.apply()
+    }
 }
 
 internal object GroupTurns {
-    private val mention = Regex("""(?<![\w@])@(Starai|Star|Nova)\b""", RegexOption.IGNORE_CASE)
+    private val mention = Regex("""(?<![\w@])@(Starai|Star|Nova|Claude)\b""", RegexOption.IGNORE_CASE)
     fun addressed(text: String) = mention.findAll(text).map {
-        if (it.groupValues[1].equals("Nova", true)) "Nova" else "Star"
+        GroupMembers.canonical(it.groupValues[1])
     }.distinct().toList()
 
     fun other(name: String) = if (name == "Star") "Nova" else "Star"
 
     // Addressing someone aloud is a lead cue. Only an explicit @ makes a solo round.
-    private val named = Regex("""^\s*(?:hey\s+)?(starai|star|nova)(?:[,:!?]|\s+(?:can|could|would|do|what|why|how)\b)""", RegexOption.IGNORE_CASE)
+    private val named = Regex("""^\s*(?:hey\s+)?(starai|star|nova|claude)(?:[,:!?]|\s+(?:can|could|would|do|what|why|how)\b)""", RegexOption.IGNORE_CASE)
     fun lead(text: String): String? = named.find(text)?.groupValues?.get(1)?.let {
-        if (it.equals("Nova", true)) "Nova" else "Star"
+        GroupMembers.canonical(it)
     }
 
     fun waitForUser(reply: String): Boolean {
@@ -54,21 +69,29 @@ internal object GroupTurns {
             Regex("""\b(what about you|your turn|how about you|do you want|would you like|what do you think)\b""", RegexOption.IGNORE_CASE).containsMatchIn(end)
     }
 
-    fun plan(text: String, previous: String?, limit: Int, attachment: Boolean): List<String> {
+    fun plan(text: String, previous: String?, limit: Int, attachment: Boolean,
+             members: List<String> = GroupMembers.original, replyingTo: String? = null): List<String> {
+        if (members.isEmpty() || (attachment && "Star" !in members)) return emptyList()
         val direct = addressed(text)
+        if (!members.containsAll(direct)) return emptyList()
         val lead = when {
             attachment -> "Star"
             direct.isNotEmpty() -> direct.first()
-            else -> lead(text) ?: other(previous ?: "Nova")
+            replyingTo in members -> requireNotNull(replyingTo)
+            else -> lead(text)?.takeIf { it in members } ?: members[(members.indexOf(previous) + 1) % members.size]
+        }
+        val order = if (direct.isNotEmpty() && !attachment) direct else {
+            val index = members.indexOf(lead)
+            (listOf(lead) + direct + members.drop(index) + members.take(index)).distinct()
         }
         val count = if (!attachment && direct.size == 1) 1 else limit.coerceIn(1, 4)
-        return List(count) { if (it % 2 == 0) lead else other(lead) }
+        return List(count) { order[it % order.size] }
     }
 
-    fun ideas(last: RoomLine?): List<String> = when {
+    fun ideas(last: RoomLine?, members: List<String> = GroupMembers.original): List<String> = when {
         last == null -> listOf("What’s happening in the apartment?", "Who moved the music box?", "Let’s plan something together.")
-        last.speaker == "User" -> listOf("What do you both think?", "Any other ideas?")
-        else -> listOf("@"+other(last.speaker)+", what’s your take?", "@"+last.speaker+", tell me more.", "How would you two work that out?")
+        last.speaker == "User" -> listOf("What do you think?", "Any other ideas?")
+        else -> listOf("@"+members.first { it != last.speaker }+", what’s your take?", "@"+last.speaker.takeIf { it in members }.orEmpty().ifEmpty { members.first() }+", tell me more.", "How would you work that out?")
     }
 }
 
@@ -81,12 +104,12 @@ internal suspend fun prepareGroupMedia(context: Context, uri: Uri, video: Boolea
             require(clip.frames.isNotEmpty())
             GroupMedia(clip.frames.map { it.jpeg }, clip.frames.size,
                 "Silent video samples in ms: " + clip.frames.joinToString { it.timeMs.toString() } +
-                    ". Describe what is visible for Nova, who only receives your words.")
+                    ". Describe what is visible for the other speakers, who only receive your words.")
         } finally {
             clip.discard()
         }
     } else {
         GroupMedia(listOf(ChatImages.prepare(context, uri).jpeg), 0,
-            "Describe the attached picture for Nova, who only receives your words.")
+            "Describe the attached picture for the other speakers, who only receive your words.")
     }
 }

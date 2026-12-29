@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertTextEquals
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.AppDatabase
@@ -130,15 +131,30 @@ class ScreensRenderTest {
             com.example.ui.screens.RoomLine("Nova", "I moved it six inches."),
             com.example.ui.screens.RoomLine("Star", "Six inches from where I put it.")
         )
+        app.getSharedPreferences("group_chat_v1", android.content.Context.MODE_PRIVATE).edit()
+            .putString("messages", """[["Star","Earlier chat"]]""").apply()
+        assertEquals("Earlier chat", thread.read().single().words)
         thread.save(messages)
         assertEquals(messages, thread.read())
         rule.onNodeWithTag("star_group_chat").performClick()
+        rule.onNodeWithText("Nova. Obviously.").performClick()
+        rule.onNodeWithText("😂").performClick()
+        assertEquals("😂", thread.read()[1].reaction)
+        rule.onNodeWithTag("group_members").performClick()
+        rule.onNodeWithTag("include_Claude").performClick()
+        rule.onNodeWithText("Done").performClick()
+        assertTrue("Claude" in thread.readMembers())
+        rule.onNodeWithText("I moved it six inches.").performClick()
+        rule.onNodeWithText("Reply to this message").performClick()
+        thread.note("Star", "A note for Star")
+        assertTrue(thread.note("Nova").isBlank())
         capture("group_chat")
         rule.onNodeWithTag("group_options").performClick()
-        rule.onNodeWithText("Clear group history").performClick()
+        rule.onNodeWithText("Clear group history").performScrollTo().performClick()
         rule.onNodeWithText("Clear").performClick()
         rule.waitForIdle()
         assertTrue(thread.read().isEmpty())
+        assertTrue(thread.note("Star").isEmpty())
     }
 
     @Test fun everyMainScreenDraws() {

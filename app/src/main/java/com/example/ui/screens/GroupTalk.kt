@@ -34,17 +34,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
-internal data class RoomLine(val speaker: String, val words: String)
+internal data class RoomLine(val speaker: String, val words: String, val quote: String = "", val reaction: String = "")
 
 internal class RoomSpeakers {
     private val nova = NovaRelay()
     private val star = ClaudeRelayProvider.create()
 
-    suspend fun reply(name: String, lines: List<RoomLine>, model: AuraViewModel, scene: RoomEvent?, media: GroupMedia? = null, groupChat: Boolean = false): String {
-        val instruction = if (groupChat) {
-            "Group chat with Star, Nova and User. Reply as $name to the latest line. " +
-                "Use one short sentence, no label. Name the other character if asking them a question.\n"
-        } else "Group call with Star, Nova and the user. Speak as $name in one short sentence. " +
+    suspend fun reply(name: String, lines: List<RoomLine>, model: AuraViewModel, scene: RoomEvent?, media: GroupMedia? = null, groupChat: Boolean = false, members: List<String> = GroupMembers.original, note: String = ""): String {
+        val instruction = "Group call with Star, Nova and the user. Speak as $name in one short sentence. " +
             "Respond to the last speaker or start a conversation. No speaker label.\n"
         // Nova accepts 600 characters. Keep complete speaker labels on recent turns.
         var recent = ""
@@ -56,7 +53,7 @@ internal class RoomSpeakers {
             recent = prefix + words + "\n" + recent
             if (words.length < line.words.length) break
         }
-        val prompt = instruction + recent
+        val prompt = if (groupChat) GroupMembers.prompt(name, members, lines, note) else instruction + recent
         if (name == "Nova") {
             val state = JSONObject()
             if (scene != null) state.put("activity", "Past event only: ${scene.description}")
@@ -65,7 +62,7 @@ internal class RoomSpeakers {
             return result.getString("text")
         }
         val context = scene?.let { "Past apartment event (not live status): ${it.description}.\n" }.orEmpty()
-        val request = AiProviderRequest(prompt = context + prompt, identity = model.identity.value, talk = true,
+        val request = AiProviderRequest(prompt = context + prompt, identity = if (name == "Claude") GroupMembers.claude else model.identity.value, talk = true,
             images = media?.images.orEmpty(), videoFrames = media?.frames ?: 0, attachmentNote = media?.note)
         val event = star.generateStream(request).first {
             it is AiProviderEvent.Completed || it is AiProviderEvent.Error

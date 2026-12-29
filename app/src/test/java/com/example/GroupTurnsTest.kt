@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.ui.screens.GroupTurns
+import com.example.ui.screens.GroupMembers
 import com.example.ui.screens.RoomLine
 import org.junit.Assert.*
 import org.junit.Test
@@ -28,5 +29,35 @@ class GroupTurnsTest {
     }
     @Test fun ideasCanInviteAnotherSpeaker() {
         assertTrue(GroupTurns.ideas(RoomLine("Star", "Hi")).first().startsWith("@Nova"))
+    }
+
+    @Test fun optionalGuestRespectsMentionsAndBudget() {
+        assertTrue(GroupTurns.plan("@Claude", null, 2, false).isEmpty())
+        assertEquals(listOf("Claude"), GroupTurns.plan("@claude hi", null, 4, false, GroupMembers.all))
+        assertEquals(listOf("Star", "Nova"), GroupTurns.plan("", null, 2, false, GroupMembers.all))
+        assertEquals(listOf("Claude", "Star"), GroupTurns.plan("", "Nova", 2, false, GroupMembers.all))
+        assertEquals(listOf("Claude","Nova"), GroupTurns.plan("", null, 2, false, listOf("Nova","Claude"), "Claude"))
+        assertTrue(GroupTurns.plan("", null, 2, true, listOf("Nova","Claude")).isEmpty())
+    }
+
+    @Test fun quoteAndNoteGoToPromptButReactionDoesNot() {
+        val line = RoomLine("User", "Why?", "Star: Outside", "⭐")
+        val prompt = GroupMembers.prompt("Nova", GroupMembers.all, listOf(line), "music box")
+        assertTrue(prompt.contains("Star: Outside"))
+        assertTrue(prompt.contains("music box"))
+        assertFalse(prompt.contains("⭐"))
+        assertFalse(GroupMembers.prompt("Star", GroupMembers.all, listOf(line), "").contains("music box"))
+    }
+
+    @Test fun boundedNovaPromptKeepsNewestText() {
+        val lines = List(200) { RoomLine("User", "x".repeat(370), "q".repeat(84)) }
+        val prompt = GroupMembers.prompt("Nova", GroupMembers.all, lines, "a".repeat(120))
+        assertTrue(prompt.length <= 600)
+        assertTrue(prompt.contains(lines.last().words))
+    }
+
+    @Test fun pacingIsBoundedAndDifferentPerMember() {
+        assertEquals(3, GroupMembers.all.map { GroupMembers.pause(it, 10) }.distinct().size)
+        assertTrue(GroupMembers.pause("Claude", 1000) < 1000L)
     }
 }

@@ -43,7 +43,7 @@ private val mutedInk = Color(0xFFBBB6C7)
 private val ink = Color(0xFF191820)
 
 @Composable
-private fun BadgeMark(star: Boolean, size: Int) {
+internal fun BadgeMark(star: Boolean, size: Int) {
     val accent = if (star) gold else lilac
     Box(Modifier.size(size.dp).background(if (star) Color(0xFF483322) else Color(0xFF372953), CircleShape)
         .border(1.dp, accent.copy(alpha = .45f), CircleShape), contentAlignment = Alignment.Center) {
@@ -72,21 +72,26 @@ internal fun SurfaceGroupEntry(modifier: Modifier, enabled: Boolean, open: () ->
 }
 
 @Composable
-private fun Bubble(line: RoomLine) {
+private fun Bubble(line: RoomLine, faces: Map<String, android.graphics.Bitmap?>, enabled: Boolean, open: () -> Unit) {
     val user = line.speaker == "User"
     val star = line.speaker == "Star"
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (user) Arrangement.End else Arrangement.Start) {
         if (!user) {
-            BadgeMark(star, 34)
+            MemberFace(line.speaker, 34, faces)
             Spacer(Modifier.width(9.dp))
         }
         Column(Modifier.fillMaxWidth(if (user) .82f else .91f), horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
-            if (!user) Text(line.speaker, color = if (star) gold else lilac, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Surface(color = when { user -> gold; star -> Color(0xFF302B2A); else -> Color(0xFF2C263A) },
+            if (!user) Text(line.speaker, color = groupColor(line.speaker), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Surface(onClick = open, enabled = enabled, color = when { user -> gold; star -> Color(0xFF302B2A); line.speaker == "Claude" -> Color(0xFF3C2826); else -> Color(0xFF2C263A) },
                 shape = RoundedCornerShape(if (user) 18.dp else 4.dp, if (user) 4.dp else 18.dp, 18.dp, 18.dp)) {
-                Text(line.words, Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    color = if (user) ink else Color(0xFFF8F4FB), fontSize = 16.sp, lineHeight = 23.sp)
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    if (line.quote.isNotBlank()) Text("↳ " + line.quote, color = if (user) Color(0xFF644417) else mutedInk,
+                        fontSize = 13.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text(line.words, color = if (user) ink else Color(0xFFF8F4FB), fontSize = 16.sp, lineHeight = 23.sp)
+                }
             }
+            if (line.reaction.isNotBlank()) Text(line.reaction, Modifier.clickable(enabled = enabled, onClick = open)
+                .background(Color(0xFF3B3446), CircleShape).padding(horizontal = 9.dp, vertical = 2.dp))
         }
     }
 }
@@ -96,11 +101,22 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     val context = LocalContext.current
     val thread = remember { GroupThread(context) }
     var lines by remember { mutableStateOf(thread.read()) }
+    var members by remember { mutableStateOf(thread.readMembers()) }
+    val portraits = remember { Portraits(context) }
+    val faces = remember { mutableStateMapOf<String, android.graphics.Bitmap?>().apply {
+        GroupMembers.all.forEach { put(it, portraits.read(it)) }
+    } }
+    var manage by remember { mutableStateOf(false) }
+    var profile by remember { mutableStateOf<String?>(null) }
+    var pinned by remember { mutableStateOf<String?>(null) }
+    var paced by remember { mutableStateOf(thread.paced) }
+    var action by remember { mutableStateOf<Int?>(null) }
+    var target by remember { mutableStateOf<RoomLine?>(null) }
     val scene = remember { RecentScene.pending.take(android.os.SystemClock.elapsedRealtime()) }
     var share by remember { mutableStateOf(false) }
     val prefs = remember { ApartmentPrefs(context) }
     val cloud by model.cloudChatEnabled.collectAsState()
-    val enabled = cloud && prefs.novaEnabled
+    val enabled = cloud && ("Nova" !in members || prefs.novaEnabled)
     val speakers = remember { RoomSpeakers() }
     val scope = rememberCoroutineScope()
     val voice = model.voiceManager
@@ -155,7 +171,12 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         val uri = if (continueRound) null else media
         val text = if (continueRound) "" else draft.trim()
         if (text.isBlank() && uri == null && (!continueRound || lines.isEmpty())) return
-        val plan = GroupTurns.plan(text, lines.lastOrNull { it.speaker != "User" }?.speaker, replies, uri != null)
+        val selected = target.takeUnless { continueRound }
+        val plan = GroupTurns.plan(text, lines.lastOrNull { it.speaker != "User" }?.speaker, replies, uri != null, members, selected?.speaker)
+        if (plan.isEmpty()) {
+            status = "Add the mentioned speaker in Members first."
+            return
+        }
         ideas = false
         job = scope.launch(start = CoroutineStart.LAZY) {
             try {
@@ -170,21 +191,25 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                         video -> "[Video frames] "
                         else -> "[Photo] "
                     }
-                    append(RoomLine("User", (label + text).trim()))
+                    val quote = selected?.let { ("${it.speaker}: " + it.words).take(84).trimEnd { c -> c.isHighSurrogate() } }.orEmpty()
+                    append(RoomLine("User", (label + text).trim(), quote))
+                    target = null
                     draft = ""
                     media = null
                 }
                 for ((index, name) in plan.withIndex()) {
                     ensureActive()
-                    check(model.cloudChatEnabled.value && prefs.novaEnabled)
+                    check(model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled))
                     status = "$name is typing…  ·  ${index + 1}/${plan.size}"
-                    val result = speakers.reply(name, lines, model, scene.takeIf { share }, attachment.takeIf { index == 0 }, groupChat = true)
+                    if (paced) delay(GroupMembers.pause(name, lines.last().words.split(" ").size))
+                    val result = speakers.reply(name, lines, model, scene.takeIf { share }, attachment.takeIf { index == 0 },
+                        groupChat = true, members = members, note = thread.note(name))
                     ensureActive()
-                    check(model.cloudChatEnabled.value && prefs.novaEnabled)
+                    check(model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled))
                     append(RoomLine(name, result))
                     if (aloud) {
                         status = "$name is speaking…"
-                        check(voice.speak(result, if (name == "Nova") 1.14f else .94f))
+                        check(voice.speak(result, when (name) { "Nova" -> 1.14f; "Claude" -> 1.03f; else -> .94f }))
                         withTimeoutOrNull(60000L) { voice.voiceState.first { it == VoiceState.IDLE } }
                             ?: error("Playback timed out")
                     }
@@ -231,10 +256,11 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             IconButton(onClick = { exit() }, modifier = Modifier.testTag("group_back")) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back to Star", tint = Color.White)
             }
-            PairMark(28)
+            Box(Modifier.clickable(enabled = !busy, onClickLabel = "Members") { manage = true }
+                .padding(vertical = 10.dp).testTag("group_members")) { GroupFaces(members, 26, faces) }
             Spacer(Modifier.width(9.dp))
             Column(Modifier.weight(1f)) {
-                Text("Star & Nova", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 18.sp)
+                Text(if (members.size == 2) members.joinToString(" & ") else "Apartment", maxLines = 1, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 18.sp)
                 Text("Group · up to $replies " + if (replies == 1) "reply" else "replies", color = mutedInk, fontSize = 12.sp)
             }
             IconToggleButton(checked = aloud, enabled = !busy, onCheckedChange = { aloud = it }) {
@@ -246,15 +272,15 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         }
         HorizontalDivider(color = Color.White.copy(.09f))
         if (!enabled) {
-            Text("To send, turn on cloud chat and enable live Nova in Apartment settings.", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = gold, fontSize = 13.sp)
+            Text("To send, enable cloud chat and, if Nova is here, enable live Nova in Apartment settings.", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = gold, fontSize = 13.sp)
         }
         if (lines.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                PairMark(64)
+                GroupFaces(members, 64, faces)
                 Spacer(Modifier.height(16.dp))
                 Text("The apartment", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
-                Text("You, Star and Nova", color = lilac)
+                Text("You · " + members.joinToString(" · "), color = lilac)
                 Spacer(Modifier.height(20.dp))
                 Text("Start a conversation or tap a name to ask just one person.", color = mutedInk, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(12.dp))
@@ -264,13 +290,20 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = scroll, contentPadding = PaddingValues(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(lines) { Bubble(it) }
+                items(lines.size) { index -> Bubble(lines[index], faces, !busy) { action = index } }
+            }
+        }
+        target?.let { line ->
+            Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("↳ ${line.speaker} · ${line.words}", Modifier.weight(1f), color = lilac, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                IconButton(onClick = { target = null }, enabled = !busy) { Icon(Icons.Default.Close, "Cancel reply", tint = mutedInk) }
             }
         }
         if (status.isNotEmpty()) Text(status, Modifier.padding(horizontal = 16.dp), color = lilac, fontSize = 13.sp)
         if (media != null) {
             Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (video) "Silent frames to Star · Nova gets her reply" else "Photo to Star · Nova gets her reply",
+                Text(if (video) "Silent frames to Star · others get text" else "Photo to Star · others get text",
                     Modifier.weight(1f), fontSize = 13.sp, color = mutedInk)
                 IconButton(onClick = { media = null }, enabled = !busy) { Icon(Icons.Default.Close, "Remove", tint = gold) }
             }
@@ -278,15 +311,15 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         if (!busy) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (name in listOf("Star", "Nova")) {
+                for (name in members) {
                     SuggestionChip(onClick = {
-                        val body = draft.replace(Regex("^@(Starai|Star|Nova)\\b\\s*"), "")
-                        if (body.length <= 364) draft = "@$name $body" else status = "Shorten the draft to add a mention."
-                    }, label = { Text("@$name", color = if (name == "Star") gold else lilac) })
+                        val body = draft.replace(Regex("^@(Starai|Star|Nova|Claude)\\b\\s*"), "")
+                        if (body.length + name.length + 2 <= 370) draft = "@$name $body" else status = "Shorten the draft to add a mention."
+                    }, label = { Text("@$name", color = groupColor(name)) })
                 }
                 if (draft.isBlank()) SuggestionChip(onClick = { ideas = true }, label = { Text("Ideas", color = Color.White) },
                     icon = { Icon(Icons.Default.AutoAwesome, null, tint = gold, modifier = Modifier.size(16.dp)) })
-                if (lines.isNotEmpty() && draft.isBlank() && media == null) {
+                if (lines.isNotEmpty() && draft.isBlank() && media == null && target == null) {
                     SuggestionChip(onClick = { send(true) }, enabled = enabled, label = { Text("Continue", color = gold) })
                 }
             }
@@ -294,7 +327,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             var attach by remember { mutableStateOf(false) }
             Box {
-                IconButton(onClick = { attach = true }, enabled = !busy) { Icon(Icons.Default.Add, "Attach", tint = mutedInk) }
+                IconButton(onClick = { attach = true }, enabled = !busy && "Star" in members) { Icon(Icons.Default.Add, "Attach", tint = mutedInk) }
                 DropdownMenu(expanded = attach, onDismissRequest = { attach = false }) {
                     DropdownMenuItem(text = { Text("Photo") }, onClick = { attach = false; picker.launch("image/*") })
                     DropdownMenuItem(text = { Text("Video frames") }, onClick = { attach = false; picker.launch("video/*") })
@@ -320,13 +353,14 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     if (ideas) AlertDialog(onDismissRequest = { ideas = false }, title = { Text("Reply ideas") }, text = {
         Column {
             Text("Tap to edit before sending.", fontSize = 14.sp)
-            GroupTurns.ideas(lines.lastOrNull()).forEach { idea ->
+            GroupTurns.ideas(lines.lastOrNull(), members).forEach { idea ->
                 TextButton(onClick = { draft = idea; ideas = false }) { Text(idea) }
             }
         }
     }, confirmButton = { TextButton(onClick = { ideas = false }) { Text("Close") } })
     if (settings) AlertDialog(onDismissRequest = { settings = false }, title = { Text("Group settings") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
+            TextButton(onClick = { settings = false; manage = true }) { Text("Members, photos & memory") }
             Text("Maximum replies per round", fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (n in listOf(1, 2, 4)) FilterChip(selected = replies == n, onClick = { replies = n }, label = { Text("$n") })
@@ -340,13 +374,63 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         }
     }, confirmButton = { TextButton(onClick = { settings = false }) { Text("Done") } })
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Clear group history?") },
-        text = { Text("This removes the group messages from this phone. Private chats stay untouched.") },
+        text = { Text("This removes group messages, reactions and group memory notes from this phone. Private chats stay untouched.") },
         confirmButton = { TextButton(onClick = {
             thread.clear()
             lines = emptyList()
+            target = null
             status = ""
             share = false
             confirm = false
         }) { Text("Clear") } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
+    action?.let { i ->
+        val line = lines[i]
+        LineActions(line, members, react = { emoji ->
+            lines = lines.toMutableList().apply { set(i, line.copy(reaction = emoji)) }
+            thread.save(lines)
+            action = null
+        }, reply = { target = line; action = null }, pin = { name ->
+            pinned = "${line.speaker}: ${line.words}"
+            profile = name
+            action = null
+        }, close = { action = null })
+    }
+    if (manage) AlertDialog(onDismissRequest = { manage = false }, title = { Text("Members") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            Text("Tap a name for photos and memory. Keep at least two speakers.", fontSize = 14.sp)
+            GroupMembers.all.forEach { name ->
+                val included = name in members
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).clickable { pinned = null; profile = name }.padding(vertical = 12.dp)
+                        .testTag("profile_$name"), verticalAlignment = Alignment.CenterVertically) {
+                        MemberFace(name, 36, faces)
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text(name, fontWeight = FontWeight.Bold)
+                            Text(if (name == "Nova") "OpenAI" else "Anthropic", fontSize = 12.sp)
+                        }
+                    }
+                    Switch(checked = included, enabled = !included || members.size > 2,
+                        modifier = Modifier.testTag("include_$name"), onCheckedChange = { add ->
+                            members = GroupMembers.all.filter { if (it == name) add else it in members }
+                            thread.members(members)
+                            if ("Star" !in members) media = null
+                        })
+                }
+            }
+            Text("New members can receive recent group messages. Only Star views attachments. Tap a bubble to react, reply or save a note.", fontSize = 13.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Character pacing", Modifier.weight(1f))
+                Switch(checked = paced, onCheckedChange = { paced = it; thread.paced = it })
+            }
+            Text("Adds a short pause that varies by speaker. Reply limits stay the same.", fontSize = 13.sp)
+        }
+    }, confirmButton = { TextButton(onClick = { manage = false }) { Text("Done") } })
+    profile?.let { who ->
+        ProfileDialog(who, thread, portraits, faces, pinned, { faces[who] = it }) {
+            pinned = null
+            profile = null
+        }
+    }
 }
