@@ -50,6 +50,21 @@ internal class GroupThread(context: Context) {
 }
 
 internal object GroupTurns {
+    // Only run scheduled turns. Never redirect a direct mention or retry a failed guest.
+    suspend fun runRound(plan: List<String>, turn: suspend (Int, String) -> Boolean): String {
+        var warning = ""
+        for ((index, name) in plan.withIndex()) {
+            if (name == "Grok" && warning.isNotEmpty()) continue
+            try {
+                if (turn(index, name)) break
+            } catch (failure: GrokUnavailable) {
+                if (name != "Grok") throw failure
+                warning = "Grok skipped. " + failure.message.orEmpty()
+            }
+        }
+        return warning
+    }
+
     private val mention = Regex("""(?<![\w@])@(Starai|Star|Nova|Grok)\b""", RegexOption.IGNORE_CASE)
     fun addressed(text: String) = mention.findAll(text).map {
         GroupMembers.canonical(it.groupValues[1])
