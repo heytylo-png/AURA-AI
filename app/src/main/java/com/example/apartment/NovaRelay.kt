@@ -82,12 +82,12 @@ internal class NovaRelay(
     }
 
     private fun decode(res: Response, grok: Boolean): JSONObject {
-        if (grok && !res.isSuccessful) return errorReply(when (res.code) {
-            401, 403 -> "Check this phone’s relay access ID in Settings."
-            429, 402 -> "Grok’s relay limit was reached."
-            503 -> "Grok needs XAI_API_KEY on the Aura relay. Disable Grok in Members until it’s set."
-            else -> "Grok couldn’t answer. Check the relay’s xAI access."
-        })
+        if (grok && !res.isSuccessful) {
+            val kind = runCatching {
+                JSONObject(res.peekBody(4096L).string()).optJSONObject("error")?.optString("type")
+            }.getOrNull()
+            return errorReply(grokError(res.code, kind))
+        }
         if (!res.isSuccessful) return errorReply(when (res.code) {
             401, 403 -> "Check this phone’s relay access ID in Settings."
             429, 402 -> "Nova’s relay limit was reached. Try again later."
@@ -104,4 +104,29 @@ internal class NovaRelay(
     }
 
     private fun errorReply(message: String) = JSONObject().put("error", message)
+}
+
+
+internal fun grokError(status: Int, kind: String?): String = when (kind) {
+    "xai_billing" -> "Check the xAI team’s credits and spending limit."
+    "xai_key_rejected" -> "xAI rejected the relay’s API key. Check the saved key and redeploy."
+    "xai_forbidden" -> "xAI denied access. Check the team and key permissions."
+    "xai_model" -> "Check whether the xAI team has access to Aura’s Grok model."
+    "xai_request" -> "xAI rejected Aura’s request format. Check the relay version."
+    "xai_rate" -> "xAI is limiting requests. Try again later."
+    "xai_incomplete" -> "Grok ran out of room to reply. Try a shorter question."
+    "xai_empty" -> "Grok returned no readable text. Try again."
+    "xai_transport" -> "Aura’s relay couldn’t connect to xAI. Try again later."
+    "grok_unavailable" -> "Grok is unavailable at xAI. Try again later."
+    "grok_not_configured" -> "The Aura relay needs its xAI key. Check the deployment."
+    "daily_spend", "daily_limit", "rate_limited" -> "Aura’s relay limit was reached. Try again later."
+    "relay_error" -> "Aura’s relay failed while handling Grok. Try again later."
+    "auth_unavailable" -> "Aura couldn’t verify relay access. Try again later."
+    else -> when (status) {
+        401, 403 -> "Check this phone’s relay access ID in Settings."
+        429, 402 -> "Aura’s relay limit was reached. Try again later."
+        404 -> "The Grok endpoint is missing. Check the Aura relay version."
+        413 -> "The group message is too long. Try a shorter one."
+        else -> "Grok couldn’t answer (HTTP $status). Try again later."
+    }
 }

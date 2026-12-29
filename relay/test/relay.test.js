@@ -1991,6 +1991,26 @@ test("xAI errors are redacted", async () => {
   assert.ok(!(await res.text()).includes("sensitive"));
 });
 
+test("Grok separates funding, key, model, format and capacity errors without echoing upstream text", async () => {
+  for (const [status, reason, type] of [
+    [401, "invalid key", "xai_key_rejected"],
+    [403, "Your team does not have any credits", "xai_billing"],
+    [403, "Your team doesn't have access to model xyz", "xai_model"],
+    [403, "Forbidden", "xai_forbidden"],
+    [402, "Payment required", "xai_billing"],
+    [404, "Missing", "xai_model"],
+    [429, "busy", "xai_rate"],
+    [422, "invalid", "xai_request"],
+    [500, "unexpected", "grok_unavailable"],
+  ]) {
+    const { handle, env } = setup({ xaiUpstream: () => new Response(reason + " private-detail", { status }) });
+    const res = await postGrok(handle, { ...env, XAI_API_KEY: "test-xai" });
+    const data = await res.json();
+    assert.equal(data.error.type, type);
+    assert.ok(!JSON.stringify(data).includes("private-detail"));
+  }
+});
+
 const novaBody = { prompt: "What are you doing?", state: { room: "Living room", held: "notebook", reading: true } };
 async function postNova(handle, env, { token, body = novaBody } = {}) {
   return handle(new Request("https://relay.example/v1/nova", {
@@ -2109,4 +2129,12 @@ test("Star PCM route reserves estimated usage and uses existing voice; status ch
   assert.equal((await res.json()).audio, "AQIDBA==");
   assert.ok(calls.some(c => c.url.endsWith("output_format=pcm_24000")));
   assert.ok([...map.keys()].some(k => k.startsWith("spend:")));
+});
+
+test("Grok transport errors omit underlying details", async () => {
+  const { askGrok } = await import("../src/grok.js");
+  await assert.rejects(askGrok({
+    body: { prompt: "test" }, env: { XAI_API_KEY: "fixture" },
+    fetchImpl: async () => { throw Error("private"); },
+  }), e => e.code === "xai_transport" && !e.message.includes("private"));
 });
