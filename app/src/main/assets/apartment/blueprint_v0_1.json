@@ -77,7 +77,7 @@
   },
   {
    "id": "turntable",
-   "maps_to": "music and drive playlist",
+   "maps_to": "music and shared playlist",
    "rect": [0.433, 0.469, 0.149, 0.351],
    "hit_rect": [0.44, 0.46, 0.15, 0.38],
    "focus_rect": [0.26, 0.38, 0.5, 0.5],

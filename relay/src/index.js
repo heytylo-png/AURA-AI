@@ -322,7 +322,7 @@ export const PROPOSAL_TOOLS = [
   {
     name: "propose_song",
     description:
-      "Suggest a song for the shared Spotify playlist the user and you build together (mostly on drives): its title " +
+      "Suggest a song for the shared Spotify playlist the user and you build together: its title " +
       "and artist. Suggest a real, existing song. The user approves or dismisses it later in the app; only approved " +
       "songs are added.",
     input_schema: {

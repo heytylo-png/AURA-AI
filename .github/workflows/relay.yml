@@ -61,6 +61,17 @@ jobs:
           echo "project_id=$project_id" >> "$GITHUB_OUTPUT"
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
+      - name: Report Grok setup
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          GROK_CONFIGURED: ${{ secrets.XAI_API_KEY != '' }}
+        run: |
+          if [ "$GROK_CONFIGURED" = "true" ]; then
+            echo "Grok key present (access not tested)."
+          else
+            echo "::notice::Grok disabled until XAI_API_KEY is configured and the relay redeployed."
+          fi
+
       # Optional daily caps: attach the key-value store that holds the counts, if one was set up.
       - name: Attach the usage store for daily limits
         if: steps.secrets.outputs.ready == 'true'
