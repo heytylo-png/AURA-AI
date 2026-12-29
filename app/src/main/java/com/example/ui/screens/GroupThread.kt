@@ -38,6 +38,10 @@ internal class GroupThread(context: Context) {
     fun members(names: List<String>) = prefs.edit().putStringSet("members", names.toSet()).apply()
     fun note(who: String) = prefs.getString("note_$who", "").orEmpty()
     fun note(who: String, text: String) = prefs.edit().putString("note_$who", text.trim().take(120)).apply()
+    var nickname: String
+        get() = prefs.getString("nickname", "").orEmpty()
+        set(value) { prefs.edit().putString("nickname", value.trim().take(24)).apply() }
+
     var paced: Boolean
         get() = prefs.getBoolean("paced", false)
         set(value) { prefs.edit().putBoolean("paced", value).apply() }
@@ -51,9 +55,20 @@ internal class GroupThread(context: Context) {
 
 internal object GroupTurns {
     // Only run scheduled turns. Never redirect a direct mention or retry a failed guest.
-    suspend fun runRound(plan: List<String>, turn: suspend (Int, String) -> Boolean): String {
+    suspend fun runRound(plan: List<String>, latest: (() -> String?)? = null, turn: suspend (Int, String) -> Boolean): String {
         var warning = ""
-        for ((index, name) in plan.withIndex()) {
+        val remaining = plan.toMutableList()
+        val heard = mutableSetOf<String>()
+        for (index in plan.indices) {
+            val reply = if (index > 0) latest?.invoke() else null
+            val cue = reply?.let { lead(it) ?: addressed(it).firstOrNull() }
+            val name = when {
+                cue != null && cue in remaining -> requireNotNull(cue)
+                latest == null -> remaining.first()
+                else -> remaining.firstOrNull { it !in heard } ?: break
+            }
+            remaining.remove(name)
+            heard.add(name)
             if (name == "Grok" && warning.isNotEmpty()) continue
             try {
                 if (turn(index, name)) break
@@ -78,8 +93,13 @@ internal object GroupTurns {
         GroupMembers.canonical(it)
     }
 
-    fun waitForUser(reply: String): Boolean {
+    private val closing = Regex("""(?i)^(thanks( a lot)?|thank you|got it|ok(ay)?|lol|haha+|good ?night|bye)[.! ]*$""")
+    fun brief(text: String) = closing.matches(text.trim())
+
+    fun waitForUser(reply: String, nickname: String = ""): Boolean {
         val end = reply.trimEnd()
+        if (nickname.isNotBlank() && end.endsWith("?") &&
+            Regex("""(?i)(?<!\w)${Regex.escape(nickname)}(?!\w)""").containsMatchIn(end) && lead(end) == null) return true
         return end.endsWith("?") && lead(end) == null && addressed(end).isEmpty() &&
             Regex("""\b(what about you|your turn|how about you|do you want|would you like|what do you think)\b""", RegexOption.IGNORE_CASE).containsMatchIn(end)
     }
@@ -100,7 +120,7 @@ internal object GroupTurns {
             val index = members.indexOf(lead)
             (listOf(lead) + direct + members.drop(index) + members.take(index)).distinct()
         }
-        val count = if (!attachment && direct.size == 1) 1 else limit.coerceIn(1, 4)
+        val count = if (!attachment && (direct.size == 1 || brief(text))) 1 else limit.coerceIn(1, 4)
         return List(count) { order[it % order.size] }
     }
 

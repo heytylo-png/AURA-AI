@@ -128,6 +128,8 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     var listening by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     var status by remember { mutableStateOf("") }
+    var nickname by remember { mutableStateOf(thread.nickname) }
+    var nameDraft by remember { mutableStateOf(nickname) }
     var settings by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
     var ideas by remember { mutableStateOf(false) }
@@ -197,13 +199,13 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     draft = ""
                     media = null
                 }
-                val warning = GroupTurns.runRound(plan) { index, name ->
+                val warning = GroupTurns.runRound(plan, latest = { lines.lastOrNull()?.words }) { index, name ->
                     ensureActive()
                     check(model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled))
                     status = "$name is typing…  ·  ${index + 1}/${plan.size}"
                     if (paced) delay(GroupMembers.pause(name, lines.last().words.split(" ").size))
                     val result = speakers.reply(name, lines, model, scene.takeIf { share }, attachment.takeIf { index == 0 },
-                        groupChat = true, members = members, note = thread.note(name))
+                        groupChat = true, members = members, note = thread.note(name), nickname = nickname)
                     ensureActive()
                     check(model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled))
                     append(RoomLine(name, result))
@@ -213,7 +215,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                         withTimeoutOrNull(60000L) { voice.voiceState.first { it == VoiceState.IDLE } }
                             ?: error("Playback timed out")
                     }
-                    GroupTurns.waitForUser(result)
+                    GroupTurns.waitForUser(result, nickname) || (uri == null && GroupTurns.addressed(text).isEmpty() && GroupTurns.brief(result))
                 }
                 ensureActive()
                 status = warning
@@ -267,7 +269,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             IconToggleButton(checked = aloud, enabled = !busy, onCheckedChange = { aloud = it }) {
                 Icon(if (aloud) Icons.Default.VolumeUp else Icons.Default.VolumeOff, "Read replies aloud", tint = if (aloud) gold else mutedInk)
             }
-            IconButton(onClick = { settings = true }, enabled = !busy, modifier = Modifier.testTag("group_options")) {
+            IconButton(onClick = { nameDraft = nickname; settings = true }, enabled = !busy, modifier = Modifier.testTag("group_options")) {
                 Icon(Icons.Default.Tune, "Group settings", tint = mutedInk)
             }
         }
@@ -362,18 +364,27 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     if (settings) AlertDialog(onDismissRequest = { settings = false }, title = { Text("Group settings") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             TextButton(onClick = { settings = false; manage = true }) { Text("Members, photos & memory") }
+            OutlinedTextField(nameDraft, { value ->
+                if (value.length <= 24 && value.all { it.isLetterOrDigit() || it in " '-." }) nameDraft = value
+            }, label = { Text("Your group name") }, singleLine = true)
+            Text("Optional. Sent with group replies to each speaker’s provider. Tap Done to save.", fontSize = 13.sp)
+            Spacer(Modifier.height(12.dp))
             Text("Maximum replies per round", fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (n in listOf(1, 2, 4)) FilterChip(selected = replies == n, onClick = { replies = n }, label = { Text("$n") })
             }
-            Text("Each reply may cost money. One @mention limits a text round to that speaker. Attachments go to Star first.", fontSize = 14.sp)
+            Text("Rounds can end early. Each reply may cost money. One @mention limits a text round to that speaker. Attachments go to Star first.", fontSize = 14.sp)
             if (scene != null) FilterChip(selected = share, onClick = { share = !share },
                 label = { Text("Share past event · ${scene.description}") })
             Spacer(Modifier.height(12.dp))
             Text("The last 200 messages stay on this phone. Recent lines can go to Anthropic, OpenAI or xAI. Files aren’t kept in this thread.", fontSize = 14.sp)
             TextButton(onClick = { settings = false; confirm = true }) { Text("Clear group history", color = MaterialTheme.colorScheme.error) }
         }
-    }, confirmButton = { TextButton(onClick = { settings = false }) { Text("Done") } })
+    }, confirmButton = { TextButton(onClick = {
+        nickname = nameDraft.trim()
+        thread.nickname = nickname
+        settings = false
+    }) { Text("Done") } })
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Clear group history?") },
         text = { Text("This removes group messages, reactions and group memory notes from this phone. Private chats stay untouched.") },
         confirmButton = { TextButton(onClick = {
