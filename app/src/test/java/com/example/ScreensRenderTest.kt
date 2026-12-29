@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertTextEquals
@@ -157,6 +158,12 @@ class ScreensRenderTest {
         assertTrue(thread.note("Nova").isBlank())
         capture("group_chat")
         rule.onNodeWithTag("group_options").performClick()
+        rule.onNodeWithTag("group_nickname").performTextInput("Alex")
+        rule.onNodeWithText("Done").performClick()
+        rule.waitForIdle()
+        assertEquals("Alex", thread.nickname)
+        rule.onNodeWithTag("group_options").performClick()
+        capture("group_settings")
         rule.onNodeWithText("Clear group history").performScrollTo().performClick()
         rule.onNodeWithText("Clear").performClick()
         rule.waitForIdle()

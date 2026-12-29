@@ -366,7 +366,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             TextButton(onClick = { settings = false; manage = true }) { Text("Members, photos & memory") }
             OutlinedTextField(nameDraft, { value ->
                 if (value.length <= 24 && value.all { it.isLetterOrDigit() || it in " '-." }) nameDraft = value
-            }, label = { Text("Your group name") }, singleLine = true)
+            }, modifier = Modifier.testTag("group_nickname"), label = { Text("Your group name") }, singleLine = true)
             Text("Optional. Sent with group replies to each speaker’s provider. Tap Done to save.", fontSize = 13.sp)
             Spacer(Modifier.height(12.dp))
             Text("Maximum replies per round", fontWeight = FontWeight.Bold)

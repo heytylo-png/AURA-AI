@@ -13,7 +13,7 @@ internal object GroupMembers {
     // Keep the latest line intact before allotting space for a quote or saved note.
     fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false): String {
         val max = if (voice) 600 else when (name) { "Nova" -> 600; "Grok" -> 3000; else -> 3200 }
-        val human = nickname.trim().take(24).ifBlank { "Human" }
+        val human = nickname.trim().take(24).ifBlank { "You" }
         fun label(s: String) = if (s == "User") human else s
         val style = when (name) {
             "Star" -> "Dry, understated. You can disagree."
