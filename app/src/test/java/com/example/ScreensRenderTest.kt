@@ -160,12 +160,14 @@ class ScreensRenderTest {
         assertTrue(thread.note("Nova").isBlank())
         capture("group_chat")
         rule.onNodeWithTag("group_options").performClick()
+        rule.onNodeWithTag("edit_group_name").performScrollTo().performClick()
         rule.onNodeWithTag("group_nickname").performSemanticsAction(SemanticsActions.SetText) {
             it(AnnotatedString("Alex"))
         }
-        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithText("Save name").performClick()
         rule.waitForIdle()
         assertEquals("Alex", thread.nickname)
+        rule.onNodeWithText("Done").performClick()
         rule.onNodeWithTag("group_options").performClick()
         capture("group_settings")
         rule.onNodeWithText("Clear group history").performScrollTo().performClick()

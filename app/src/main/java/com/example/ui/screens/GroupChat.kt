@@ -129,6 +129,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     var job by remember { mutableStateOf<Job?>(null) }
     var status by remember { mutableStateOf("") }
     var nickname by remember { mutableStateOf(thread.nickname) }
+    var editingName by remember { mutableStateOf(false) }
     var nameDraft by remember { mutableStateOf(nickname) }
     var settings by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
@@ -364,11 +365,10 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     if (settings) AlertDialog(onDismissRequest = { settings = false }, title = { Text("Group settings") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             TextButton(onClick = { settings = false; manage = true }) { Text("Members, photos & memory") }
-            OutlinedTextField(nameDraft, { value ->
-                if (value.length <= 24 && value.all { it.isLetterOrDigit() || it in " '-." }) nameDraft = value
-            }, modifier = Modifier.testTag("group_nickname"), label = { Text("Your group name") }, singleLine = true)
-            Text("Optional. Sent with group replies to each speaker’s provider. Tap Done to save.", fontSize = 13.sp)
-            Spacer(Modifier.height(12.dp))
+            TextButton(onClick = { nameDraft = nickname; settings = false; editingName = true },
+                modifier = Modifier.testTag("edit_group_name")) {
+                Text(if (nickname.isBlank()) "Set your group name" else "Your group name · $nickname")
+            }
             Text("Maximum replies per round", fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (n in listOf(1, 2, 4)) FilterChip(selected = replies == n, onClick = { replies = n }, label = { Text("$n") })
@@ -380,11 +380,31 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             Text("The last 200 messages stay on this phone. Recent lines can go to Anthropic, OpenAI or xAI. Files aren’t kept in this thread.", fontSize = 14.sp)
             TextButton(onClick = { settings = false; confirm = true }) { Text("Clear group history", color = MaterialTheme.colorScheme.error) }
         }
-    }, confirmButton = { TextButton(onClick = {
-        nickname = nameDraft.trim()
-        thread.nickname = nickname
-        settings = false
-    }) { Text("Done") } })
+    }, confirmButton = { TextButton(onClick = { settings = false }) { Text("Done") } })
+    if (editingName) {
+        fun closeName() { editingName = false; settings = true }
+        AlertDialog(onDismissRequest = { closeName() }, title = { Text("Your group name") }, text = {
+            Column {
+                Text("Optional. Sent with group messages to each speaker’s provider. Clear it to stop sharing.", fontSize = 14.sp)
+                Spacer(Modifier.height(12.dp))
+                androidx.compose.foundation.text.BasicTextField(
+                    value = nameDraft, onValueChange = { value ->
+                        if (value.length <= 24 && value.all { it.isLetterOrDigit() || it in " '-." }) nameDraft = value
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag("group_nickname")
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)).padding(14.dp),
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+                    singleLine = true
+                )
+                Text("${nameDraft.length}/24", fontSize = 12.sp)
+            }
+        }, confirmButton = { TextButton(onClick = {
+            nickname = nameDraft.trim()
+            thread.nickname = nickname
+            closeName()
+        }) { Text("Save name") } }, dismissButton = { TextButton(onClick = { closeName() }) { Text("Cancel") } })
+    }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Clear group history?") },
         text = { Text("This removes group messages, reactions and group memory notes from this phone. Private chats stay untouched.") },
         confirmButton = { TextButton(onClick = {
