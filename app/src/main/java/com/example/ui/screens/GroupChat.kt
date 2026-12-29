@@ -197,7 +197,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     draft = ""
                     media = null
                 }
-                for ((index, name) in plan.withIndex()) {
+                val warning = GroupTurns.runRound(plan) { index, name ->
                     ensureActive()
                     check(model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled))
                     status = "$name is typing…  ·  ${index + 1}/${plan.size}"
@@ -213,14 +213,12 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                         withTimeoutOrNull(60000L) { voice.voiceState.first { it == VoiceState.IDLE } }
                             ?: error("Playback timed out")
                     }
-                    if (GroupTurns.waitForUser(result)) break
+                    GroupTurns.waitForUser(result)
                 }
-                status = ""
+                ensureActive()
+                status = warning
             } catch (cancel: CancellationException) {
                 throw cancel
-            } catch (failure: GrokUnavailable) {
-                ensureActive()
-                status = failure.message.orEmpty()
             } catch (_: Exception) {
                 ensureActive()
                 voice.stopSpeaking()

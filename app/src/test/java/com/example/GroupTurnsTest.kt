@@ -5,8 +5,40 @@ import com.example.ui.screens.GroupMembers
 import com.example.ui.screens.RoomLine
 import org.junit.Assert.*
 import org.junit.Test
+import com.example.ui.screens.GrokUnavailable
+import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun guestFailureKeepsScheduledRepliesWithoutRetry() = runBlocking {
+        val calls = mutableListOf<String>()
+        val warning = GroupTurns.runRound(listOf("Grok", "Star", "Nova", "Grok")) { _, name ->
+            calls.add(name)
+            if (name == "Grok") throw GrokUnavailable("Check credits.")
+            false
+        }
+        assertEquals(listOf("Grok", "Star", "Nova"), calls)
+        assertEquals("Grok skipped. Check credits.", warning)
+    }
+
+    @Test fun failedMentionDoesNotInviteOtherMembers() = runBlocking {
+        val plan = GroupTurns.plan("@Grok hello", null, 4, false, GroupMembers.all)
+        val warning = GroupTurns.runRound(plan) { _, name ->
+            assertEquals("Grok", name)
+            throw GrokUnavailable("Timed out.")
+        }
+        assertTrue(warning.contains("Timed out."))
+    }
+
+    @Test fun yieldAndCancellationStillStopTheRound() = runBlocking {
+        val calls = mutableListOf<String>()
+        assertEquals("", GroupTurns.runRound(GroupMembers.all) { _, name -> calls.add(name); true })
+        assertEquals(listOf("Star"), calls)
+        try {
+            GroupTurns.runRound(listOf("Grok", "Nova")) { _, _ -> throw kotlinx.coroutines.CancellationException() }
+            fail("Cancellation swallowed")
+        } catch (_: kotlinx.coroutines.CancellationException) { }
+    }
+
     @Test fun singleMentionOverridesRoundAndCase() {
         assertEquals(listOf("Nova"), GroupTurns.plan("Hey @NOVA!", "Nova", 4, false))
         assertEquals(listOf("Star"), GroupTurns.plan("@starai what?", "Star", 2, false))
