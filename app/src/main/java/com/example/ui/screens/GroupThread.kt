@@ -62,17 +62,36 @@ internal class GroupThread(context: Context) {
         get() = prefs.getBoolean("paced", false)
         set(value) { prefs.edit().putBoolean("paced", value).apply() }
 
-    fun memories(scope: String): List<String> {
+    fun journal(scope: String): List<JournalEntry> {
         require(scope in GroupRecall.scopes)
         val data = JSONArray(prefs.getString("recall_$scope", "[]") ?: "[]")
-        return List(data.length()) { data.getString(it) }
+        val meta = JSONArray(prefs.getString("journal_$scope", "[]") ?: "[]")
+        return List(data.length()) { i ->
+            val row = meta.optJSONArray(i)
+            val kind = JournalKind.values().firstOrNull { it.name == row?.optString(0) }
+            JournalEntry(data.getString(i), kind ?: JournalKind.NOTE,
+                row?.optLong(1, 0L) ?: 0L, row?.optBoolean(2, false) ?: false)
+        }
     }
 
+    fun memories(scope: String) = journal(scope).filterNot { it.paused }.map { it.text }
+
     fun saveMemories(scope: String, items: List<String>) {
+        val previous = journal(scope).associateBy { it.text }
+        saveJournal(scope, items.map { previous[it] ?: JournalEntry(it) })
+    }
+
+    fun saveJournal(scope: String, items: List<JournalEntry>) {
         require(scope in GroupRecall.scopes && items.size <= GroupRecall.limit)
         val array = JSONArray()
-        items.forEach { require(it.isNotBlank() && it.length <= GroupRecall.length); array.put(it) }
-        prefs.edit().putString("recall_$scope", array.toString()).apply()
+        val meta = JSONArray()
+        items.forEach {
+            require(it.text.isNotBlank() && it.text.length <= GroupRecall.length)
+            array.put(it.text)
+            meta.put(JSONArray().put(it.kind.name).put(it.updated).put(it.paused))
+        }
+        prefs.edit().putString("recall_$scope", array.toString())
+            .putString("journal_$scope", meta.toString()).apply()
     }
 
     var suggestionsEnabled: Boolean
@@ -102,7 +121,7 @@ internal class GroupThread(context: Context) {
         val idea = GroupPerspectives.suggest(line, members) ?: return
         val old = suggestions()
         if (old.any { it.text.equals(idea.text, true) } ||
-            GroupRecall.scopes.any { scope -> memories(scope).any { it.equals(idea.text, true) } }) return
+            GroupRecall.scopes.any { scope -> journal(scope).any { it.text.equals(idea.text, true) } }) return
         writeIdeas(listOf(idea) + old)
     }
 
@@ -112,7 +131,7 @@ internal class GroupThread(context: Context) {
 
         val edit = prefs.edit().remove("chat_left").remove("pending_ideas").remove("messages").remove("note_Claude")
         GroupMembers.all.forEach { edit.remove("note_$it") }
-        GroupRecall.scopes.forEach { edit.remove("recall_$it") }
+        GroupRecall.scopes.forEach { edit.remove("recall_$it").remove("journal_$it") }
         edit.apply()
     }
 }

@@ -220,12 +220,16 @@ class ScreensRenderTest {
         noon.add(java.util.Calendar.DAY_OF_YEAR, 1)
         assertEquals(0, reopened.used(noon))
         val example = com.example.ui.screens.RoomLine("User", "I prefer warm colors for the Caldera artwork.")
+        thread.consider(com.example.ui.screens.RoomLine("User", "We left off at the tower."), com.example.ui.screens.GroupMembers.all)
         repeat(2) { thread.consider(example, com.example.ui.screens.GroupMembers.all) }
-        assertEquals(1, thread.suggestions().size)
+        assertEquals(2, thread.suggestions().size)
         assertTrue(thread.memories("Star").isEmpty())
         rule.onNodeWithTag("group_memories").performScrollTo().performClick()
         rule.onNodeWithText("Alex: I prefer warm colors for the Caldera artwork.").assertExists()
         capture("group_suggestions")
+        rule.onNodeWithText("Next draft").performScrollTo().performClick()
+        rule.onNodeWithText("Alex: We left off at the tower.").assertExists()
+        rule.onNodeWithText("Dismiss").performScrollTo().performClick()
         rule.onNodeWithText("Review").performScrollTo().performClick()
         rule.onNodeWithText("Save memory").performScrollTo().performClick()
         rule.waitForIdle()
@@ -237,15 +241,29 @@ class ScreensRenderTest {
         rule.onNodeWithTag("memory_text").performSemanticsAction(SemanticsActions.SetText) {
             it(AnnotatedString("Nova moved the music box six inches."))
         }
-        rule.onNodeWithText("Save memory").performClick()
+        rule.onNodeWithText("Save memory").performScrollTo().performClick()
         rule.waitForIdle()
         assertEquals(listOf("Nova moved the music box six inches."), com.example.ui.screens.GroupThread(app).memories("Everyone"))
+        rule.onNodeWithText("Pause recall").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertTrue(thread.memories("Everyone").isEmpty())
+        assertTrue(com.example.ui.screens.GroupThread(app).journal("Everyone").single().paused)
+        rule.onNodeWithTag("journal_search").performSemanticsAction(SemanticsActions.SetText) {
+            it(AnnotatedString("missing"))
+        }
+        rule.onNodeWithText("No matching memories.").assertExists()
+        rule.onNodeWithTag("journal_search").performSemanticsAction(SemanticsActions.SetText) {
+            it(AnnotatedString("music"))
+        }
+        rule.onNodeWithText("Resume recall").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertEquals(1, thread.memories("Everyone").size)
         capture("group_memories")
         rule.onNodeWithText("Edit").performScrollTo().performClick()
         rule.onNodeWithTag("memory_text").performSemanticsAction(SemanticsActions.SetText) {
             it(AnnotatedString("The music box is on the shelf."))
         }
-        rule.onNodeWithText("Save memory").performClick()
+        rule.onNodeWithText("Save memory").performScrollTo().performClick()
         rule.onNodeWithText("The music box is on the shelf.").assertExists()
         rule.onNodeWithText("Forget").performScrollTo().performClick()
         rule.onNodeWithText("Forget memory").performClick()
