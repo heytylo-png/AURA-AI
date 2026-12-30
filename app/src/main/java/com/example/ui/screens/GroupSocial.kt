@@ -35,10 +35,12 @@ internal object GroupSocial {
         if (!optional) return true
         if (pass.matches(text)) return false
         val clean = text.trim().trimEnd('.', '!', '?')
+        if ('?' in text && previous?.contains('?') != true) return true
         if (clean.equals(previous?.trim()?.trimEnd('.', '!', '?'), ignoreCase = true)) return false
         if (previous == null || '?' in text) return true
         // Drop only verbatim runs with optional agreement filler. Keep corrections and new details.
-        val tokens = words(text).dropWhile { it in setOf("yeah", "exactly", "yep", "agreed") }
-        return tokens.size < 5 || java.util.Collections.indexOfSubList(words(previous), tokens) < 0
+        val filler = setOf("yeah", "exactly", "yep", "agreed")
+        val tokens = words(text).dropWhile { it in filler }
+        return tokens.size < 5 || tokens != words(previous).dropWhile { it in filler }
     }
 }

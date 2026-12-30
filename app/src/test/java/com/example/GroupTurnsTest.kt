@@ -26,7 +26,8 @@ class GroupTurnsTest {
     }
 
     @Test fun optionalEchoesAreSkippedWithoutHidingQuestionsOrCorrections() {
-        val prior = "Fine, the clipboard stays on the shelf."
+        val prior = "The clipboard stays on the shelf."
+        assertTrue(GroupSocial.keep(prior, true, "I doubt the clipboard stays on the shelf."))
         assertFalse(GroupSocial.keep("Exactly! The clipboard stays on the shelf.", true, prior))
         assertTrue(GroupSocial.keep("The clipboard stays on the shelf?", true, prior))
         assertTrue(GroupSocial.keep("The clipboard stays on the desk.", true, prior))
