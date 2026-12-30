@@ -26,10 +26,8 @@ internal object GroupMembers {
         val human = nickname.trim().take(24).ifBlank { "You" }
         fun label(s: String) = if (s == "User") human else s
         val style = GroupPerspectives.voice(name)
-        val guidance = if (optional) {
-            "Respond to ${lines.lastOrNull()?.speaker} in your own words. Add a detail or disagree if warranted. If redundant, output only [[PASS]]."
-        } else "Use your own take if relevant. Revise it when warranted. No labels or recap."
-        val header = "${members.joinToString()} + $human (human). As $name: $style " +
+        val guidance = GroupSocial.guidance(lines, optional, voice)
+        val header = "${members.joinToString()} + $human (human). As $name: $style No labels. " +
             guidance + "\n"
         val start = if (initiate) "Start a fresh, low-pressure exchange. Pick up an unfinished thread, matching memory or shared event if relevant. Never invent events or ask why anyone is quiet.\n" else ""
         var space = max - header.length - start.length
@@ -40,6 +38,12 @@ internal object GroupMembers {
         }
         val last = lines.lastOrNull() ?: return header + start + fit((if (voice) "" else timing) +
             note.takeIf { it.isNotBlank() }?.let { "Profile: " + it.take(120) }.orEmpty())
+        // Keep the human turn in a short exchange even if a long member reply fills the window.
+        val anchor = if (initiate || last.speaker == "User") -1 else
+            lines.indexOfLast { it.speaker == "User" }.takeIf { it >= 0 && lines.lastIndex - it <= 4 } ?: -1
+        val humanRow = if (anchor >= 0) "$human: ${lines[anchor].words}\n" else ""
+        val reserved = minOf(96, humanRow.length, space / 3)
+        space -= reserved
         val newest = fit("${label(last.speaker)}: ${last.words}".let { if (initiate) it.take(110) else it })
         // Omit whole fields before sacrificing the newest message or a quoted reply.
         val quoted = if (last.quote.startsWith("User: ")) human + last.quote.removePrefix("User") else last.quote
@@ -56,10 +60,17 @@ internal object GroupMembers {
             if (row.length <= space - reserve) recalled += fit(row)
         }
         var history = ""
-        for (line in lines.dropLast(1).asReversed()) {
+        for (i in lines.lastIndex - 1 downTo 0) {
+            if (i == anchor) space += reserved
+            val line = lines[i]
             val row = "${label(line.speaker)}: ${line.words}\n"
             if (row.length > space) {
-                if (space >= 48) history = fit(row.take(space - 2).trimEnd { it.isHighSurrogate() } + "…\n") + history
+                if (space >= 48 || i == anchor) history = fit(row.take(space - 2).trimEnd { it.isHighSurrogate() } + "…\n") + history
+                if (i > anchor && anchor >= 0) {
+                    space += reserved
+                    history = fit(if (humanRow.length <= space) humanRow else
+                        humanRow.take(space - 2).trimEnd { it.isHighSurrogate() } + "…\n") + history
+                }
                 break
             }
             history = fit(row) + history

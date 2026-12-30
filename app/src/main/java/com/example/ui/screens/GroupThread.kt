@@ -177,7 +177,7 @@ internal object GroupTurns {
         GroupMembers.canonical(it)
     }
 
-    private val closing = Regex("""(?i)^(thanks( a lot)?|thank you|got it|ok(ay)?|lol|haha+|good ?night|bye)[.! ]*$""")
+    private val closing = Regex("""(?i)^(thanks( a lot)?|thank you|got it|ok(ay)?|lo+l+|lmao+|(?:ha){2,}a*|haha+|yeah? lol|ok(?:ay)? (?:nice|sweet|cool)|sounds good|good ?night|bye|[😂🤣👍😄]+)[.! 😂🤣👍😄]*$""")
     fun brief(text: String) = closing.matches(text.trim())
 
     fun waitForUser(reply: String, nickname: String = ""): Boolean {
