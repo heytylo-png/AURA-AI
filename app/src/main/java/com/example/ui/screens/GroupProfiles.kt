@@ -134,7 +134,7 @@ internal fun ProfileDialog(name: String, thread: GroupThread, portraits: Portrai
 
 @Composable
 internal fun LineActions(line: RoomLine, members: List<String>, react: (String) -> Unit,
-                        reply: () -> Unit, pin: (String) -> Unit, close: () -> Unit) {
+                        reply: () -> Unit, revisit: () -> Unit, pin: (String) -> Unit, close: () -> Unit) {
     AlertDialog(onDismissRequest = close, title = { Text(line.speaker) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(line.words, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -147,6 +147,7 @@ internal fun LineActions(line: RoomLine, members: List<String>, react: (String) 
             }
             if (line.reaction.isNotEmpty()) TextButton(onClick = { react("") }) { Text("Remove reaction") }
             TextButton(onClick = reply) { Text("Reply to this message") }
+            TextButton(onClick = revisit) { Text(if (line.revisit) "Remove reminder" else "Revisit later") }
             Text("Save as a group memory", fontSize = 14.sp)
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 (listOf(GroupRecall.shared) + members).forEach { name -> TextButton(onClick = { pin(name) }) { Text(name) } }

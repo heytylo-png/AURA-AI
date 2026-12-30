@@ -20,7 +20,7 @@ internal class GroupThread(context: Context) {
                     val item = items.getJSONArray(i)
                     val name = item.getString(0)
                     if (name == "User" || name == "Claude" || name in GroupMembers.all) add(RoomLine(
-                        name, item.getString(1), item.optString(2), item.optString(3)
+                        name, item.getString(1), item.optString(2), item.optString(3), item.optLong(4, 0L), item.optBoolean(5, false)
                     ))
                 }
             }.takeLast(200)
@@ -29,7 +29,7 @@ internal class GroupThread(context: Context) {
 
     fun save(lines: List<RoomLine>) {
         val array = JSONArray()
-        lines.takeLast(200).forEach { array.put(JSONArray().put(it.speaker).put(it.words).put(it.quote).put(it.reaction)) }
+        lines.takeLast(200).forEach { array.put(JSONArray().put(it.speaker).put(it.words).put(it.quote).put(it.reaction).put(it.sentAt).put(it.revisit)) }
         prefs.edit().putString("messages", array.toString()).apply()
     }
 
@@ -41,6 +41,18 @@ internal class GroupThread(context: Context) {
     var nickname: String
         get() = prefs.getString("nickname", "").orEmpty()
         set(value) { prefs.edit().putString("nickname", value.trim().take(24)).apply() }
+
+    var shareTiming: Boolean
+        get() = prefs.getBoolean("share_timing", false)
+        set(value) { prefs.edit().putBoolean("share_timing", value).apply() }
+
+    fun leftAt(time: Long) { prefs.edit().putLong("chat_left", time).apply() }
+
+    fun returnGap(now: Long): String? {
+        val left = prefs.getLong("chat_left", 0L)
+        prefs.edit().remove("chat_left").apply()
+        return GroupTiming.gap(left, now)
+    }
 
     var openFloor: Boolean
         get() = prefs.getBoolean("open_floor", true)
@@ -98,7 +110,7 @@ internal class GroupThread(context: Context) {
 
     fun clear() {
 
-        val edit = prefs.edit().remove("pending_ideas").remove("messages").remove("note_Claude")
+        val edit = prefs.edit().remove("chat_left").remove("pending_ideas").remove("messages").remove("note_Claude")
         GroupMembers.all.forEach { edit.remove("note_$it") }
         GroupRecall.scopes.forEach { edit.remove("recall_$it") }
         edit.apply()

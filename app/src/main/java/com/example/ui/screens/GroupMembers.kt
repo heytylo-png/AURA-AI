@@ -10,8 +10,18 @@ internal object GroupMembers {
         else -> 520L
     } + words.coerceIn(0, 30) * 12L
 
+    private fun List<String>.takeWhileBudget(budget: Int): String {
+        var line = ""
+        for (field in this) {
+            val next = if (line.isEmpty()) field else "$line · $field"
+            if (next.length + 1 > budget) break
+            line = next
+        }
+        return if (line.isEmpty()) "" else line + "\n"
+    }
+
     // Keep the latest line intact before allotting space for a quote or saved note.
-    fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false, memories: List<String> = emptyList(), initiate: Boolean = false, optional: Boolean = false): String {
+    fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false, memories: List<String> = emptyList(), initiate: Boolean = false, optional: Boolean = false, timing: String = ""): String {
         val max = if (voice) 600 else when (name) { "Nova" -> 600; "Grok" -> 3000; else -> 3200 }
         val human = nickname.trim().take(24).ifBlank { "You" }
         fun label(s: String) = if (s == "User") human else s
@@ -28,10 +38,15 @@ internal object GroupMembers {
             space -= part.length
             return part
         }
-        val last = lines.lastOrNull() ?: return header + start + note.takeIf { it.isNotBlank() }?.let { "Profile: " + it.take(120) }.orEmpty()
+        val last = lines.lastOrNull() ?: return header + start + fit((if (voice) "" else timing) +
+            note.takeIf { it.isNotBlank() }?.let { "Profile: " + it.take(120) }.orEmpty())
         val newest = fit("${label(last.speaker)}: ${last.words}".let { if (initiate) it.take(110) else it })
+        // Omit whole fields before sacrificing the newest message or a quoted reply.
         val quoted = if (last.quote.startsWith("User: ")) human + last.quote.removePrefix("User") else last.quote
         val quote = if (last.quote.isBlank() || space < 32) "" else fit("\nReply to: " + quoted.take(84))
+        val clock = if (voice || timing.isBlank()) "" else timing.trim().split(" · ")
+            .takeWhileBudget(space)
+        space -= clock.length
         val pinned = if (note.isBlank() || space < 32) "" else fit("\nSaved context for $name: " + note.take(120))
         // Only include whole memories. Reserve space for the preceding turn.
         val reserve = if (!initiate && lines.size > 1) minOf(72, lines[lines.lastIndex - 1].words.length + 8) else 0
@@ -49,6 +64,6 @@ internal object GroupMembers {
             }
             history = fit(row) + history
         }
-        return header + start + recalled + history + newest + quote + pinned
+        return header + start + clock + recalled + history + newest + quote + pinned
     }
 }
