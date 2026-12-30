@@ -319,7 +319,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             }
             job = scope.launch(start = CoroutineStart.LAZY) {
                 try {
-                    var name = first
+                    var name: String = first
                     for (turn in 0..1) {
                         ensureActive()
                         if (!active || !model.cloudChatEnabled.value || ("Nova" in members && !prefs.novaEnabled)) break
