@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ui.screens.Initiative
 import com.example.ui.screens.GroupRecall
 import com.example.ui.screens.GroupTurns
 import com.example.ui.screens.GroupMembers
@@ -10,6 +11,44 @@ import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun initiativeQuietHoursAndAttemptCap() {
+        assertFalse(Initiative().allowed(12, 0, false, false))
+        val on = Initiative(enabled = true, exchanges = true)
+        assertTrue(on.quiet(22))
+        assertTrue(on.quiet(7))
+        assertFalse(on.quiet(8))
+        assertFalse(on.copy(from = 9, until = 9).quiet(9))
+        assertTrue(on.copy(from = 9, until = 13).quiet(12))
+        assertFalse(on.allowed(23, 0, false, false))
+        assertFalse(on.allowed(12, 3, true, true))
+        assertFalse(on.allowed(12, 1, true, false))
+        assertTrue(on.allowed(12, 1, true, true))
+        assertFalse(on.copy(exchanges = false).allowed(12, 1, true, true))
+    }
+
+    @Test fun initiativeRespectsDirectMessagesAndQuestions() {
+        val on = Initiative(enabled = true, exchanges = true)
+        val team = GroupMembers.all
+        assertEquals("Nova", on.opener(team, emptyList(), "Star"))
+        assertNull(on.opener(team, listOf(RoomLine("User", "Hello")), "Star"))
+        assertNull(on.opener(team, listOf(RoomLine("Nova", "Your turn?")), "Star"))
+        assertNull(on.opener(team, listOf(RoomLine("User", "@Star hello"), RoomLine("Star", "Hey")), ""))
+        assertNull(on.opener(team, listOf(RoomLine("User", "Goodnight"), RoomLine("Nova", "Night")), ""))
+        assertEquals("Grok", on.answer("Grok, your thoughts?", "Nova", team, 2))
+        assertNull(on.answer("Grok, your thoughts?", "Nova", team, 1))
+        assertNull(on.answer("Grok, hello", "Nova", GroupMembers.original, 2))
+        assertNull(on.answer("Just thinking.", "Nova", team, 2))
+    }
+
+    @Test fun initiativeStartsWithoutFabricatingAHumanLine() {
+        val prompt = GroupMembers.prompt("Nova", GroupMembers.all, emptyList(), "Enjoys art", initiate = true)
+        assertTrue(prompt.contains("Start a fresh"))
+        assertTrue(prompt.contains("Enjoys art"))
+        assertFalse(prompt.contains("User:"))
+        assertTrue(GroupMembers.prompt("Nova", GroupMembers.all, listOf(RoomLine("Star", "a".repeat(500))),
+            "b".repeat(120), memories = listOf("c".repeat(140)), initiate = true).length <= 600)
+    }
+
     @Test fun recallOnlyReadsSharedAndCurrentMemberCollections() {
         val reads = mutableSetOf<String>()
         val lines = listOf(RoomLine("User", "Where is the music box?"), RoomLine("Star", "Try the shelf."))

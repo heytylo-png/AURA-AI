@@ -171,6 +171,22 @@ class ScreensRenderTest {
         rule.onNodeWithText("Done").performClick()
         rule.onNodeWithTag("group_options").performClick()
         capture("group_settings")
+        rule.onNodeWithTag("initiative_options").performScrollTo().performClick()
+        rule.onNodeWithTag("initiative_switch").performClick()
+        capture("initiative")
+        rule.onNodeWithTag("initiative_save").performClick()
+        rule.waitForIdle()
+        val auto = com.example.ui.screens.InitiativeStore(app)
+        assertTrue(auto.read().enabled)
+        val noon = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 12) }
+        assertTrue(auto.reserve("Star", false, noon))
+        val reopened = com.example.ui.screens.InitiativeStore(app)
+        assertFalse(reopened.reserve("Nova", false, noon))
+        reopened.userSpoke()
+        assertTrue(reopened.reserve("Nova", false, noon))
+        assertEquals(2, reopened.used(noon))
+        noon.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        assertEquals(0, reopened.used(noon))
         rule.onNodeWithTag("group_memories").performScrollTo().performClick()
         rule.onNodeWithText("Add memory").performClick()
         rule.onNodeWithTag("memory_text").performSemanticsAction(SemanticsActions.SetText) {
@@ -199,6 +215,7 @@ class ScreensRenderTest {
         assertTrue(thread.read().isEmpty())
         assertTrue(thread.note("Star").isEmpty())
         assertTrue(thread.memories("Nova").isEmpty())
+        assertFalse(auto.read().enabled)
     }
 
     @Test fun everyMainScreenDraws() {

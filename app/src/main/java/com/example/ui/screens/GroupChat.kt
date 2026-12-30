@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -99,6 +100,12 @@ private fun Bubble(line: RoomLine, faces: Map<String, android.graphics.Bitmap?>,
 @Composable
 internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     val context = LocalContext.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
+    val autoStore = remember { InitiativeStore(context) }
+    var initiative by remember { mutableStateOf(autoStore.read()) }
+    var autoSettings by remember { mutableStateOf(false) }
+    var attach by remember { mutableStateOf(false) }
+    var composing by remember { mutableStateOf(false) }
     val thread = remember { GroupThread(context) }
     var lines by remember { mutableStateOf(thread.read()) }
     var members by remember { mutableStateOf(thread.readMembers()) }
@@ -151,6 +158,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     fun append(line: RoomLine) {
         lines = (lines + line).takeLast(200)
         thread.save(lines)
+        if (line.speaker == "User") autoStore.userSpoke()
     }
     fun stop() {
         job?.cancel()
@@ -200,6 +208,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     append(RoomLine("User", (label + text).trim(), quote))
                     target = null
                     draft = ""
+                    focus.clearFocus()
                     media = null
                 }
                 val warning = GroupTurns.runRound(plan, latest = { lines.lastOrNull()?.words }) { index, name ->
@@ -256,6 +265,62 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             },
             onEnded = { if (listening) { listening = false; status = "No words captured." } }
         )
+    }
+    val idle = initiative.enabled && active && enabled && !busy && !composing && draft.isEmpty() &&
+        media == null && target == null && !attach && !settings && !autoSettings && !manage &&
+        profile == null && action == null && !confirm && !ideas && memoryScope == null && !editingName &&
+        !scroll.isScrollInProgress && !scroll.canScrollForward && status.isEmpty()
+    LaunchedEffect(idle, initiative, members, lines) {
+        if (!idle || autoStore.waiting) return@LaunchedEffect
+        val first = initiative.opener(members, lines, autoStore.previous) ?: return@LaunchedEffect
+        while (true) {
+            delay(initiative.minutes * 60_000L)
+            if (!active || settings || autoSettings || manage || attach || action != null || target != null || ideas || confirm || scroll.isScrollInProgress || scroll.canScrollForward || job != null || listening || composing || draft.isNotEmpty() || media != null ||
+                !model.cloudChatEnabled.value || voice.voiceState.first() != VoiceState.IDLE) return@LaunchedEffect
+            if (!autoStore.reserve(first, false)) continue
+            job = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    var name = first
+                    for (turn in 0..1) {
+                        ensureActive()
+                        if (!active || !model.cloudChatEnabled.value || ("Nova" in members && !prefs.novaEnabled)) break
+                        if (turn == 1 && !autoStore.reserve(name, true)) break
+                        status = "$name is typing…  ·  Initiative"
+                        val answer = speakers.reply(name, lines, model, scene.takeIf { share },
+                            groupChat = true, members = members, note = thread.note(name), nickname = nickname,
+                            memories = GroupRecall.select(name, lines, thread::memories), initiate = turn == 0)
+                        ensureActive()
+                        if (!active || !model.cloudChatEnabled.value) break
+                        append(RoomLine(name, answer))
+                        if (turn == 1 || GroupTurns.waitForUser(answer, nickname)) break
+                        name = initiative.answer(answer, first, members, replies) ?: break
+                        delay(900)
+                    }
+                    status = ""
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (failure: GrokUnavailable) {
+                    ensureActive()
+                    status = "Grok skipped. " + failure.message.orEmpty()
+                } catch (_: Exception) {
+                    ensureActive()
+                    status = "Automatic chat paused. Send a message to resume."
+                } finally {
+                    if (job == coroutineContext[Job]) job = null
+                }
+            }
+            job?.start()
+            break
+        }
+    }
+    if (autoSettings) {
+        fun closeAuto() { autoSettings = false; settings = true }
+        InitiativeSettings(initiative, autoStore.used(), { closeAuto() }) {
+            autoStore.save(it)
+            initiative = it
+            closeAuto()
+        }
+        return
     }
     memoryScope?.let { scopeName ->
         GroupMemoryScreen(thread, scopeName, memorySeed) {
@@ -367,7 +432,6 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            var attach by remember { mutableStateOf(false) }
             Box {
                 IconButton(onClick = { attach = true }, enabled = !busy && "Star" in members) { Icon(Icons.Default.Add, "Attach", tint = mutedInk) }
                 DropdownMenu(expanded = attach, onDismissRequest = { attach = false }) {
@@ -376,7 +440,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                 }
             }
             OutlinedTextField(draft, { if (it.length <= 370) { draft = it; status = "" } else status = "Up to 370 characters per message." },
-                Modifier.weight(1f).testTag("group_input"), enabled = !busy, shape = RoundedCornerShape(24.dp),
+                Modifier.weight(1f).onFocusChanged { composing = it.isFocused }.testTag("group_input"), enabled = !busy, shape = RoundedCornerShape(24.dp),
                 placeholder = { Text("Message group", color = mutedInk) }, maxLines = 4,
                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                     focusedBorderColor = gold, unfocusedBorderColor = Color(0xFF514B5A), cursorColor = gold))
@@ -402,6 +466,10 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     }, confirmButton = { TextButton(onClick = { ideas = false }) { Text("Close") } })
     if (settings) AlertDialog(onDismissRequest = { settings = false }, title = { Text("Group settings") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
+            TextButton(onClick = { settings = false; autoSettings = true },
+                modifier = Modifier.testTag("initiative_options")) {
+                Text(if (initiative.enabled) "Initiative · On" else "Initiative · Off")
+            }
             TextButton(onClick = { settings = false; memoryScope = GroupRecall.shared },
                 modifier = Modifier.testTag("group_memories")) { Text("Group memories") }
             TextButton(onClick = { settings = false; manage = true }) { Text("Members, photos & profile notes") }
@@ -422,9 +490,11 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         }
     }, confirmButton = { TextButton(onClick = { settings = false }) { Text("Done") } })
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Clear group history?") },
-        text = { Text("This removes group messages, reactions and profile notes and all saved group memories from this phone. Private chats stay untouched.") },
+        text = { Text("This removes group messages, reactions and profile notes and all saved group memories from this phone. Initiative turns off. Private chats stay untouched.") },
         confirmButton = { TextButton(onClick = {
             thread.clear()
+            initiative = initiative.copy(enabled = false)
+            autoStore.save(initiative)
             lines = emptyList()
             target = null
             status = ""
