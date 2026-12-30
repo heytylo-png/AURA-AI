@@ -16,6 +16,37 @@ import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun casualClosingsDoNotTriggerAFullRound() {
+        for (line in listOf("Ok nice", "LMAO", "😂🤣", "Hahaha!", "Yea lol", "Sounds good")) {
+            assertEquals(1, GroupTurns.plan(line, null, 4, false).size)
+            val prompt = GroupMembers.prompt("Star", GroupMembers.all, listOf(RoomLine("User", line)), "")
+            assertTrue(prompt.contains("Let it end"))
+        }
+        assertEquals(4, GroupTurns.plan("Sounds good, what next?", null, 4, false).size)
+    }
+
+    @Test fun optionalEchoesAreSkippedWithoutHidingQuestionsOrCorrections() {
+        val prior = "The clipboard stays on the shelf."
+        assertTrue(GroupSocial.keep(prior, true, "I doubt the clipboard stays on the shelf."))
+        assertFalse(GroupSocial.keep("Exactly! The clipboard stays on the shelf.", true, prior))
+        assertTrue(GroupSocial.keep("The clipboard stays on the shelf?", true, prior))
+        assertTrue(GroupSocial.keep("The clipboard stays on the desk.", true, prior))
+        assertTrue(GroupSocial.keep("The clipboard stays on the shelf.", false, prior))
+    }
+
+    @Test fun preserveHumanTurnAcrossLongRepliesInChatAndVoice() {
+        val lines = listOf(RoomLine("User", "Where is Pip?"), RoomLine("Star", "Outside " + "x".repeat(700)),
+            RoomLine("Grok", "By the window."))
+        for (voice in listOf(true, false)) {
+            val p = GroupMembers.prompt("Nova", GroupMembers.all, lines, "", "Alex", voice = voice)
+            assertTrue(p.length <= 600)
+            assertTrue(p.contains("Alex: Where is Pip?\nStar: Outside"))
+            assertTrue(p.endsWith("Grok: By the window."))
+            assertFalse(p.contains("[[PASS]]"))
+            assertEquals(p.indexOf("Alex:"), p.lastIndexOf("Alex:"))
+        }
+    }
+
     @Test fun journalPreservesPauseThroughEditsAndMatchesVisibleNames() {
         val old = JournalEntry("Human: Music box", paused = true)
         val detail = JournalEntry("Other", JournalKind.EVENT, 99L)

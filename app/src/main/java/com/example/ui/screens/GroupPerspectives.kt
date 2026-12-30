@@ -16,9 +16,9 @@ internal object GroupPerspectives {
     fun weight(name: String, words: Set<String>) = words.count { it in interests[name].orEmpty() }.coerceAtMost(3)
 
     fun voice(name: String) = when (name) {
-        "Star" -> "Dry. Notice visual details and mood. Disagree freely."
-        "Nova" -> "Warm. Notice goals and practical next steps."
-        else -> "Direct. Question assumptions and weigh tradeoffs."
+        "Star" -> "Dry, observant. Let a small detail land."
+        "Nova" -> "Warm, curious. No automatic advice."
+        else -> "Direct, candid. No forced debate."
     }
 
     private val declarative = Regex("""(?i)^(?:i (?:prefer|love|like|dislike|hate|always|usually|plan to|decided|want to)|i['’]m (?:working on|building|planning|designing)|my (?:favou?rite|goal|project|plan|preference)|our inside joke|let[’']s revisit|we (?:still need to|left off|jokingly call|celebrated|decided|agreed|finished|chose|plan to|need to)|our (?:goal|project|plan|next)|remember (?:that|to))\b""")
