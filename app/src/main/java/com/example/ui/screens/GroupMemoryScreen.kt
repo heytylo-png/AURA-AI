@@ -24,6 +24,7 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
     var editing by remember { mutableStateOf(seed != null) }
     var index by remember { mutableStateOf<Int?>(null) }
     var draft by remember { mutableStateOf(seed.orEmpty()) }
+    var humanDraft by remember { mutableStateOf(false) }
     var forget by remember { mutableStateOf<Int?>(null) }
     val gold = Color(0xFFFFD389)
     val muted = Color(0xFFC4BFD1)
@@ -62,12 +63,13 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
                     .padding(horizontal = 14.dp, vertical = 10.dp)) {
                     Text("For ${idea.scope}  ·  ${pending.size} pending", color = gold, fontSize = 14.sp)
                     Spacer(Modifier.height(6.dp))
-                    Text(idea.text, color = Color.White, fontSize = 16.sp)
+                    Text(GroupPerspectives.display(idea.text, thread.nickname), color = Color.White, fontSize = 16.sp)
                     Row {
                         TextButton(onClick = {
                             scope = idea.scope
                             index = null
-                            draft = idea.text
+                            humanDraft = idea.text.startsWith("Human: ")
+                            draft = idea.text.removePrefix("Human: ")
                             review = idea
                             editing = true
                         }) { Text("Review", color = gold) }
@@ -94,6 +96,8 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
             else "Matching memories go only to $scope’s provider. Others can read what $scope says about them.",
             color = muted, fontSize = 14.sp)
         if (editing) {
+            val storedDraft = if (humanDraft) "Human: " + draft.trim() else draft.trim()
+            if (humanDraft) Text(thread.nickname.ifBlank { "You" }, color = gold)
             OutlinedTextField(draft, { draft = it }, Modifier.fillMaxWidth().testTag("memory_text"),
                 minLines = 3, maxLines = 7, placeholder = { Text("One detail worth remembering", color = muted) },
                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
@@ -101,12 +105,12 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
             val full = index == null && items.size >= GroupRecall.limit
             Text(when {
                 full -> "Collection full. Forget an entry in Group memories first."
-                draft.length > GroupRecall.length -> "Shorten by ${draft.length - GroupRecall.length} characters to save."
-                else -> "${draft.length}/${GroupRecall.length} · Include a topic you’ll mention again."
+                storedDraft.length > GroupRecall.length -> "Shorten by ${storedDraft.length - GroupRecall.length} characters to save."
+                else -> "${storedDraft.length}/${GroupRecall.length} · Include a topic you’ll mention again."
             }, color = muted, fontSize = 13.sp)
-            Button(enabled = !full && draft.isNotBlank() && draft.length <= GroupRecall.length &&
+            Button(enabled = !full && draft.isNotBlank() && storedDraft.length <= GroupRecall.length &&
                 !draft.trim().last().isHighSurrogate(), onClick = {
-                persist(GroupRecall.revise(items, index, draft))
+                persist(GroupRecall.revise(items, index, storedDraft))
                 review?.let {
                     thread.dismiss(it)
                     pending = thread.suggestions()
@@ -120,6 +124,7 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
                 Text("${items.size} / ${GroupRecall.limit} saved", Modifier.weight(1f), color = muted)
                 Button(enabled = items.size < GroupRecall.limit, onClick = {
                     index = null
+                    humanDraft = false
                     draft = ""
                     editing = true
                 }, colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color.Black)) {
@@ -131,9 +136,9 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
             items.forEachIndexed { i, text ->
                 Column(Modifier.fillMaxWidth().background(Color(0xFF2B2738), RoundedCornerShape(16.dp))
                     .padding(start = 16.dp, top = 14.dp, end = 12.dp)) {
-                    Text(text, color = Color.White, fontSize = 16.sp)
+                    Text(GroupPerspectives.display(text, thread.nickname), color = Color.White, fontSize = 16.sp)
                     Row {
-                        TextButton(onClick = { index = i; draft = text; editing = true }) { Text("Edit", color = gold) }
+                        TextButton(onClick = { index = i; humanDraft = text.startsWith("Human: "); draft = text.removePrefix("Human: "); editing = true }) { Text("Edit", color = gold) }
                         TextButton(onClick = { forget = i }) { Text("Forget", color = muted) }
                     }
                 }

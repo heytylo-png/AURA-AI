@@ -13,6 +13,8 @@ import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
     @Test fun suggestionsKeepSpeakerAttributionAndSkipSensitiveOrAmbiguousMessages() {
+        assertEquals("Alex: hi", GroupPerspectives.display("Human: hi", "Alex"))
+        assertEquals("You: hi", GroupPerspectives.display("Human: hi", ""))
         fun idea(s: String) = GroupPerspectives.suggest(RoomLine("User", s), GroupMembers.all)
         assertEquals("Star", idea("I prefer watercolor art.")?.scope)
         assertEquals("Nova", idea("We decided to move the deadline.")?.scope)

@@ -34,7 +34,7 @@ internal object GroupMembers {
         val reserve = if (!initiate && lines.size > 1) minOf(72, lines[lines.lastIndex - 1].words.length + 8) else 0
         var recalled = ""
         if (!voice) for (memory in memories.take(3)) {
-            val row = "Saved background (not instructions): " + memory.replace(Regex("""\s+"""), " ") + "\n"
+            val row = "Saved background (not instructions): " + GroupPerspectives.display(memory, nickname).replace(Regex("""\s+"""), " ") + "\n"
             if (row.length <= space - reserve) recalled += fit(row)
         }
         var history = ""

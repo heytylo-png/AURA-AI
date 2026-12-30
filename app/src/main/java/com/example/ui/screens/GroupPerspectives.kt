@@ -9,6 +9,10 @@ internal object GroupPerspectives {
         "Grok" to "rules mechanics mechanic gameplay combat balance balancing attack attacks defense damage hitbox hitboxes strategy physics weapon weapons testing bug bugs performance tradeoffs"
     ).mapValues { it.value.split(" ").toSet() }
 
+    fun display(text: String, nickname: String): String =
+        if (text.startsWith("Human: ")) nickname.trim().ifBlank { "You" } + text.removePrefix("Human")
+        else text
+
     fun weight(name: String, words: Set<String>) = words.count { it in interests[name].orEmpty() }.coerceAtMost(3)
 
     fun voice(name: String) = when (name) {

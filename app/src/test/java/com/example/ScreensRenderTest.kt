@@ -198,6 +198,7 @@ class ScreensRenderTest {
         assertEquals(1, thread.suggestions().size)
         assertTrue(thread.memories("Star").isEmpty())
         rule.onNodeWithTag("group_memories").performScrollTo().performClick()
+        rule.onNodeWithText("Alex: I prefer warm colors for the Caldera artwork.").assertExists()
         capture("group_suggestions")
         rule.onNodeWithText("Review").performScrollTo().performClick()
         rule.onNodeWithText("Save memory").performScrollTo().performClick()
