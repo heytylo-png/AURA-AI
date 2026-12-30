@@ -179,6 +179,11 @@ class ScreensRenderTest {
         rule.waitForIdle()
         val auto = com.example.ui.screens.InitiativeStore(app)
         assertTrue(auto.read().enabled)
+        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithTag("initiative_status").assertExists()
+        capture("initiative_status")
+        rule.onNodeWithTag("initiative_status").performClick()
+        rule.onNodeWithText("Cancel").performClick()
         val noon = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 12) }
         assertTrue(auto.reserve("Star", false, noon))
         val reopened = com.example.ui.screens.InitiativeStore(app)

@@ -46,6 +46,11 @@ internal fun InitiativeSettings(initial: Initiative, used: Int, close: () -> Uni
         }
         Text("If the opener addresses another member, they can answer within your reply and daily limits.", color = muted, fontSize = 13.sp)
         Text("Quiet hours  ·  local time", color = Color.White, fontWeight = FontWeight.Bold)
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        if (draft.quiet(hour)) {
+            Text("Quiet hours are active until " + draft.until.toString().padStart(2, '0') +
+                ":00. The idle timer starts after that.", color = gold, fontSize = 14.sp)
+        }
         HourRow("From", draft.from) { draft = draft.copy(from = it) }
         HourRow("Until", draft.until) { draft = draft.copy(until = it) }
         Text(if (draft.from == draft.until) "Quiet hours are off." else "Set both hours equal to turn quiet hours off.", color = muted, fontSize = 13.sp)

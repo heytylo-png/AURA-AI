@@ -97,6 +97,7 @@ private fun Bubble(line: RoomLine, faces: Map<String, android.graphics.Bitmap?>,
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     val context = LocalContext.current
@@ -105,7 +106,9 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     var initiative by remember { mutableStateOf(autoStore.read()) }
     var autoSettings by remember { mutableStateOf(false) }
     var attach by remember { mutableStateOf(false) }
-    var composing by remember { mutableStateOf(false) }
+    var inputFocused by remember { mutableStateOf(false) }
+    val composing = inputFocused && WindowInsets.isImeVisible
+    var autoStatus by remember { mutableStateOf("") }
     val thread = remember { GroupThread(context) }
     var lines by remember { mutableStateOf(thread.read()) }
     var members by remember { mutableStateOf(thread.readMembers()) }
@@ -266,18 +269,54 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             onEnded = { if (listening) { listening = false; status = "No words captured." } }
         )
     }
-    val idle = initiative.enabled && active && enabled && !busy && !composing && draft.isEmpty() &&
-        media == null && target == null && !attach && !settings && !autoSettings && !manage &&
-        profile == null && action == null && !confirm && !ideas && memoryScope == null && !editingName &&
-        !scroll.isScrollInProgress && !scroll.canScrollForward && status.isEmpty()
-    LaunchedEffect(idle, initiative, members, lines) {
-        if (!idle || autoStore.waiting) return@LaunchedEffect
-        val first = initiative.opener(members, lines, autoStore.previous) ?: return@LaunchedEffect
+    val visible = initiative.enabled && active && !attach && !settings && !autoSettings && !manage &&
+        profile == null && action == null && !confirm && !ideas && memoryScope == null && !editingName
+    val blocked = when {
+        busy -> "Conversation in progress"
+        !enabled -> "Check group and cloud settings"
+        composing || draft.isNotEmpty() -> "Paused while composing"
+        media != null || target != null -> "Finish or cancel your reply"
+        scroll.isScrollInProgress || scroll.canScrollForward -> "Scroll to the latest message"
+        status.isNotEmpty() -> "Waiting for your next message"
+        else -> null
+    }
+    LaunchedEffect(visible, blocked, initiative, members, lines) {
+        autoStatus = ""
+        if (!visible || blocked != null) return@LaunchedEffect
+        val first = initiative.opener(members, lines, autoStore.previous)
+        var readyAt = 0L
         while (true) {
-            delay(initiative.minutes * 60_000L)
-            if (!active || settings || autoSettings || manage || attach || action != null || target != null || ideas || confirm || scroll.isScrollInProgress || scroll.canScrollForward || job != null || listening || composing || draft.isNotEmpty() || media != null ||
-                !model.cloudChatEnabled.value || voice.voiceState.first() != VoiceState.IDLE) return@LaunchedEffect
-            if (!autoStore.reserve(first, false)) continue
+            val now = java.util.Calendar.getInstance()
+            val reason = initiative.pauseReason(now.get(java.util.Calendar.HOUR_OF_DAY),
+                autoStore.used(now), autoStore.waiting, first != null)
+            if (reason != null || first == null) {
+                autoStatus = reason ?: "Waiting for a new group topic"
+                readyAt = 0L
+                delay(5000)
+                continue
+            }
+            if (voice.voiceState.first() != VoiceState.IDLE) {
+                autoStatus = "Paused for voice"
+                readyAt = 0L
+                delay(1000)
+                continue
+            }
+            val elapsed = android.os.SystemClock.elapsedRealtime()
+            if (readyAt == 0L) readyAt = elapsed + initiative.minutes * 60_000L
+            if (elapsed < readyAt) {
+                autoStatus = initiative.countdown(((readyAt - elapsed + 999L) / 1000L).toInt())
+                delay(minOf(1000L, readyAt - elapsed))
+                continue
+            }
+            if (!active || settings || autoSettings || manage || attach || action != null || target != null ||
+                ideas || confirm || scroll.isScrollInProgress || scroll.canScrollForward || job != null ||
+                listening || composing || draft.isNotEmpty() || media != null || !model.cloudChatEnabled.value ||
+                ("Nova" in members && !prefs.novaEnabled) || !autoStore.reserve(first, false)) {
+                autoStatus = "Paused · check group settings"
+                readyAt = 0L
+                delay(1000)
+                continue
+            }
             job = scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     var name = first
@@ -378,6 +417,12 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             }
         }
         HorizontalDivider(color = Color.White.copy(.09f))
+        if (initiative.enabled && !busy) {
+            Text("Initiative · " + (blocked ?: autoStatus.ifBlank { "Checking…" }),
+                Modifier.fillMaxWidth().testTag("initiative_status").clickable {
+                    autoSettings = true
+                }.padding(horizontal = 16.dp, vertical = 10.dp), color = lilac, fontSize = 13.sp)
+        }
         if (!enabled) {
             Text(if (members.size < 2) "Tap the avatar above to choose another member." else "Enable cloud chat and, for Nova, live Nova in Apartment settings.", Modifier.padding(horizontal = 16.dp, vertical = 6.dp), color = gold, fontSize = 13.sp)
         }
@@ -440,7 +485,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                 }
             }
             OutlinedTextField(draft, { if (it.length <= 370) { draft = it; status = "" } else status = "Up to 370 characters per message." },
-                Modifier.weight(1f).onFocusChanged { composing = it.isFocused }.testTag("group_input"), enabled = !busy, shape = RoundedCornerShape(24.dp),
+                Modifier.weight(1f).onFocusChanged { inputFocused = it.isFocused }.testTag("group_input"), enabled = !busy, shape = RoundedCornerShape(24.dp),
                 placeholder = { Text("Message group", color = mutedInk) }, maxLines = 4,
                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                     focusedBorderColor = gold, unfocusedBorderColor = Color(0xFF514B5A), cursorColor = gold))

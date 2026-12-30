@@ -11,6 +11,18 @@ import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun initiativeExplainsOvernightPauseAndRecovery() {
+        val on = Initiative(enabled = true)
+        assertEquals("Quiet hours until 08:00", on.pauseReason(2, 0, false, true))
+        assertNull(on.pauseReason(8, 0, false, true))
+        assertNull(on.copy(from = 8).pauseReason(2, 0, false, true))
+        assertEquals("Daily limit reached (3/3)", on.pauseReason(12, 3, false, true))
+        assertEquals("Waiting for your next message", on.pauseReason(12, 0, true, true))
+        assertEquals("Waiting for a new group topic", on.pauseReason(12, 0, false, false))
+        assertEquals("Next attempt in 2:00", on.countdown(120))
+        assertEquals("Next attempt in 0:09", on.countdown(9))
+    }
+
     @Test fun initiativeQuietHoursAndAttemptCap() {
         assertFalse(Initiative().allowed(12, 0, false, false))
         val on = Initiative(enabled = true, exchanges = true)
