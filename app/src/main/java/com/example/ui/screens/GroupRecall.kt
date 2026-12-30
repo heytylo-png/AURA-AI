@@ -21,7 +21,9 @@ internal object GroupRecall {
         val human = terms(lines.lastOrNull { it.speaker == "User" }?.words.orEmpty())
         return (read(name) + read(shared)).distinctBy { it.lowercase() }.map { text ->
             val keys = terms(text)
-            text to (keys.count { it in current } * 2 + keys.count { it in human })
+            val relevance = keys.count { it in current } * 2 + keys.count { it in human }
+            // Interests break ties only. An unrelated memory never qualifies by style alone.
+            text to if (relevance == 0) 0 else relevance * 4 + GroupPerspectives.weight(name, keys)
         }.filter { it.second > 0 }.sortedByDescending { it.second }.take(3).map { it.first }
     }
 

@@ -16,6 +16,9 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: String?, close: () -> Unit) {
+    var pending by remember { mutableStateOf(thread.suggestions()) }
+    var suggest by remember { mutableStateOf(thread.suggestionsEnabled) }
+    var review by remember { mutableStateOf<MemoryIdea?>(null) }
     var scope by remember { mutableStateOf(initial) }
     var items by remember(scope) { mutableStateOf(thread.memories(scope)) }
     var editing by remember { mutableStateOf(seed != null) }
@@ -26,7 +29,10 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
     val muted = Color(0xFFC4BFD1)
     val scroll = key(scope, editing) { rememberScrollState() }
     fun back() {
-        if (!editing || seed != null) close() else editing = false
+        if (!editing || seed != null) close() else {
+            review = null
+            editing = false
+        }
     }
     fun persist(next: List<String>) {
         thread.saveMemories(scope, next)
@@ -41,6 +47,40 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
             TextButton(onClick = { back() }) { Text(if (editing) "Cancel" else "Done", color = gold) }
         }
         if (!editing) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Suggest memories", color = Color.White, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Switch(checked = suggest, modifier = Modifier.testTag("suggest_memories"), onCheckedChange = {
+                    thread.suggestionsEnabled = it
+                    suggest = it
+                    pending = thread.suggestions()
+                })
+            }
+            Text(if (suggest) "New group messages can create local drafts. Only saved drafts enter recall. Turning this off clears drafts."
+                else "Suggestions are off. Your saved memories still work.", color = muted, fontSize = 13.sp)
+            pending.firstOrNull()?.let { idea ->
+                Column(Modifier.fillMaxWidth().background(Color(0xFF302938), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text("For ${idea.scope}  ·  ${pending.size} pending", color = gold, fontSize = 14.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text(idea.text, color = Color.White, fontSize = 16.sp)
+                    Row {
+                        TextButton(onClick = {
+                            scope = idea.scope
+                            index = null
+                            draft = idea.text
+                            review = idea
+                            editing = true
+                        }) { Text("Review", color = gold) }
+                        TextButton(onClick = {
+                            thread.dismiss(idea)
+                            pending = thread.suggestions()
+                        }) { Text("Dismiss", color = muted) }
+                    }
+                }
+            }
+            Text("Saved memories", color = Color.White, fontWeight = FontWeight.Bold)
+        }
+        if (!editing || review != null) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 GroupRecall.scopes.forEach { name ->
                     FilterChip(selected = name == scope, onClick = { scope = name }, label = { Text(name) },
@@ -67,6 +107,10 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
             Button(enabled = !full && draft.isNotBlank() && draft.length <= GroupRecall.length &&
                 !draft.trim().last().isHighSurrogate(), onClick = {
                 persist(GroupRecall.revise(items, index, draft))
+                review?.let {
+                    thread.dismiss(it)
+                    pending = thread.suggestions()
+                }
                 back()
             }, colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color.Black)) {
                 Text("Save memory")

@@ -193,8 +193,20 @@ class ScreensRenderTest {
         assertEquals(2, reopened.used(noon))
         noon.add(java.util.Calendar.DAY_OF_YEAR, 1)
         assertEquals(0, reopened.used(noon))
+        val example = com.example.ui.screens.RoomLine("User", "I prefer warm colors for the Caldera artwork.")
+        repeat(2) { thread.consider(example, com.example.ui.screens.GroupMembers.all) }
+        assertEquals(1, thread.suggestions().size)
+        assertTrue(thread.memories("Star").isEmpty())
         rule.onNodeWithTag("group_memories").performScrollTo().performClick()
-        rule.onNodeWithText("Add memory").performClick()
+        capture("group_suggestions")
+        rule.onNodeWithText("Review").performScrollTo().performClick()
+        rule.onNodeWithText("Save memory").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertTrue(thread.suggestions().isEmpty())
+        assertTrue(thread.memories("Star").single().contains("Caldera"))
+        assertTrue(thread.memories("Everyone").isEmpty())
+        rule.onNodeWithText("Everyone").performScrollTo().performClick()
+        rule.onNodeWithText("Add memory").performScrollTo().performClick()
         rule.onNodeWithTag("memory_text").performSemanticsAction(SemanticsActions.SetText) {
             it(AnnotatedString("Nova moved the music box six inches."))
         }
@@ -202,13 +214,13 @@ class ScreensRenderTest {
         rule.waitForIdle()
         assertEquals(listOf("Nova moved the music box six inches."), com.example.ui.screens.GroupThread(app).memories("Everyone"))
         capture("group_memories")
-        rule.onNodeWithText("Edit").performClick()
+        rule.onNodeWithText("Edit").performScrollTo().performClick()
         rule.onNodeWithTag("memory_text").performSemanticsAction(SemanticsActions.SetText) {
             it(AnnotatedString("The music box is on the shelf."))
         }
         rule.onNodeWithText("Save memory").performClick()
         rule.onNodeWithText("The music box is on the shelf.").assertExists()
-        rule.onNodeWithText("Forget").performClick()
+        rule.onNodeWithText("Forget").performScrollTo().performClick()
         rule.onNodeWithText("Forget memory").performClick()
         rule.waitForIdle()
         assertTrue(thread.memories("Everyone").isEmpty())
@@ -221,6 +233,8 @@ class ScreensRenderTest {
         assertTrue(thread.read().isEmpty())
         assertTrue(thread.note("Star").isEmpty())
         assertTrue(thread.memories("Nova").isEmpty())
+        assertTrue(thread.memories("Star").isEmpty())
+        assertTrue(thread.suggestions().isEmpty())
         assertFalse(auto.read().enabled)
     }
 
