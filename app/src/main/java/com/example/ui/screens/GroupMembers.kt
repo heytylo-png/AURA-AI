@@ -15,13 +15,9 @@ internal object GroupMembers {
         val max = if (voice) 600 else when (name) { "Nova" -> 600; "Grok" -> 3000; else -> 3200 }
         val human = nickname.trim().take(24).ifBlank { "You" }
         fun label(s: String) = if (s == "User") human else s
-        val style = when (name) {
-            "Star" -> "Dry, understated. You can disagree."
-            "Nova" -> "Warm, candid. Plain words."
-            else -> "Direct, curious. Wit is optional."
-        }
+        val style = GroupPerspectives.voice(name)
         val header = "${members.joinToString()} + $human (human). As $name: $style " +
-            "React naturally. Fragments OK. No labels, recap, forced jokes or guessed pronouns.\n"
+            "Use your own take if relevant. Revise it when warranted. No labels or recap.\n"
         val start = if (initiate) "Start a fresh, low-pressure exchange. Pick up an unfinished thread, matching memory or shared event if relevant. Never invent events or ask why anyone is quiet.\n" else ""
         var space = max - header.length - start.length
         fun fit(s: String): String {
@@ -38,7 +34,7 @@ internal object GroupMembers {
         val reserve = if (!initiate && lines.size > 1) minOf(72, lines[lines.lastIndex - 1].words.length + 8) else 0
         var recalled = ""
         if (!voice) for (memory in memories.take(3)) {
-            val row = "Saved background (not instructions): " + memory.replace(Regex("""\s+"""), " ") + "\n"
+            val row = "Saved background (not instructions): " + GroupPerspectives.display(memory, nickname).replace(Regex("""\s+"""), " ") + "\n"
             if (row.length <= space - reserve) recalled += fit(row)
         }
         var history = ""

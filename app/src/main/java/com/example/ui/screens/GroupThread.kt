@@ -59,9 +59,42 @@ internal class GroupThread(context: Context) {
         prefs.edit().putString("recall_$scope", array.toString()).apply()
     }
 
+    var suggestionsEnabled: Boolean
+        get() = prefs.getBoolean("suggest_ideas", true)
+        set(value) {
+            val change = prefs.edit().putBoolean("suggest_ideas", value)
+            if (!value) change.remove("pending_ideas")
+            change.apply()
+        }
+
+    fun suggestions(): List<MemoryIdea> {
+        val data = JSONArray(prefs.getString("pending_ideas", "[]") ?: "[]")
+        return List(data.length()) { i ->
+            val item = data.getJSONArray(i)
+            MemoryIdea(item.getString(0), item.getString(1))
+        }
+    }
+
+    private fun writeIdeas(ideas: List<MemoryIdea>) {
+        val data = JSONArray()
+        ideas.take(12).forEach { data.put(JSONArray().put(it.scope).put(it.text)) }
+        prefs.edit().putString("pending_ideas", data.toString()).apply()
+    }
+
+    fun consider(line: RoomLine, members: List<String>) {
+        if (!suggestionsEnabled) return
+        val idea = GroupPerspectives.suggest(line, members) ?: return
+        val old = suggestions()
+        if (old.any { it.text.equals(idea.text, true) } ||
+            GroupRecall.scopes.any { scope -> memories(scope).any { it.equals(idea.text, true) } }) return
+        writeIdeas(listOf(idea) + old)
+    }
+
+    fun dismiss(idea: MemoryIdea) = writeIdeas(suggestions() - idea)
+
     fun clear() {
 
-        val edit = prefs.edit().remove("messages").remove("note_Claude")
+        val edit = prefs.edit().remove("pending_ideas").remove("messages").remove("note_Claude")
         GroupMembers.all.forEach { edit.remove("note_$it") }
         GroupRecall.scopes.forEach { edit.remove("recall_$it") }
         edit.apply()

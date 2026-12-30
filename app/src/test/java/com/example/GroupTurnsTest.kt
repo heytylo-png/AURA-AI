@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.ui.screens.Initiative
+import com.example.ui.screens.GroupPerspectives
 import com.example.ui.screens.GroupRecall
 import com.example.ui.screens.GroupTurns
 import com.example.ui.screens.GroupMembers
@@ -11,6 +12,34 @@ import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun suggestionsKeepSpeakerAttributionAndSkipSensitiveOrAmbiguousMessages() {
+        assertEquals("Alex: hi", GroupPerspectives.display("Human: hi", "Alex"))
+        assertEquals("You: hi", GroupPerspectives.display("Human: hi", ""))
+        fun idea(s: String) = GroupPerspectives.suggest(RoomLine("User", s), GroupMembers.all)
+        assertEquals("Star", idea("I prefer watercolor art.")?.scope)
+        assertEquals("Nova", idea("We decided to move the deadline.")?.scope)
+        assertEquals("Grok", idea("I prefer slower combat.")?.scope)
+        assertEquals("Everyone", idea("My favorite season is autumn.")?.scope)
+        assertNull(idea("I prefer this password for logins."))
+        assertNull(idea("I like working on that?"))
+        assertNull(idea("@Star I prefer green."))
+        assertNull(idea("We decided to share my address."))
+        assertNull(idea("[Photo] I love autumn colors."))
+        val view = GroupPerspectives.suggest(RoomLine("Nova", "I prefer a darker palette."), GroupMembers.all)
+        assertEquals("Nova", view?.scope)
+        assertTrue(view!!.text.startsWith("Nova’s view"))
+    }
+
+    @Test fun interestsBreakTiesButNeverResurrectUnrelatedMemories() {
+        val facts = listOf("Caldera design", "Caldera deadline", "Caldera combat", "Unrelated art colors")
+        val lines = listOf(RoomLine("User", "Caldera"))
+        for ((i, name) in GroupMembers.all.withIndex()) {
+            val recalled = GroupRecall.select(name, lines) { if (it == "Everyone") facts else emptyList() }
+            assertEquals(facts[i], recalled.first())
+            assertFalse(recalled.contains(facts.last()))
+        }
+    }
+
     @Test fun initiativeExplainsOvernightPauseAndRecovery() {
         val on = Initiative(enabled = true)
         assertEquals("Quiet hours until 08:00", on.pauseReason(2, 0, false, true))

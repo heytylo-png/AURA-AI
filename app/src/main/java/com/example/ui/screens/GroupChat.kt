@@ -161,6 +161,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     fun append(line: RoomLine) {
         lines = (lines + line).takeLast(200)
         thread.save(lines)
+        thread.consider(line, members)
         if (line.speaker == "User") autoStore.userSpoke()
     }
     fun stop() {
@@ -516,7 +517,10 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                 Text(if (initiative.enabled) "Initiative · On" else "Initiative · Off")
             }
             TextButton(onClick = { settings = false; memoryScope = GroupRecall.shared },
-                modifier = Modifier.testTag("group_memories")) { Text("Group memories") }
+                modifier = Modifier.testTag("group_memories")) {
+                val count = thread.suggestions().size
+                Text(if (count == 0) "Group memories" else "Group memories · $count to review")
+            }
             TextButton(onClick = { settings = false; manage = true }) { Text("Members, photos & profile notes") }
             TextButton(onClick = { nameDraft = nickname; settings = false; editingName = true },
                 modifier = Modifier.testTag("edit_group_name")) {
@@ -535,7 +539,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         }
     }, confirmButton = { TextButton(onClick = { settings = false }) { Text("Done") } })
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Clear group history?") },
-        text = { Text("This removes group messages, reactions and profile notes and all saved group memories from this phone. Initiative turns off. Private chats stay untouched.") },
+        text = { Text("This removes group messages, reactions and profile notes and all saved and suggested group memories from this phone. Initiative turns off. Private chats stay untouched.") },
         confirmButton = { TextButton(onClick = {
             thread.clear()
             initiative = initiative.copy(enabled = false)
