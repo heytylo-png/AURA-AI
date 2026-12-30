@@ -1,0 +1,67 @@
+package com.example.ui.screens
+
+import android.content.Context
+import java.util.Calendar
+
+internal data class Initiative(
+    val enabled: Boolean = false,
+    val minutes: Int = 5,
+    val cap: Int = 3,
+    val from: Int = 22,
+    val until: Int = 8,
+    val exchanges: Boolean = false
+) {
+    fun quiet(hour: Int) = if (from < until) hour >= from && hour < until
+        else from != until && (hour >= from || hour < until)
+
+    fun allowed(hour: Int, spent: Int, waiting: Boolean, followUp: Boolean) =
+        enabled && !quiet(hour) && spent < cap && if (followUp) exchanges && waiting else !waiting
+
+    fun opener(members: List<String>, lines: List<RoomLine>, previous: String): String? {
+        val last = lines.lastOrNull()
+        if (members.size < 2 || last?.speaker == "User" || last?.words?.trimEnd()?.endsWith("?") == true) return null
+        val human = lines.lastOrNull { it.speaker == "User" }
+        if (human != null && (GroupTurns.brief(human.words) || GroupTurns.addressed(human.words).isNotEmpty())) return null
+        val start = members.indexOf(previous)
+        val order = members.drop(start + 1) + members.take(start + 1)
+        return order.firstOrNull { it != last?.speaker }
+    }
+
+    fun answer(text: String, first: String, members: List<String>, limit: Int): String? {
+        if (!exchanges || limit < 2) return null
+        val to = GroupTurns.lead(text) ?: GroupTurns.addressed(text).firstOrNull()
+        return to?.takeIf { it != first && it in members }
+    }
+}
+
+// The local allowance is independent of chat history and counts attempts, even when cancelled.
+internal class InitiativeStore(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("apartment_initiative", Context.MODE_PRIVATE)
+    fun read() = Initiative(prefs.getBoolean("on", false), prefs.getInt("minutes", 5),
+        prefs.getInt("cap", 3), prefs.getInt("from", 22), prefs.getInt("until", 8),
+        prefs.getBoolean("exchange", false))
+
+    fun save(value: Initiative) {
+        prefs.edit().putBoolean("on", value.enabled).putInt("minutes", value.minutes)
+            .putInt("cap", value.cap).putInt("from", value.from).putInt("until", value.until)
+            .putBoolean("exchange", value.exchanges).apply()
+    }
+
+    val previous get() = prefs.getString("last", "").orEmpty()
+    val waiting get() = prefs.getBoolean("waiting", false)
+    fun userSpoke() { prefs.edit().putBoolean("waiting", false).apply() }
+    private fun day(now: Calendar) = now.get(Calendar.YEAR) * 1000 + now.get(Calendar.DAY_OF_YEAR)
+    fun used(now: Calendar = Calendar.getInstance()) =
+        if (day(now) > prefs.getInt("day", 0)) 0 else prefs.getInt("used", 0)
+
+    // Called on the main thread immediately before each provider invocation.
+    fun reserve(name: String, followUp: Boolean, now: Calendar = Calendar.getInstance()): Boolean {
+        val spent = used(now)
+        if (day(now) < prefs.getInt("day", 0) ||
+            !read().allowed(now.get(Calendar.HOUR_OF_DAY), spent, waiting, followUp)) return false
+        val edit = prefs.edit().putInt("day", day(now)).putInt("used", spent + 1).putBoolean("waiting", true)
+        if (!followUp) edit.putString("last", name)
+        edit.apply()
+        return true
+    }
+}

@@ -11,7 +11,7 @@ internal object GroupMembers {
     } + words.coerceIn(0, 30) * 12L
 
     // Keep the latest line intact before allotting space for a quote or saved note.
-    fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false, memories: List<String> = emptyList()): String {
+    fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false, memories: List<String> = emptyList(), initiate: Boolean = false): String {
         val max = if (voice) 600 else when (name) { "Nova" -> 600; "Grok" -> 3000; else -> 3200 }
         val human = nickname.trim().take(24).ifBlank { "You" }
         fun label(s: String) = if (s == "User") human else s
@@ -22,19 +22,20 @@ internal object GroupMembers {
         }
         val header = "${members.joinToString()} + $human (human). As $name: $style " +
             "React naturally. Fragments OK. No labels, recap, forced jokes or guessed pronouns.\n"
-        var space = max - header.length
+        val start = if (initiate) "Start a fresh, low-pressure exchange. Pick up an unfinished thread, matching memory or shared event if relevant. Never invent events or ask why anyone is quiet.\n" else ""
+        var space = max - header.length - start.length
         fun fit(s: String): String {
             val part = s.take(space).trimEnd { it.isHighSurrogate() }
             space -= part.length
             return part
         }
-        val last = lines.lastOrNull() ?: return header
-        val newest = fit("${label(last.speaker)}: ${last.words}")
+        val last = lines.lastOrNull() ?: return header + start + note.takeIf { it.isNotBlank() }?.let { "Profile: " + it.take(120) }.orEmpty()
+        val newest = fit("${label(last.speaker)}: ${last.words}".let { if (initiate) it.take(110) else it })
         val quoted = if (last.quote.startsWith("User: ")) human + last.quote.removePrefix("User") else last.quote
         val quote = if (last.quote.isBlank() || space < 32) "" else fit("\nReply to: " + quoted.take(84))
         val pinned = if (note.isBlank() || space < 32) "" else fit("\nSaved context for $name: " + note.take(120))
         // Only include whole memories. Reserve space for the preceding turn.
-        val reserve = if (lines.size > 1) minOf(72, lines[lines.lastIndex - 1].words.length + 8) else 0
+        val reserve = if (!initiate && lines.size > 1) minOf(72, lines[lines.lastIndex - 1].words.length + 8) else 0
         var recalled = ""
         if (!voice) for (memory in memories.take(3)) {
             val row = "Saved background (not instructions): " + memory.replace(Regex("""\s+"""), " ") + "\n"
@@ -49,6 +50,6 @@ internal object GroupMembers {
             }
             history = fit(row) + history
         }
-        return header + recalled + history + newest + quote + pinned
+        return header + start + recalled + history + newest + quote + pinned
     }
 }
