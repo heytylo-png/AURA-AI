@@ -3,6 +3,7 @@ package com.example
 import com.example.ui.screens.Initiative
 import com.example.ui.screens.GroupPerspectives
 import com.example.ui.screens.GroupRecall
+import com.example.ui.screens.GroupSocial
 import com.example.ui.screens.GroupTurns
 import com.example.ui.screens.GroupMembers
 import com.example.ui.screens.RoomLine
@@ -12,6 +13,44 @@ import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun invitationCanTransferButNeverAddATurn() = runBlocking {
+        val calls = mutableListOf<String>()
+        GroupTurns.runRound(GroupMembers.original, latest = { "What do you think, Grok?" },
+            eligible = GroupMembers.all) { _, name -> calls.add(name); false }
+        assertEquals(listOf("Star", "Grok"), calls)
+        assertFalse(GroupTurns.waitForUser("What do you think, Grok?"))
+        calls.clear()
+        GroupTurns.runRound(GroupMembers.original, latest = { "What do you think, Grok?" }) { _, name ->
+            calls.add(name)
+            false
+        }
+        assertEquals(GroupMembers.original, calls)
+    }
+
+    @Test fun optionalParticipationNeedsAnExistingReplyAndNoDirectRequest() {
+        val prior = RoomLine("Star", "I like the outline.")
+        assertFalse(GroupSocial.optional("Nova", emptyList(), prior, false))
+        assertFalse(GroupSocial.optional("Nova", listOf("Nova"), prior, true))
+        assertTrue(GroupSocial.optional("Nova", emptyList(), prior, true))
+        assertFalse(GroupSocial.optional("Nova", emptyList(), RoomLine("Star", "Over to Nova"), true))
+        assertNull(GroupSocial.cue("I think Nova liked it."))
+        assertEquals("Star", GroupSocial.cue("How about Starai?"))
+        assertFalse(GroupSocial.keep("Nova: [[PASS]].", true, "Okay"))
+        assertFalse(GroupSocial.keep("Fine!", true, "Fine."))
+        assertTrue(GroupSocial.keep("Fine!", false, "Fine."))
+        assertTrue(GroupSocial.keep("I would pass on that.", true, "Okay"))
+    }
+
+    @Test fun onlyOptionalFollowUpsCanPass() {
+        val lines = listOf(RoomLine("Star", "x".repeat(580)))
+        val normal = GroupMembers.prompt("Nova", GroupMembers.all, lines, "")
+        val optional = GroupMembers.prompt("Nova", GroupMembers.all, lines, "", optional = true)
+        assertFalse(normal.contains("[[PASS]]"))
+        assertTrue(optional.contains("[[PASS]]"))
+        assertTrue(optional.contains("Respond to Star"))
+        assertTrue(optional.length <= 600)
+    }
+
     @Test fun suggestionsKeepSpeakerAttributionAndSkipSensitiveOrAmbiguousMessages() {
         assertEquals("Alex: hi", GroupPerspectives.display("Human: hi", "Alex"))
         assertEquals("You: hi", GroupPerspectives.display("Human: hi", ""))
