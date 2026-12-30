@@ -11,9 +11,17 @@ internal object GroupMembers {
     } + words.coerceIn(0, 30) * 12L
 
     // Keep the latest line intact before allotting space for a quote or saved note.
-    fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String): String {
-        val max = when (name) { "Nova" -> 600; "Grok" -> 3000; else -> 3200 }
-        val header = "Group: ${members.joinToString()}, User. Reply as $name in one sentence, no label.\n"
+    fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false): String {
+        val max = if (voice) 600 else when (name) { "Nova" -> 600; "Grok" -> 3000; else -> 3200 }
+        val human = nickname.trim().take(24).ifBlank { "You" }
+        fun label(s: String) = if (s == "User") human else s
+        val style = when (name) {
+            "Star" -> "Dry, understated. You can disagree."
+            "Nova" -> "Warm, candid. Plain words."
+            else -> "Direct, curious. Wit is optional."
+        }
+        val header = "${members.joinToString()} + $human (human). As $name: $style " +
+            "React naturally. Fragments OK. No labels, recap, forced jokes or guessed pronouns.\n"
         var space = max - header.length
         fun fit(s: String): String {
             val part = s.take(space).trimEnd { it.isHighSurrogate() }
@@ -21,13 +29,17 @@ internal object GroupMembers {
             return part
         }
         val last = lines.lastOrNull() ?: return header
-        val newest = fit("${last.speaker}: ${last.words}")
-        val quote = if (last.quote.isBlank() || space < 32) "" else fit("\nReply to: " + last.quote.take(84))
+        val newest = fit("${label(last.speaker)}: ${last.words}")
+        val quoted = if (last.quote.startsWith("User: ")) human + last.quote.removePrefix("User") else last.quote
+        val quote = if (last.quote.isBlank() || space < 32) "" else fit("\nReply to: " + quoted.take(84))
         val pinned = if (note.isBlank() || space < 32) "" else fit("\nSaved context for $name: " + note.take(120))
         var history = ""
         for (line in lines.dropLast(1).asReversed()) {
-            val row = "${line.speaker}: ${line.words}\n"
-            if (row.length > space) break
+            val row = "${label(line.speaker)}: ${line.words}\n"
+            if (row.length > space) {
+                if (space >= 48) history = fit(row.take(space - 2).trimEnd { it.isHighSurrogate() } + "…\n") + history
+                break
+            }
             history = fit(row) + history
         }
         return header + history + newest + quote + pinned

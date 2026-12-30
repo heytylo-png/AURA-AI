@@ -30,6 +30,7 @@ internal class NovaRelay(
     companion object {
         private val http by lazy {
             OkHttpClient.Builder().callTimeout(40, TimeUnit.SECONDS)
+                .readTimeout(35, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(false).followRedirects(false).build()
         }
 
@@ -76,6 +77,8 @@ internal class NovaRelay(
             }
         } catch (cancel: CancellationException) {
             throw cancel
+        } catch (_: java.io.InterruptedIOException) {
+            errorReply("The relay took too long to reply. No automatic retry.")
         } catch (_: Exception) {
             errorReply("Couldn’t reach the relay. Check your connection and Aura relay access.")
         }

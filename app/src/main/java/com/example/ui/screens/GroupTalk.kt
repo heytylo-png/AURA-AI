@@ -42,20 +42,10 @@ internal class RoomSpeakers {
     private val nova = NovaRelay()
     private val star = ClaudeRelayProvider.create()
 
-    suspend fun reply(name: String, lines: List<RoomLine>, model: AuraViewModel, scene: RoomEvent?, media: GroupMedia? = null, groupChat: Boolean = false, members: List<String> = GroupMembers.original, note: String = ""): String {
-        val instruction = "Group call with Star, Nova and the user. Speak as $name in one short sentence. " +
-            "Respond to the last speaker or start a conversation. No speaker label.\n"
-        // Nova accepts 600 characters. Keep complete speaker labels on recent turns.
-        var recent = ""
-        for (line in lines.asReversed()) {
-            val prefix = line.speaker + ": "
-            val space = 600 - instruction.length - recent.length - prefix.length - 1
-            if (space <= 0) break
-            val words = line.words.take(space).trimEnd { it.isHighSurrogate() }
-            recent = prefix + words + "\n" + recent
-            if (words.length < line.words.length) break
-        }
-        val prompt = if (groupChat) GroupMembers.prompt(name, members, lines, note) else instruction + recent
+    suspend fun reply(name: String, lines: List<RoomLine>, model: AuraViewModel, scene: RoomEvent?, media: GroupMedia? = null, groupChat: Boolean = false, members: List<String> = GroupMembers.original, note: String = "", nickname: String = ""): String {
+        val prompt = if (groupChat) GroupMembers.prompt(name, members, lines, note, nickname)
+            else GroupMembers.prompt(name, GroupMembers.original, lines, "", voice = true) +
+                if (lines.isEmpty()) "Start a casual conversation." else ""
         if (name == "Nova") {
             val state = JSONObject()
             if (scene != null) state.put("activity", "Past event only: ${scene.description}")
@@ -65,7 +55,7 @@ internal class RoomSpeakers {
         }
         val context = scene?.let { "Past apartment event (not live status): ${it.description}.\n" }.orEmpty()
         if (name == "Grok") {
-            val result = nova.askGrok((context + prompt).take(3200).trimEnd { it.isHighSurrogate() })
+            val result = nova.askGrok((context.take(200).trimEnd { it.isHighSurrogate() } + prompt).trimEnd { it.isHighSurrogate() })
             if (result.has("error")) throw GrokUnavailable(result.getString("error"))
             return result.getString("text")
         }
@@ -142,6 +132,10 @@ internal fun GroupTalk(model: AuraViewModel, leave: () -> Unit) {
                     if (withTimeoutOrNull(60000L) { voice.voiceState.first { it == VoiceState.IDLE } } == null) {
                         voice.stopSpeaking()
                         error("Playback timed out")
+                    }
+                    if (GroupTurns.waitForUser(answer)) {
+                        status = "Your turn"
+                        return@launch
                     }
                 }
                 status = "Reply limit reached"

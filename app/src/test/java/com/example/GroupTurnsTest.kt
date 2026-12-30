@@ -9,6 +9,49 @@ import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun groupNameReplacesInternalLabelsAndKeepsNotesSeparate() {
+        val lines = listOf(RoomLine("User", "Earlier"), RoomLine("Nova", "Hi"),
+            RoomLine("User", "Now", "User: Earlier"))
+        for (name in GroupMembers.all) {
+            val prompt = GroupMembers.prompt(name, GroupMembers.all, lines, "member note", "Alex")
+            assertTrue(prompt.contains("Alex: Now"))
+            assertTrue(prompt.contains("Reply to: Alex: Earlier"))
+            assertTrue(prompt.contains("member note"))
+            assertFalse(prompt.contains("User:"))
+            assertFalse(prompt.contains("one sentence"))
+        }
+        assertEquals("User", lines.first().speaker)
+    }
+
+    @Test fun shortAcknowledgementsAndQuestionsYield() {
+        assertEquals(1, GroupTurns.plan("lol!", null, 4, false).size)
+        assertEquals(4, GroupTurns.plan("Thanks, can you explain?", null, 4, false).size)
+        assertTrue(GroupTurns.waitForUser("Alex, where did you put it?", "Alex"))
+        assertFalse(GroupTurns.waitForUser("Nova, what did Alex say?", "Alex"))
+    }
+
+    @Test fun followNamedSpeakerWithoutAutomaticEncores() = runBlocking {
+        val seen = mutableListOf<String>()
+        var reply = ""
+        GroupTurns.runRound(GroupMembers.all + "Star", latest = { reply }) { _, name ->
+            seen.add(name)
+            reply = if (name == "Star") "Grok, what happened?" else "No idea."
+            false
+        }
+        assertEquals(listOf("Star", "Grok", "Nova"), seen)
+    }
+
+    @Test fun repeatedSpeakerNeedsAnInvitation() = runBlocking {
+        val seen = mutableListOf<String>()
+        var reply = ""
+        GroupTurns.runRound(GroupMembers.original + GroupMembers.original, latest = { reply }) { _, name ->
+            seen.add(name)
+            reply = if (name == "Nova") "Star, you saw it?" else "Yeah."
+            false
+        }
+        assertEquals(listOf("Star", "Nova", "Star"), seen)
+    }
+
     @Test fun guestFailureKeepsScheduledRepliesWithoutRetry() = runBlocking {
         val calls = mutableListOf<String>()
         val warning = GroupTurns.runRound(listOf("Grok", "Star", "Nova", "Grok")) { _, name ->
