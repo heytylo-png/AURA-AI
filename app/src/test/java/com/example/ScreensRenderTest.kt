@@ -171,11 +171,34 @@ class ScreensRenderTest {
         rule.onNodeWithText("Done").performClick()
         rule.onNodeWithTag("group_options").performClick()
         capture("group_settings")
+        rule.onNodeWithTag("group_memories").performScrollTo().performClick()
+        rule.onNodeWithText("Add memory").performClick()
+        rule.onNodeWithTag("memory_text").performSemanticsAction(SemanticsActions.SetText) {
+            it(AnnotatedString("Nova moved the music box six inches."))
+        }
+        rule.onNodeWithText("Save memory").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("Nova moved the music box six inches."), com.example.ui.screens.GroupThread(app).memories("Everyone"))
+        capture("group_memories")
+        rule.onNodeWithText("Edit").performClick()
+        rule.onNodeWithTag("memory_text").performSemanticsAction(SemanticsActions.SetText) {
+            it(AnnotatedString("The music box is on the shelf."))
+        }
+        rule.onNodeWithText("Save memory").performClick()
+        rule.onNodeWithText("The music box is on the shelf.").assertExists()
+        rule.onNodeWithText("Forget").performClick()
+        rule.onNodeWithText("Forget memory").performClick()
+        rule.waitForIdle()
+        assertTrue(thread.memories("Everyone").isEmpty())
+        assertEquals("A note for Star", thread.note("Star"))
+        thread.saveMemories("Nova", listOf("Shelf"))
+        rule.onNodeWithText("Done").performClick()
         rule.onNodeWithText("Clear group history").performScrollTo().performClick()
         rule.onNodeWithText("Clear").performClick()
         rule.waitForIdle()
         assertTrue(thread.read().isEmpty())
         assertTrue(thread.note("Star").isEmpty())
+        assertTrue(thread.memories("Nova").isEmpty())
     }
 
     @Test fun everyMainScreenDraws() {

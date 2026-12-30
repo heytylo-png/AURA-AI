@@ -46,9 +46,24 @@ internal class GroupThread(context: Context) {
         get() = prefs.getBoolean("paced", false)
         set(value) { prefs.edit().putBoolean("paced", value).apply() }
 
+    fun memories(scope: String): List<String> {
+        require(scope in GroupRecall.scopes)
+        val data = JSONArray(prefs.getString("recall_$scope", "[]") ?: "[]")
+        return List(data.length()) { data.getString(it) }
+    }
+
+    fun saveMemories(scope: String, items: List<String>) {
+        require(scope in GroupRecall.scopes && items.size <= GroupRecall.limit)
+        val array = JSONArray()
+        items.forEach { require(it.isNotBlank() && it.length <= GroupRecall.length); array.put(it) }
+        prefs.edit().putString("recall_$scope", array.toString()).apply()
+    }
+
     fun clear() {
+
         val edit = prefs.edit().remove("messages").remove("note_Claude")
         GroupMembers.all.forEach { edit.remove("note_$it") }
+        GroupRecall.scopes.forEach { edit.remove("recall_$it") }
         edit.apply()
     }
 }

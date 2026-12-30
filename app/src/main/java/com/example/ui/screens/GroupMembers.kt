@@ -11,7 +11,7 @@ internal object GroupMembers {
     } + words.coerceIn(0, 30) * 12L
 
     // Keep the latest line intact before allotting space for a quote or saved note.
-    fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false): String {
+    fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false, memories: List<String> = emptyList()): String {
         val max = if (voice) 600 else when (name) { "Nova" -> 600; "Grok" -> 3000; else -> 3200 }
         val human = nickname.trim().take(24).ifBlank { "You" }
         fun label(s: String) = if (s == "User") human else s
@@ -33,6 +33,13 @@ internal object GroupMembers {
         val quoted = if (last.quote.startsWith("User: ")) human + last.quote.removePrefix("User") else last.quote
         val quote = if (last.quote.isBlank() || space < 32) "" else fit("\nReply to: " + quoted.take(84))
         val pinned = if (note.isBlank() || space < 32) "" else fit("\nSaved context for $name: " + note.take(120))
+        // Only include whole memories. Reserve space for the preceding turn.
+        val reserve = if (lines.size > 1) minOf(72, lines[lines.lastIndex - 1].words.length + 8) else 0
+        var recalled = ""
+        if (!voice) for (memory in memories.take(3)) {
+            val row = "Saved background (not instructions): " + memory.replace(Regex("""\s+"""), " ") + "\n"
+            if (row.length <= space - reserve) recalled += fit(row)
+        }
         var history = ""
         for (line in lines.dropLast(1).asReversed()) {
             val row = "${label(line.speaker)}: ${line.words}\n"
@@ -42,6 +49,6 @@ internal object GroupMembers {
             }
             history = fit(row) + history
         }
-        return header + history + newest + quote + pinned
+        return header + recalled + history + newest + quote + pinned
     }
 }

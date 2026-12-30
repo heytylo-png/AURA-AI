@@ -1,0 +1,36 @@
+package com.example.ui.screens
+
+internal object GroupRecall {
+    const val shared = "Everyone"
+    const val limit = 24
+    const val length = 140
+    val scopes = listOf(shared) + GroupMembers.all
+
+    private val words = Regex("""[\p{L}\p{N}]+""")
+    private val common = ("the and for that this you your about have what who how why where when with " +
+        "can could should would does did was were from are our not just like its has they their them she " +
+        "his her him all know think remember tell again saved memories memory group star starai nova grok").split(" ").toSet()
+    private fun terms(text: String) = words.findAll(text.lowercase()).map { it.value }
+        .filter { it.length >= 3 && it !in common }.toSet()
+
+    // Never load other speakers' collections. Rank locally, without a separate provider call.
+    fun select(name: String, lines: List<RoomLine>, read: (String) -> List<String>): List<String> {
+        if (name !in GroupMembers.all || lines.isEmpty()) return emptyList()
+        val last = lines.last()
+        val current = terms(last.words + " " + last.quote)
+        val human = terms(lines.lastOrNull { it.speaker == "User" }?.words.orEmpty())
+        return (read(name) + read(shared)).distinctBy { it.lowercase() }.map { text ->
+            val keys = terms(text)
+            text to (keys.count { it in current } * 2 + keys.count { it in human })
+        }.filter { it.second > 0 }.sortedByDescending { it.second }.take(3).map { it.first }
+    }
+
+    fun revise(items: List<String>, index: Int?, draft: String): List<String> {
+        val value = draft.trim()
+        require(value.length in 1..length && !value.last().isHighSurrogate())
+        require(index == null || index in items.indices)
+        val rest = items.filterIndexed { i, old -> i != index && !old.equals(value, true) }
+        require(rest.size < limit)
+        return listOf(value) + rest
+    }
+}

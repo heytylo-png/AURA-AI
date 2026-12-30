@@ -129,6 +129,8 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     var job by remember { mutableStateOf<Job?>(null) }
     var status by remember { mutableStateOf("") }
     var nickname by remember { mutableStateOf(thread.nickname) }
+    var memoryScope by remember { mutableStateOf<String?>(null) }
+    var memorySeed by remember { mutableStateOf<String?>(null) }
     var editingName by remember { mutableStateOf(false) }
     var nameDraft by remember { mutableStateOf(nickname) }
     var settings by remember { mutableStateOf(false) }
@@ -206,7 +208,8 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     status = "$name is typing…  ·  ${index + 1}/${plan.size}"
                     if (paced) delay(GroupMembers.pause(name, lines.last().words.split(" ").size))
                     val result = speakers.reply(name, lines, model, scene.takeIf { share }, attachment.takeIf { index == 0 },
-                        groupChat = true, members = members, note = thread.note(name), nickname = nickname)
+                        groupChat = true, members = members, note = thread.note(name), nickname = nickname,
+                        memories = GroupRecall.select(name, lines, thread::memories))
                     ensureActive()
                     check(model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled))
                     append(RoomLine(name, result))
@@ -253,6 +256,14 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             },
             onEnded = { if (listening) { listening = false; status = "No words captured." } }
         )
+    }
+    memoryScope?.let { scopeName ->
+        GroupMemoryScreen(thread, scopeName, memorySeed) {
+            settings = memorySeed == null
+            memoryScope = null
+            memorySeed = null
+        }
+        return
     }
     if (editingName) {
         fun closeName() { editingName = false; settings = true }
@@ -391,7 +402,9 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     }, confirmButton = { TextButton(onClick = { ideas = false }) { Text("Close") } })
     if (settings) AlertDialog(onDismissRequest = { settings = false }, title = { Text("Group settings") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            TextButton(onClick = { settings = false; manage = true }) { Text("Members, photos & memory") }
+            TextButton(onClick = { settings = false; memoryScope = GroupRecall.shared },
+                modifier = Modifier.testTag("group_memories")) { Text("Group memories") }
+            TextButton(onClick = { settings = false; manage = true }) { Text("Members, photos & profile notes") }
             TextButton(onClick = { nameDraft = nickname; settings = false; editingName = true },
                 modifier = Modifier.testTag("edit_group_name")) {
                 Text(if (nickname.isBlank()) "Set your group name" else "Your group name · $nickname")
@@ -409,7 +422,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         }
     }, confirmButton = { TextButton(onClick = { settings = false }) { Text("Done") } })
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Clear group history?") },
-        text = { Text("This removes group messages, reactions and group memory notes from this phone. Private chats stay untouched.") },
+        text = { Text("This removes group messages, reactions and profile notes and all saved group memories from this phone. Private chats stay untouched.") },
         confirmButton = { TextButton(onClick = {
             thread.clear()
             lines = emptyList()
@@ -426,8 +439,9 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             thread.save(lines)
             action = null
         }, reply = { target = line; action = null }, pin = { name ->
-            pinned = "${line.speaker}: ${line.words}"
-            profile = name
+            val author = if (line.speaker == "User") nickname.ifBlank { "Me" } else line.speaker
+            memorySeed = "$author: ${line.words}"
+            memoryScope = name
             action = null
         }, close = { action = null })
     }
