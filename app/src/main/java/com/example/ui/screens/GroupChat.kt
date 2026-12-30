@@ -119,6 +119,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     var manage by remember { mutableStateOf(false) }
     var profile by remember { mutableStateOf<String?>(null) }
     var pinned by remember { mutableStateOf<String?>(null) }
+    var openFloor by remember { mutableStateOf(thread.openFloor) }
     var paced by remember { mutableStateOf(thread.paced) }
     var action by remember { mutableStateOf<Int?>(null) }
     var target by remember { mutableStateOf<RoomLine?>(null) }
@@ -215,17 +216,24 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     focus.clearFocus()
                     media = null
                 }
-                val warning = GroupTurns.runRound(plan, latest = { lines.lastOrNull()?.words }) { index, name ->
+                var answered = false
+                val asked = GroupTurns.addressed(text)
+                val eligible = if (openFloor && asked.isEmpty() && uri == null && selected == null) members else plan
+                val warning = GroupTurns.runRound(plan, latest = { if (answered) lines.lastOrNull()?.words else null },
+                    eligible = eligible) { index, name ->
                     ensureActive()
                     check(model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled))
                     status = "$name is typing…  ·  ${index + 1}/${plan.size}"
                     if (paced) delay(GroupMembers.pause(name, lines.last().words.split(" ").size))
+                    val optional = openFloor && GroupSocial.optional(name, asked, lines.lastOrNull(), answered)
                     val result = speakers.reply(name, lines, model, scene.takeIf { share }, attachment.takeIf { index == 0 },
                         groupChat = true, members = members, note = thread.note(name), nickname = nickname,
-                        memories = GroupRecall.select(name, lines, thread::memories))
+                        memories = GroupRecall.select(name, lines, thread::memories), optional = optional)
                     ensureActive()
                     check(model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled))
+                    if (!GroupSocial.keep(result, optional, lines.lastOrNull()?.words)) return@runRound false
                     append(RoomLine(name, result))
+                    answered = true
                     if (aloud) {
                         status = "$name is speaking…"
                         check(voice.speak(result, when (name) { "Nova" -> 1.14f; "Grok" -> 1.03f; else -> .94f }))
@@ -530,6 +538,14 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (n in listOf(1, 2, 4)) FilterChip(selected = replies == n, onClick = { replies = n }, label = { Text("$n") })
             }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Open floor", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                Switch(checked = openFloor, modifier = Modifier.testTag("open_floor"), onCheckedChange = {
+                    openFloor = it
+                    thread.openFloor = it
+                })
+            }
+            Text("Members can invite another enabled speaker or pass. A pass can still cost a request.", fontSize = 13.sp)
             Text("Rounds can end early. Each reply may cost money. One @mention limits a text round to that speaker. Attachments go to Star first.", fontSize = 14.sp)
             if (scene != null) FilterChip(selected = share, onClick = { share = !share },
                 label = { Text("Share past event · ${scene.description}") })

@@ -42,6 +42,10 @@ internal class GroupThread(context: Context) {
         get() = prefs.getString("nickname", "").orEmpty()
         set(value) { prefs.edit().putString("nickname", value.trim().take(24)).apply() }
 
+    var openFloor: Boolean
+        get() = prefs.getBoolean("open_floor", true)
+        set(value) { prefs.edit().putBoolean("open_floor", value).apply() }
+
     var paced: Boolean
         get() = prefs.getBoolean("paced", false)
         set(value) { prefs.edit().putBoolean("paced", value).apply() }
@@ -103,19 +107,20 @@ internal class GroupThread(context: Context) {
 
 internal object GroupTurns {
     // Only run scheduled turns. Never redirect a direct mention or retry a failed guest.
-    suspend fun runRound(plan: List<String>, latest: (() -> String?)? = null, turn: suspend (Int, String) -> Boolean): String {
+    suspend fun runRound(plan: List<String>, latest: (() -> String?)? = null, eligible: List<String> = plan, turn: suspend (Int, String) -> Boolean): String {
         var warning = ""
         val remaining = plan.toMutableList()
         val heard = mutableSetOf<String>()
         for (index in plan.indices) {
             val reply = if (index > 0) latest?.invoke() else null
-            val cue = reply?.let { lead(it) ?: addressed(it).firstOrNull() }
+            val cue = reply?.let(GroupSocial::cue)
             val name = when {
-                cue != null && cue in remaining -> requireNotNull(cue)
+                cue != null && cue in remaining -> cue
+                cue != null && cue in eligible && cue !in heard -> cue
                 latest == null -> remaining.first()
                 else -> remaining.firstOrNull { it !in heard } ?: break
             }
-            remaining.remove(name)
+            if (!remaining.remove(name)) remaining.removeAt(remaining.lastIndex)
             heard.add(name)
             if (name == "Grok" && warning.isNotEmpty()) continue
             try {
@@ -146,6 +151,7 @@ internal object GroupTurns {
 
     fun waitForUser(reply: String, nickname: String = ""): Boolean {
         val end = reply.trimEnd()
+        if (GroupSocial.cue(end) != null) return false
         if (nickname.isNotBlank() && end.endsWith("?") &&
             Regex("""(?i)(?<!\w)${Regex.escape(nickname)}(?!\w)""").containsMatchIn(end) && lead(end) == null) return true
         return end.endsWith("?") && lead(end) == null && addressed(end).isEmpty() &&

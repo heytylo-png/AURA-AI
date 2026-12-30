@@ -11,13 +11,16 @@ internal object GroupMembers {
     } + words.coerceIn(0, 30) * 12L
 
     // Keep the latest line intact before allotting space for a quote or saved note.
-    fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false, memories: List<String> = emptyList(), initiate: Boolean = false): String {
+    fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false, memories: List<String> = emptyList(), initiate: Boolean = false, optional: Boolean = false): String {
         val max = if (voice) 600 else when (name) { "Nova" -> 600; "Grok" -> 3000; else -> 3200 }
         val human = nickname.trim().take(24).ifBlank { "You" }
         fun label(s: String) = if (s == "User") human else s
         val style = GroupPerspectives.voice(name)
+        val guidance = if (optional) {
+            "Respond to ${lines.lastOrNull()?.speaker} in your own words. Add a detail or disagree if warranted. If redundant, output only [[PASS]]."
+        } else "Use your own take if relevant. Revise it when warranted. No labels or recap."
         val header = "${members.joinToString()} + $human (human). As $name: $style " +
-            "Use your own take if relevant. Revise it when warranted. No labels or recap.\n"
+            guidance + "\n"
         val start = if (initiate) "Start a fresh, low-pressure exchange. Pick up an unfinished thread, matching memory or shared event if relevant. Never invent events or ask why anyone is quiet.\n" else ""
         var space = max - header.length - start.length
         fun fit(s: String): String {
