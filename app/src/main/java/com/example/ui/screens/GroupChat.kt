@@ -91,6 +91,8 @@ private fun Bubble(line: RoomLine, faces: Map<String, android.graphics.Bitmap?>,
                     Text(line.words, color = if (user) ink else Color(0xFFF8F4FB), fontSize = 16.sp, lineHeight = 23.sp)
                 }
             }
+            if (line.sentAt > 0L) Text(GroupTiming.stamp(line.sentAt, "HH:mm"),
+                color = mutedInk, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 4.dp))
             if (line.reaction.isNotBlank()) Text(line.reaction, Modifier.clickable(enabled = enabled, onClick = open)
                 .background(Color(0xFF3B3446), CircleShape).padding(horizontal = 9.dp, vertical = 2.dp))
         }
@@ -119,6 +121,8 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     var manage by remember { mutableStateOf(false) }
     var profile by remember { mutableStateOf<String?>(null) }
     var pinned by remember { mutableStateOf<String?>(null) }
+    var shareTiming by remember { mutableStateOf(thread.shareTiming) }
+    var away by remember { mutableStateOf<String?>(null) }
     var openFloor by remember { mutableStateOf(thread.openFloor) }
     var paced by remember { mutableStateOf(thread.paced) }
     var action by remember { mutableStateOf<Int?>(null) }
@@ -160,7 +164,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         status = if (granted) "Tap the mic to dictate." else "Mic unavailable. You can still type."
     }
     fun append(line: RoomLine) {
-        lines = (lines + line).takeLast(200)
+        lines = (lines + line.copy(sentAt = System.currentTimeMillis())).takeLast(200)
         thread.save(lines)
         thread.consider(line, members)
         if (line.speaker == "User") autoStore.userSpoke()
@@ -177,8 +181,13 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         leave()
     }
     LifecycleResumeEffect(model) {
+        away = thread.returnGap(System.currentTimeMillis())
         active = true
-        onPauseOrDispose { active = false; stop() }
+        onPauseOrDispose {
+            if (lines.isNotEmpty()) thread.leftAt(System.currentTimeMillis())
+            active = false
+            stop()
+        }
     }
     BackHandler { exit() }
     LaunchedEffect(cloud) { if (!cloud && busy) stop() }
@@ -203,6 +212,8 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     prepareGroupMedia(context, it, video)
                 }
                 ensureActive()
+                val timing = GroupTiming.context(shareTiming, lines.lastOrNull()?.sentAt ?: 0L, away, System.currentTimeMillis())
+                away = null
                 if (!continueRound) {
                     val label = when {
                         uri == null -> ""
@@ -228,7 +239,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     val optional = openFloor && GroupSocial.optional(name, asked, lines.lastOrNull(), answered)
                     val result = speakers.reply(name, lines, model, scene.takeIf { share }, attachment.takeIf { index == 0 },
                         groupChat = true, members = members, note = thread.note(name), nickname = nickname,
-                        memories = GroupRecall.select(name, lines, thread::memories), optional = optional)
+                        memories = GroupRecall.select(name, lines, thread::memories), optional = optional, timing = timing)
                     ensureActive()
                     check(model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled))
                     if (!GroupSocial.keep(result, optional, lines.lastOrNull()?.words)) return@runRound false
@@ -328,6 +339,8 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             }
             job = scope.launch(start = CoroutineStart.LAZY) {
                 try {
+                    val timing = GroupTiming.context(shareTiming, lines.lastOrNull()?.sentAt ?: 0L, away, System.currentTimeMillis())
+                    away = null
                     var name: String = first
                     for (turn in 0..1) {
                         ensureActive()
@@ -336,7 +349,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                         status = "$name is typing…  ·  Initiative"
                         val answer = speakers.reply(name, lines, model, scene.takeIf { share },
                             groupChat = true, members = members, note = thread.note(name), nickname = nickname,
-                            memories = GroupRecall.select(name, lines, thread::memories), initiate = turn == 0)
+                            memories = GroupRecall.select(name, lines, thread::memories), initiate = turn == 0, timing = timing)
                         ensureActive()
                         if (!active || !model.cloudChatEnabled.value) break
                         append(RoomLine(name, answer))
@@ -451,7 +464,32 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = scroll, contentPadding = PaddingValues(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                items(lines.size) { index -> Bubble(lines[index], faces, !busy) { action = index } }
+                items(lines.size) { index ->
+                    val line = lines[index]
+                    val date = GroupTiming.stamp(line.sentAt, "EEE, MMM d, yyyy")
+                    if (date.isNotEmpty() && (index == 0 || date != GroupTiming.stamp(lines[index - 1].sentAt, "EEE, MMM d, yyyy"))) {
+                        Text(date, Modifier.fillMaxWidth().padding(bottom = 8.dp), textAlign = TextAlign.Center,
+                            fontSize = 12.sp, color = mutedInk)
+                    }
+                    Bubble(line, faces, !busy) { action = index }
+                }
+            }
+        }
+        if (target == null && lines.any { it.revisit }) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                lines.forEachIndexed { index, line ->
+                    if (line.revisit) InputChip(selected = false, enabled = !busy, onClick = { target = line },
+                        modifier = Modifier.testTag("revisit_$index"),
+                        label = { Text("Revisit · " + line.words, Modifier.widthIn(max = 216.dp), color = gold,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
+                        trailingIcon = {
+                            IconButton(enabled = !busy, onClick = {
+                                lines = lines.toMutableList().apply { set(index, line.copy(revisit = false)) }
+                                thread.save(lines)
+                            }) { Icon(Icons.Default.Close, "Remove reminder", tint = mutedInk) }
+                        })
+                }
             }
         }
         target?.let { line ->
@@ -547,6 +585,14 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             }
             Text("Members can invite another enabled speaker or pass. A pass can still cost a request.", fontSize = 13.sp)
             Text("Rounds can end early. Each reply may cost money. One @mention limits a text round to that speaker. Attachments go to Star first.", fontSize = 14.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Share chat timing", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                Switch(checked = shareTiming, modifier = Modifier.testTag("share_timing"), onCheckedChange = {
+                    shareTiming = it
+                    thread.shareTiming = it
+                })
+            }
+            Text("Include local date, time and gaps between visits and messages with group replies, including Initiative. No location is sent.", fontSize = 13.sp)
             if (scene != null) FilterChip(selected = share, onClick = { share = !share },
                 label = { Text("Share past event · ${scene.description}") })
             Spacer(Modifier.height(12.dp))
@@ -558,6 +604,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         text = { Text("This removes group messages, reactions and profile notes and all saved and suggested group memories from this phone. Initiative turns off. Private chats stay untouched.") },
         confirmButton = { TextButton(onClick = {
             thread.clear()
+            away = null
             initiative = initiative.copy(enabled = false)
             autoStore.save(initiative)
             lines = emptyList()
@@ -573,7 +620,11 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             lines = lines.toMutableList().apply { set(i, line.copy(reaction = emoji)) }
             thread.save(lines)
             action = null
-        }, reply = { target = line; action = null }, pin = { name ->
+        }, reply = { target = line; action = null }, revisit = {
+            lines = lines.toMutableList().apply { set(i, line.copy(revisit = !line.revisit)) }
+            thread.save(lines)
+            action = null
+        }, pin = { name ->
             val author = if (line.speaker == "User") nickname.ifBlank { "Me" } else line.speaker
             memorySeed = "$author: ${line.words}"
             memoryScope = name

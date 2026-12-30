@@ -2,6 +2,7 @@ package com.example
 
 import com.example.ui.screens.Initiative
 import com.example.ui.screens.GroupPerspectives
+import com.example.ui.screens.GroupTiming
 import com.example.ui.screens.GroupRecall
 import com.example.ui.screens.GroupSocial
 import com.example.ui.screens.GroupTurns
@@ -13,6 +14,35 @@ import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun timingSkipsLegacyTimesAndBackwardsClocks() {
+        assertNull(GroupTiming.gap(0, 900000))
+        assertNull(GroupTiming.gap(900000, 1000))
+        assertNull(GroupTiming.gap(1, 60000))
+        assertEquals("1m", GroupTiming.gap(1, 60001))
+        assertEquals("2h 3m", GroupTiming.gap(1, 123 * 60000L + 1))
+        assertEquals("1d 2h", GroupTiming.gap(1, 26 * 3600000L + 1))
+        assertEquals("", GroupTiming.stamp(0, "HH:mm"))
+    }
+
+    @Test fun chatTimingSeparatesIdleAndClosedIntervalsAndRequiresConsent() {
+        val now = 1800000000000L
+        val last = now - 70 * 60000L
+        assertEquals("", GroupTiming.context(false, last, "5m", now))
+        val clock = GroupTiming.context(true, last, "5m", now)
+        assertTrue(clock.contains("chat gap 1h 10m"))
+        assertTrue(clock.contains("chat closed 5m"))
+        val lines = listOf(RoomLine("User", "What time is it?"))
+        GroupMembers.all.forEach { name ->
+            assertTrue(GroupMembers.prompt(name, GroupMembers.all, lines, "", timing = clock).contains(clock))
+            assertFalse(GroupMembers.prompt(name, GroupMembers.all, lines, "").contains(clock))
+        }
+        assertFalse(GroupMembers.prompt("Nova", GroupMembers.original, lines, "", voice = true, timing = clock).contains(clock))
+        val long = listOf(RoomLine("User", "x".repeat(370), "q".repeat(84)))
+        val prompt = GroupMembers.prompt("Nova", GroupMembers.all, long, "y".repeat(120), timing = clock)
+        assertTrue(prompt.length <= 600)
+        assertTrue(prompt.contains(long.single().words))
+    }
+
     @Test fun invitationCanTransferButNeverAddATurn() = runBlocking {
         val calls = mutableListOf<String>()
         GroupTurns.runRound(GroupMembers.original, latest = { "What do you think, Grok?" },

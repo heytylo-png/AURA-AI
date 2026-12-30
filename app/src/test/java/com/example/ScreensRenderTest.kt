@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
@@ -30,6 +31,7 @@ import com.example.viewmodel.AuraViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -136,11 +138,16 @@ class ScreensRenderTest {
         rule.onNodeWithTag("group_room").assertExists()
         capture("group_empty")
         rule.onNodeWithTag("group_back").performClick()
+        assertFalse(thread.shareTiming)
+        thread.leftAt(1000L)
+        assertEquals("5m", thread.returnGap(301000L))
+        assertNull(thread.returnGap(301000L))
+        val sent = 1800000000000L
         val messages = listOf(
-            com.example.ui.screens.RoomLine("User", "Who moved the music box?"),
-            com.example.ui.screens.RoomLine("Star", "Nova. Obviously."),
-            com.example.ui.screens.RoomLine("Nova", "I moved it six inches."),
-            com.example.ui.screens.RoomLine("Star", "Six inches from where I put it.")
+            com.example.ui.screens.RoomLine("User", "Who moved the music box?", sentAt = sent - 86400000L),
+            com.example.ui.screens.RoomLine("Star", "Nova. Obviously.", sentAt = sent),
+            com.example.ui.screens.RoomLine("Nova", "I moved it six inches.", sentAt = sent + 60000L),
+            com.example.ui.screens.RoomLine("Star", "Six inches from where I put it.", sentAt = sent + 120000L)
         )
         app.getSharedPreferences("group_chat_v1", android.content.Context.MODE_PRIVATE).edit()
             .putString("messages", """[["Star","Earlier chat"]]""").apply()
@@ -157,6 +164,16 @@ class ScreensRenderTest {
         assertTrue("Grok" in thread.readMembers())
         rule.onNodeWithText("I moved it six inches.").performClick()
         rule.onNodeWithText("Reply to this message").performClick()
+        rule.onNodeWithContentDescription("Cancel reply").performClick()
+        rule.onNodeWithText("I moved it six inches.").performClick()
+        rule.onNodeWithText("Revisit later").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertTrue(thread.read()[2].revisit)
+        assertEquals(sent, thread.read()[1].sentAt)
+        capture("group_timing")
+        rule.onNodeWithTag("revisit_2").performClick()
+        rule.waitForIdle()
+        assertEquals(4, thread.read().size)
         thread.note("Star", "A note for Star")
         assertTrue(thread.note("Nova").isBlank())
         capture("group_chat")
@@ -177,6 +194,9 @@ class ScreensRenderTest {
         rule.onNodeWithTag("open_floor").performClick()
         rule.waitForIdle()
         assertTrue(thread.openFloor)
+        rule.onNodeWithTag("share_timing").performScrollTo().performClick()
+        rule.waitForIdle()
+        assertTrue(thread.shareTiming)
         capture("group_settings")
         rule.onNodeWithTag("initiative_options").performScrollTo().performClick()
         rule.onNodeWithTag("initiative_switch").performClick()
