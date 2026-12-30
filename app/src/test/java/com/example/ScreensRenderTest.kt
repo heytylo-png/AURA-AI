@@ -265,6 +265,19 @@ class ScreensRenderTest {
         assertFalse(auto.read().enabled)
     }
 
+    @Test fun callVoiceControlsOpenWithoutRunningACloudTurn() {
+        val model = AuraViewModel(ApplicationProvider.getApplicationContext<Application>())
+        rule.setContent { AuraTheme(darkTheme = true) { com.example.ui.screens.GroupTalk(model) {} } }
+        rule.onNodeWithTag("call_grok").performClick()
+        rule.onNodeWithText("Star · Nova · Grok").assertExists()
+        capture("group_call")
+        rule.onNodeWithTag("call_voices").performScrollTo().performClick()
+        rule.onNodeWithText("Group voices").assertExists()
+        capture("group_voices")
+        rule.onNodeWithText("Done").performClick()
+        rule.onNodeWithTag("call_voices").assertExists()
+    }
+
     @Test fun everyMainScreenDraws() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         seed(app)
