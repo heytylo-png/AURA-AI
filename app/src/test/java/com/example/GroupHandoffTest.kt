@@ -3,11 +3,40 @@ package com.example
 import com.example.apartment.RecentScene
 import com.example.apartment.RoomEvent
 import com.example.voice.GroupHandoff
+import com.example.ui.screens.GroupCallTurns
+import com.example.voice.GroupSpeech
 import com.example.voice.DriveListening
 import org.junit.Assert.*
 import org.junit.Test
 
 class GroupHandoffTest {
+    @Test fun voiceSelectionUsesOnlyAvailableChoices() {
+        val list = listOf("a", "b", "c")
+        val slots = listOf("Star","Nova","Grok").map { GroupSpeech.profile(it) }
+        assertEquals(list, slots.map { GroupSpeech.pick(it, null, list) })
+        assertEquals("c", GroupSpeech.pick(slots.first(), "c", list))
+        assertEquals("a", GroupSpeech.pick(slots.last(), "removed", list.take(1)))
+        assertNull(GroupSpeech.pick(slots.first(), null, emptyList()))
+        assertEquals(3, slots.map { it.pitch }.distinct().size)
+    }
+
+    @Test fun groupVoiceHandoffIsBoundedAndEchoRequiresReview() {
+        assertTrue(GroupCallTurns.listenAfter(true, 3, 1, true))
+        assertTrue(GroupCallTurns.listenAfter(true, 3, 3, false))
+        assertFalse(GroupCallTurns.listenAfter(true, 3, 1, false))
+        assertFalse(GroupCallTurns.listenAfter(false, 3, 3, true))
+        assertFalse(GroupCallTurns.listenAfter(true, 0, 4, true))
+        assertTrue(GroupCallTurns.echo("The music box!", "Who moved the music box?"))
+        assertFalse(GroupCallTurns.echo("It was me.", "Who moved the music box?"))
+    }
+
+    @Test fun invitationsRespectCallRoster() {
+        val two = listOf("Star", "Nova")
+        assertEquals("Nova", GroupCallTurns.next(two, "Star", "Grok, any ideas?"))
+        assertEquals("Grok", GroupCallTurns.next(two + "Grok", "Star", "Grok, any ideas?"))
+        assertEquals("Star", GroupCallTurns.next(two + "Grok", "Grok", "Okay"))
+    }
+
     private val gate = GroupHandoff()
 
     @Test fun pauseTimerRequiresCurrentCompleteTurn() {

@@ -247,9 +247,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     answered = true
                     if (aloud) {
                         status = "$name is speaking…"
-                        check(voice.speak(result, when (name) { "Nova" -> 1.14f; "Grok" -> 1.03f; else -> .94f }))
-                        withTimeoutOrNull(60000L) { voice.voiceState.first { it == VoiceState.IDLE } }
-                            ?: error("Playback timed out")
+                        check(voice.speakGroup(name, result))
                     }
                     GroupTurns.waitForUser(result, nickname) || (uri == null && GroupTurns.addressed(text).isEmpty() && GroupTurns.brief(result))
                 }

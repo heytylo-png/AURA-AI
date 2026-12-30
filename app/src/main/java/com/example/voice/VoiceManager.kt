@@ -11,6 +11,8 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -64,6 +66,52 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
 
     private var tts: TextToSpeech? = null
     private var isTtsReady = false
+    private val installed = MutableStateFlow<List<String>>(emptyList())
+    internal val groupVoices = installed.asStateFlow()
+    private var localVoices = emptyList<android.speech.tts.Voice>()
+    private var usualVoice: android.speech.tts.Voice? = null
+    private var groupSelected = false
+    private var completedPhoneId: String? = null
+    private val choices by lazy { context.getSharedPreferences("group_voices", Context.MODE_PRIVATE) }
+
+    internal fun voiceChoice(name: String) = choices.getString(name, null)
+    internal fun chooseVoice(name: String, id: String?) {
+        choices.edit().putString(name, id).apply()
+    }
+
+    private fun resetGroupVoice() {
+        if (!groupSelected) return
+        val saved = usualVoice
+        if (saved == null || tts?.setVoice(saved) != TextToSpeech.SUCCESS) tts?.setLanguage(Locale.US)
+        groupSelected = false
+    }
+
+    internal fun previewGroupVoice(name: String, text: String): Boolean {
+        val engine = tts ?: return false
+        if (!isTtsReady) return false
+        resetGroupVoice()
+        val profile = GroupSpeech.profile(name)
+        val local = GroupSpeech.pick(profile, voiceChoice(name), installed.value)
+        val selected = localVoices.firstOrNull { it.name == local }
+        if (selected != null) {
+            usualVoice = engine.voice
+            groupSelected = engine.setVoice(selected) == TextToSpeech.SUCCESS
+        }
+        completedPhoneId = null
+        return enqueueSpeech(text, if (groupSelected && localVoices.size >= 3) 1f else profile.pitch,
+            profile.speed, null)
+    }
+
+    // Only the matching successful onDone can authorize the next microphone handoff.
+    internal suspend fun speakGroup(name: String, text: String): Boolean {
+        if (!previewGroupVoice(name, text)) return false
+        val expected = "aura_tts_${utteranceIds.get()}"
+        if (withTimeoutOrNull(60_000L) { voiceState.first { it == VoiceState.IDLE } } == null) {
+            if (phone.matching(expected) != null) stopSpeaking()
+            return false
+        }
+        return completedPhoneId == expected
+    }
 
     private val _voiceState = MutableStateFlow(VoiceState.IDLE)
     val voiceState: StateFlow<VoiceState> = _voiceState.asStateFlow()
@@ -185,6 +233,13 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
             if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                 Log.w(TAG, "TTS Language not supported or missing data")
             } else {
+                localVoices = runCatching {
+                    tts?.voices.orEmpty().filter { it.locale.language == "en" && !it.isNetworkConnectionRequired &&
+                        "notInstalled" !in it.features.orEmpty() }
+                        .sortedWith(compareByDescending<android.speech.tts.Voice> { it.locale == Locale.US }
+                            .thenByDescending { it.quality }.thenBy { it.name })
+                }.getOrDefault(emptyList())
+                installed.value = localVoices.map { it.name }
                 isTtsReady = true
                 setupUtteranceListener()
             }
@@ -206,13 +261,14 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
                 }
             }
 
-            override fun onDone(utteranceId: String?) = finish(utteranceId)
+            override fun onDone(utteranceId: String?) = finish(utteranceId, true)
             override fun onError(utteranceId: String?) = finish(utteranceId)
             override fun onStop(utteranceId: String?, interrupted: Boolean) = finish(utteranceId)
 
-            private fun finish(id: String?) {
+            private fun finish(id: String?, success: Boolean = false) {
                 main.post {
                     if (!phone.finish(id)) return@post
+                    if (success) completedPhoneId = id
                     interruption?.playbackEnded()
                     _utterance.value = null
                     _voiceState.value = VoiceState.IDLE
@@ -223,6 +279,11 @@ class VoiceManager(private val context: Context) : TextToSpeech.OnInitListener {
 
     /** Returns false if the phone's voice isn't ready (so the caller can say so). */
     fun speak(text: String, pitch: Float = 1.0f, speed: Float = 1.0f, talk: Talk? = null): Boolean {
+        resetGroupVoice()
+        return enqueueSpeech(text, pitch, speed, talk)
+    }
+
+    private fun enqueueSpeech(text: String, pitch: Float, speed: Float, talk: Talk?): Boolean {
         if (!isTtsReady) {
             if (_voiceState.value == VoiceState.PROCESSING) _voiceState.value = VoiceState.IDLE
             return false
