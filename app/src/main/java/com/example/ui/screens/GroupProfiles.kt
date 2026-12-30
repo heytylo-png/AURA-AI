@@ -122,9 +122,9 @@ internal fun ProfileDialog(name: String, thread: GroupThread, portraits: Portrai
             Text(if (failed) "Couldn’t open this photo." else "Photos update immediately and stay on this phone.", fontSize = 13.sp)
             Spacer(Modifier.height(14.dp))
             OutlinedTextField(value = note, onValueChange = { if (it.length <= 120) note = it },
-                modifier = Modifier.fillMaxWidth().testTag("member_note"), label = { Text("$name’s group memory") },
+                modifier = Modifier.fillMaxWidth().testTag("member_note"), label = { Text("$name’s profile note") },
                 supportingText = { Text("${note.length}/120") }, maxLines = 5)
-            Text("One note per speaker. Sent with $name’s replies when there’s room. Other members can see what $name says about it.", fontSize = 13.sp)
+            Text("Standing note. Save additional memories in Group settings. Sent with $name’s replies when there’s room. Other members can see what $name says about it.", fontSize = 13.sp)
             if (pin != null && thread.note(name).isNotEmpty()) Text("Saving replaces the previous note.", fontSize = 13.sp)
             TextButton(onClick = { note = "" }) { Text("Clear note") }
         }
@@ -149,7 +149,7 @@ internal fun LineActions(line: RoomLine, members: List<String>, react: (String) 
             TextButton(onClick = reply) { Text("Reply to this message") }
             Text("Save as a group memory", fontSize = 14.sp)
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                members.forEach { name -> TextButton(onClick = { pin(name) }) { Text(name) } }
+                (listOf(GroupRecall.shared) + members).forEach { name -> TextButton(onClick = { pin(name) }) { Text(name) } }
             }
         }
     }, confirmButton = { TextButton(onClick = close) { Text("Close") } })

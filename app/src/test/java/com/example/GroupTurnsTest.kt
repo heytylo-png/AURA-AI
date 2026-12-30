@@ -1,5 +1,6 @@
 package com.example
 
+import com.example.ui.screens.GroupRecall
 import com.example.ui.screens.GroupTurns
 import com.example.ui.screens.GroupMembers
 import com.example.ui.screens.RoomLine
@@ -9,6 +10,44 @@ import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun recallOnlyReadsSharedAndCurrentMemberCollections() {
+        val reads = mutableSetOf<String>()
+        val lines = listOf(RoomLine("User", "Where is the music box?"), RoomLine("Star", "Try the shelf."))
+        val matches = GroupRecall.select("Nova", lines) { scope ->
+            reads.add(scope)
+            when (scope) {
+                "Nova" -> listOf("Nova painted the shelf.", "Unrelated project")
+                "Everyone" -> listOf("The music box sits on the shelf.")
+                else -> error("Wrong collection")
+            }
+        }
+        assertEquals(setOf("Nova", "Everyone"), reads)
+        assertEquals(listOf("The music box sits on the shelf.", "Nova painted the shelf."), matches)
+        assertTrue(GroupRecall.select("Star", listOf(RoomLine("User", "Hello"))) { matches }.isEmpty())
+    }
+
+    @Test fun recallHonorsLimitsAndNeverSplitsSavedFacts() {
+        val lines = listOf(RoomLine("User", "x".repeat(370)))
+        val fact = "a".repeat(140)
+        val result = GroupMembers.prompt("Nova", GroupMembers.all, lines, "", memories = listOf(fact))
+        assertTrue(result.length <= 600)
+        assertTrue(result.contains(lines.single().words))
+        assertFalse(result.contains("aaa"))
+        val prompt = GroupMembers.prompt("Nova", GroupMembers.all, listOf(RoomLine("User","Music?")),
+            "profile", memories = listOf("The music box is red."))
+        assertTrue(prompt.contains("The music box is red."))
+        assertTrue(prompt.contains("profile"))
+    }
+
+    @Test fun memoryEditsDeduplicateAndRejectOverflow() {
+        val initial = listOf("Old", "Other")
+        assertEquals(listOf("New", "Other"), GroupRecall.revise(initial, 0, " New "))
+        assertEquals(listOf("other", "Old"), GroupRecall.revise(initial, null, "other"))
+        val full = List(GroupRecall.limit) { "item $it" }
+        assertTrue(runCatching { GroupRecall.revise(full, null, "extra") }.isFailure)
+        assertEquals(GroupRecall.limit, GroupRecall.revise(full, 0, "replacement").size)
+    }
+
     @Test fun groupNameReplacesInternalLabelsAndKeepsNotesSeparate() {
         val lines = listOf(RoomLine("User", "Earlier"), RoomLine("Nova", "Hi"),
             RoomLine("User", "Now", "User: Earlier"))

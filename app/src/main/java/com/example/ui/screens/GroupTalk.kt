@@ -42,8 +42,8 @@ internal class RoomSpeakers {
     private val nova = NovaRelay()
     private val star = ClaudeRelayProvider.create()
 
-    suspend fun reply(name: String, lines: List<RoomLine>, model: AuraViewModel, scene: RoomEvent?, media: GroupMedia? = null, groupChat: Boolean = false, members: List<String> = GroupMembers.original, note: String = "", nickname: String = ""): String {
-        val prompt = if (groupChat) GroupMembers.prompt(name, members, lines, note, nickname)
+    suspend fun reply(name: String, lines: List<RoomLine>, model: AuraViewModel, scene: RoomEvent?, media: GroupMedia? = null, groupChat: Boolean = false, members: List<String> = GroupMembers.original, note: String = "", nickname: String = "", memories: List<String> = emptyList()): String {
+        val prompt = if (groupChat) GroupMembers.prompt(name, members, lines, note, nickname, memories = memories)
             else GroupMembers.prompt(name, GroupMembers.original, lines, "", voice = true) +
                 if (lines.isEmpty()) "Start a casual conversation." else ""
         if (name == "Nova") {
