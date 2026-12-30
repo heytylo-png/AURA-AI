@@ -14,6 +14,17 @@ internal data class Initiative(
     fun quiet(hour: Int) = if (from < until) hour >= from && hour < until
         else from != until && (hour >= from || hour < until)
 
+    fun pauseReason(hour: Int, spent: Int, waiting: Boolean, hasOpener: Boolean): String? = when {
+        quiet(hour) -> "Quiet hours until " + until.toString().padStart(2, '0') + ":00"
+        spent >= cap -> "Daily limit reached ($spent/$cap)"
+        waiting -> "Waiting for your next message"
+        !hasOpener -> "Waiting for a new group topic"
+        else -> null
+    }
+
+    fun countdown(seconds: Int): String =
+        "Next attempt in ${seconds / 60}:" + (seconds % 60).toString().padStart(2, '0')
+
     fun allowed(hour: Int, spent: Int, waiting: Boolean, followUp: Boolean) =
         enabled && !quiet(hour) && spent < cap && if (followUp) exchanges && waiting else !waiting
 
