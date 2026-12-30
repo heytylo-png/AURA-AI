@@ -9,11 +9,34 @@ import com.example.ui.screens.GroupTurns
 import com.example.ui.screens.GroupMembers
 import com.example.ui.screens.RoomLine
 import org.junit.Assert.*
+import com.example.ui.screens.JournalKind
+import com.example.ui.screens.JournalEntry
 import org.junit.Test
 import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun journalPreservesPauseThroughEditsAndMatchesVisibleNames() {
+        val old = JournalEntry("Human: Music box", paused = true)
+        val detail = JournalEntry("Other", JournalKind.EVENT, 99L)
+        val result = JournalEntry.revise(listOf(detail, old), 1, "Human: Shelf", JournalKind.JOKE, 101L)
+        assertEquals(detail, result.last())
+        assertEquals(JournalEntry("Human: Shelf", JournalKind.JOKE, 101L, true), result.first())
+        assertTrue(result.first().matches("alex", JournalKind.JOKE, "Alex"))
+        assertFalse(result.first().matches("human", null, "Alex"))
+        assertFalse(result.first().matches("shelf", JournalKind.OPEN, "Alex"))
+        assertTrue(JournalEntry.revise(result, null, "human: shelf", JournalKind.NOTE, 102L).first().paused)
+    }
+
+    @Test fun newJournalDraftsKeepSensitivityAndAttributionChecks() {
+        fun idea(s: String) = GroupPerspectives.suggest(RoomLine("User", s), GroupMembers.all)
+        assertEquals(JournalKind.JOKE, JournalKind.suggest(idea("Our inside joke is the crumb ledger.")!!.text))
+        assertEquals(JournalKind.OPEN, JournalKind.suggest(idea("We left off at the tower.")!!.text))
+        assertEquals(JournalKind.EVENT, JournalKind.suggest(idea("We celebrated the launch.")!!.text))
+        assertNull(idea("We left off at my address."))
+        assertNull(idea("Our inside joke is the ledger?"))
+    }
+
     @Test fun timingSkipsLegacyTimesAndBackwardsClocks() {
         assertNull(GroupTiming.gap(0, 900000))
         assertNull(GroupTiming.gap(900000, 1000))

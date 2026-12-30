@@ -20,7 +20,11 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
     var suggest by remember { mutableStateOf(thread.suggestionsEnabled) }
     var review by remember { mutableStateOf<MemoryIdea?>(null) }
     var scope by remember { mutableStateOf(initial) }
-    var items by remember(scope) { mutableStateOf(thread.memories(scope)) }
+    var items by remember(scope) { mutableStateOf(thread.journal(scope)) }
+    var page by remember(pending) { mutableStateOf(0) }
+    var kind by remember { mutableStateOf(JournalKind.suggest(seed.orEmpty())) }
+    var query by remember(scope) { mutableStateOf("") }
+    var filter by remember(scope) { mutableStateOf<JournalKind?>(null) }
     var editing by remember { mutableStateOf(seed != null) }
     var index by remember { mutableStateOf<Int?>(null) }
     var draft by remember { mutableStateOf(seed.orEmpty()) }
@@ -35,15 +39,15 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
             editing = false
         }
     }
-    fun persist(next: List<String>) {
-        thread.saveMemories(scope, next)
+    fun persist(next: List<JournalEntry>) {
+        thread.saveJournal(scope, next)
         items = next
     }
     BackHandler { back() }
     Column(Modifier.fillMaxSize().background(Color(0xFF16151E)).imePadding().verticalScroll(scroll)
         .padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (editing) "Save for $scope" else "Group memories", Modifier.weight(1f),
+            Text(if (editing) "Save for $scope" else "Memory journal", Modifier.weight(1f),
                 color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
             TextButton(onClick = { back() }) { Text(if (editing) "Cancel" else "Done", color = gold) }
         }
@@ -58,10 +62,15 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
             }
             Text(if (suggest) "New group messages can create local drafts. Only saved drafts enter recall. Turning this off clears drafts."
                 else "Suggestions are off. Your saved memories still work.", color = muted, fontSize = 13.sp)
-            pending.firstOrNull()?.let { idea ->
+            pending.getOrNull(page)?.let { idea ->
                 Column(Modifier.fillMaxWidth().background(Color(0xFF302938), RoundedCornerShape(16.dp))
                     .padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Text("For ${idea.scope}  ·  ${pending.size} pending", color = gold, fontSize = 14.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("For ${idea.scope}  ·  ${page + 1} of ${pending.size}", Modifier.weight(1f), color = gold, fontSize = 14.sp)
+                        if (pending.size > 1) TextButton(onClick = { page = (page + 1) % pending.size }) {
+                            Text("Next draft", color = gold)
+                        }
+                    }
                     Spacer(Modifier.height(6.dp))
                     Text(GroupPerspectives.display(idea.text, thread.nickname), color = Color.White, fontSize = 16.sp)
                     Row {
@@ -70,6 +79,7 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
                             index = null
                             humanDraft = idea.text.startsWith("Human: ")
                             draft = idea.text.removePrefix("Human: ")
+                            kind = JournalKind.suggest(draft)
                             review = idea
                             editing = true
                         }) { Text("Review", color = gold) }
@@ -95,6 +105,26 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
             "Matching memories can go to every replying member’s provider, including members added later."
             else "Matching memories go only to $scope’s provider. Others can read what $scope says about them.",
             color = muted, fontSize = 14.sp)
+        if (!editing && items.isNotEmpty()) {
+            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("journal_search"),
+                singleLine = true, placeholder = { Text("Search $scope", color = muted) },
+                trailingIcon = if (query.isEmpty()) null else ({ TextButton(onClick = { query = "" }) { Text("Clear", color = gold) } }),
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                    focusedBorderColor = gold, unfocusedBorderColor = muted, cursorColor = gold))
+        }
+        if (editing || items.isNotEmpty()) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val choices = JournalKind.values().toList()
+                val options: List<JournalKind?> = if (editing) choices else listOf(null) + choices
+                options.forEach { option ->
+                    FilterChip(selected = option == (if (editing) kind else filter),
+                        onClick = { if (editing && option != null) kind = option else filter = option },
+                        label = { Text(option?.label ?: "All") },
+                        colors = FilterChipDefaults.filterChipColors(labelColor = muted,
+                            selectedContainerColor = gold, selectedLabelColor = Color.Black))
+                }
+            }
+        }
         if (editing) {
             val storedDraft = if (humanDraft) "Human: " + draft.trim() else draft.trim()
             if (humanDraft) Text(thread.nickname.ifBlank { "You" }, color = gold)
@@ -110,7 +140,9 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
             }, color = muted, fontSize = 13.sp)
             Button(enabled = !full && draft.isNotBlank() && storedDraft.length <= GroupRecall.length &&
                 !draft.trim().last().isHighSurrogate(), onClick = {
-                persist(GroupRecall.revise(items, index, storedDraft))
+                persist(JournalEntry.revise(items, index, storedDraft, kind, System.currentTimeMillis()))
+                query = ""
+                filter = null
                 review?.let {
                     thread.dismiss(it)
                     pending = thread.suggestions()
@@ -124,6 +156,7 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
                 Text("${items.size} / ${GroupRecall.limit} saved", Modifier.weight(1f), color = muted)
                 Button(enabled = items.size < GroupRecall.limit, onClick = {
                     index = null
+                    kind = filter ?: JournalKind.NOTE
                     humanDraft = false
                     draft = ""
                     editing = true
@@ -133,12 +166,22 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
             }
             if (items.isEmpty()) Text("Add a detail here or tap a chat bubble to save it. Memories come up when the conversation mentions matching words.",
                 color = Color.White, fontSize = 16.sp)
-            items.forEachIndexed { i, text ->
+            val visible = items.withIndex().filter { it.value.matches(query, filter, thread.nickname) }
+            if (items.isNotEmpty() && visible.isEmpty()) Text("No matching memories.", color = muted)
+            visible.forEach { (i, entry) ->
+                val text = entry.text
                 Column(Modifier.fillMaxWidth().background(Color(0xFF2B2738), RoundedCornerShape(16.dp))
                     .padding(start = 16.dp, top = 14.dp, end = 12.dp)) {
+                    val date = if (entry.updated > 0) " · " + java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
+                        .format(java.util.Date(entry.updated)) else ""
+                    Text(entry.kind.label + date + if (entry.paused) " · Recall paused" else "", color = gold, fontSize = 13.sp)
+                    Spacer(Modifier.height(6.dp))
                     Text(GroupPerspectives.display(text, thread.nickname), color = Color.White, fontSize = 16.sp)
-                    Row {
-                        TextButton(onClick = { index = i; humanDraft = text.startsWith("Human: "); draft = text.removePrefix("Human: "); editing = true }) { Text("Edit", color = gold) }
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
+                        TextButton(onClick = { kind = entry.kind; index = i; humanDraft = text.startsWith("Human: "); draft = text.removePrefix("Human: "); editing = true }) { Text("Edit", color = gold) }
+                        TextButton(onClick = {
+                            persist(items.toMutableList().apply { set(i, entry.copy(paused = !entry.paused)) })
+                        }) { Text(if (entry.paused) "Resume recall" else "Pause recall", color = gold) }
                         TextButton(onClick = { forget = i }) { Text("Forget", color = muted) }
                     }
                 }
@@ -150,6 +193,7 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
             text = { Text("This removes the saved entry. Original chat messages stay in the thread.") },
             confirmButton = { TextButton(onClick = {
                 persist(items.filterIndexed { n, _ -> n != i })
+                if (items.isEmpty()) { query = ""; filter = null }
                 forget = null
             }) { Text("Forget memory") } },
             dismissButton = { TextButton(onClick = { forget = null }) { Text("Cancel") } })
