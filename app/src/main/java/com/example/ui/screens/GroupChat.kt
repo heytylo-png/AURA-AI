@@ -254,6 +254,33 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             onEnded = { if (listening) { listening = false; status = "No words captured." } }
         )
     }
+    if (editingName) {
+        fun closeName() { editingName = false; settings = true }
+        BackHandler { closeName() }
+        Column(Modifier.fillMaxSize().background(ink).imePadding()
+            .verticalScroll(rememberScrollState()).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Your group name", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text("Optional. Sent with group messages to each speaker’s provider. Clear it to stop sharing.",
+                color = mutedInk, fontSize = 14.sp)
+            OutlinedTextField(nameDraft, { value ->
+                if (value.length <= 24 && value.all { it.isLetterOrDigit() || it in " '-." }) nameDraft = value
+            }, Modifier.fillMaxWidth().testTag("group_nickname"), singleLine = true,
+                placeholder = { Text("Preferred name", color = mutedInk) },
+                supportingText = { Text("${nameDraft.length}/24", color = mutedInk) },
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                    focusedBorderColor = gold, unfocusedBorderColor = mutedInk, cursorColor = gold))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { closeName() }) { Text("Cancel", color = lilac) }
+                Button(onClick = {
+                    nickname = nameDraft.trim()
+                    thread.nickname = nickname
+                    closeName()
+                }, colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = ink)) { Text("Save name") }
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF292334), ink, Color(0xFF141419))))
         .imePadding().testTag("group_room")) {
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -381,30 +408,6 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             TextButton(onClick = { settings = false; confirm = true }) { Text("Clear group history", color = MaterialTheme.colorScheme.error) }
         }
     }, confirmButton = { TextButton(onClick = { settings = false }) { Text("Done") } })
-    if (editingName) {
-        fun closeName() { editingName = false; settings = true }
-        AlertDialog(onDismissRequest = { closeName() }, title = { Text("Your group name") }, text = {
-            Column {
-                Text("Optional. Sent with group messages to each speaker’s provider. Clear it to stop sharing.", fontSize = 14.sp)
-                Spacer(Modifier.height(12.dp))
-                androidx.compose.foundation.text.BasicTextField(
-                    value = nameDraft, onValueChange = { value ->
-                        if (value.length <= 24 && value.all { it.isLetterOrDigit() || it in " '-." }) nameDraft = value
-                    },
-                    modifier = Modifier.fillMaxWidth().testTag("group_nickname")
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp)).padding(14.dp),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-                    singleLine = true
-                )
-                Text("${nameDraft.length}/24", fontSize = 12.sp)
-            }
-        }, confirmButton = { TextButton(onClick = {
-            nickname = nameDraft.trim()
-            thread.nickname = nickname
-            closeName()
-        }) { Text("Save name") } }, dismissButton = { TextButton(onClick = { closeName() }) { Text("Cancel") } })
-    }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Clear group history?") },
         text = { Text("This removes group messages, reactions and group memory notes from this phone. Private chats stay untouched.") },
         confirmButton = { TextButton(onClick = {

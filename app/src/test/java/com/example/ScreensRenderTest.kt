@@ -164,6 +164,7 @@ class ScreensRenderTest {
         rule.onNodeWithTag("group_nickname").performSemanticsAction(SemanticsActions.SetText) {
             it(AnnotatedString("Alex"))
         }
+        capture("group_name")
         rule.onNodeWithText("Save name").performClick()
         rule.waitForIdle()
         assertEquals("Alex", thread.nickname)
