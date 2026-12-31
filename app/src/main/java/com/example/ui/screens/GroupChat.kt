@@ -199,7 +199,9 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         val text = if (continueRound) "" else draft.trim()
         if (text.isBlank() && uri == null && (!continueRound || lines.isEmpty())) return
         val selected = target.takeUnless { continueRound }
-        val plan = GroupTurns.plan(text, lines.lastOrNull { it.speaker != "User" }?.speaker, replies, uri != null, members, selected?.speaker)
+        val scheduled = GroupTurns.plan(text, lines.lastOrNull { it.speaker != "User" }?.speaker, replies, uri != null, members, selected?.speaker)
+        val participation = GroupParticipation.choose(text, scheduled, openFloor, uri != null || selected != null)
+        val plan = participation.order
         if (plan.isEmpty()) {
             status = "That speaker isn’t in this group. Check Members."
             return
@@ -228,28 +230,31 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     media = null
                 }
                 var answered = false
+                var delivered = 0
                 val asked = GroupTurns.addressed(text)
                 val eligible = if (openFloor && asked.isEmpty() && uri == null && selected == null) members else plan
-                val warning = GroupTurns.runRound(plan, latest = { if (answered) lines.lastOrNull()?.words else null },
+                val warning = GroupTurns.runRound(plan, latest = { if (answered && !participation.poll) lines.lastOrNull()?.words else null },
                     eligible = eligible) { index, name ->
                     ensureActive()
                     check(model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled))
                     status = "$name is typing…  ·  ${index + 1}/${plan.size}"
                     if (paced) delay(GroupMembers.pause(name, lines.last().words.split(" ").size))
-                    val optional = openFloor && GroupSocial.optional(name, asked, lines.lastOrNull(), answered)
+                    val optional = openFloor && !participation.poll && GroupSocial.optional(name, asked, lines.lastOrNull(), answered)
                     val result = speakers.reply(name, lines, model, scene.takeIf { share }, attachment.takeIf { index == 0 },
                         groupChat = true, members = members, note = thread.note(name), nickname = nickname,
-                        memories = GroupRecall.select(name, lines, thread::memories), optional = optional, timing = timing)
+                        memories = GroupRecall.select(name, lines, thread::memories), optional = optional, timing = timing, poll = participation.poll)
                     ensureActive()
                     check(model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled))
                     if (!GroupSocial.keep(result, optional, lines.lastOrNull()?.words)) return@runRound false
                     append(RoomLine(name, result))
                     answered = true
+                    delivered++
                     if (aloud) {
                         status = "$name is speaking…"
                         check(voice.speakGroup(name, result))
                     }
-                    GroupTurns.waitForUser(result, nickname) || (uri == null && GroupTurns.addressed(text).isEmpty() && GroupTurns.brief(result))
+                    if (uri == null && asked.isEmpty()) participation.stopAfter(result, nickname, delivered)
+                    else GroupTurns.waitForUser(result, nickname)
                 }
                 ensureActive()
                 status = warning
@@ -529,9 +534,15 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     DropdownMenuItem(text = { Text("Video frames") }, onClick = { attach = false; picker.launch("video/*") })
                 }
             }
-            OutlinedTextField(draft, { if (it.length <= 370) { draft = it; status = "" } else status = "Up to 370 characters per message." },
-                Modifier.weight(1f).onFocusChanged { inputFocused = it.isFocused }.testTag("group_input"), enabled = !busy, shape = RoundedCornerShape(24.dp),
-                placeholder = { Text("Message group", color = mutedInk) }, maxLines = 4,
+            OutlinedTextField(draft, {
+                if (it.length <= 370) {
+                    if (job != null && it != draft) stop()
+                    draft = it
+                    status = ""
+                } else status = "Up to 370 characters per message."
+            },
+                Modifier.weight(1f).onFocusChanged { inputFocused = it.isFocused }.testTag("group_input"), enabled = !listening && (!busy || (media == null && draft.isEmpty())), shape = RoundedCornerShape(24.dp),
+                placeholder = { Text(if (busy && !listening && media == null) "Type to interrupt" else "Message group", color = mutedInk) }, maxLines = 4,
                 colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White,
                     focusedBorderColor = gold, unfocusedBorderColor = Color(0xFF514B5A), cursorColor = gold))
             Spacer(Modifier.width(6.dp))
@@ -581,7 +592,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     thread.openFloor = it
                 })
             }
-            Text("Members can invite another enabled speaker or pass. A pass can still cost a request.", fontSize = 13.sp)
+            Text("Topic helps choose who starts. Group questions invite one answer each within your limit. Members can pass, which may still cost a request.", fontSize = 13.sp)
             Text("Rounds can end early. Each reply may cost money. One @mention limits a text round to that speaker. Attachments go to Star first.", fontSize = 14.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Share chat timing", Modifier.weight(1f), fontWeight = FontWeight.Bold)

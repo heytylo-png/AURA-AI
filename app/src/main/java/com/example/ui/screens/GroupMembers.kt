@@ -21,12 +21,14 @@ internal object GroupMembers {
     }
 
     // Keep the latest line intact before allotting space for a quote or saved note.
-    fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false, memories: List<String> = emptyList(), initiate: Boolean = false, optional: Boolean = false, timing: String = ""): String {
+    fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false, memories: List<String> = emptyList(), initiate: Boolean = false, optional: Boolean = false, timing: String = "", poll: Boolean = false): String {
         val max = if (voice) 600 else when (name) { "Nova" -> 600; "Grok" -> 3000; else -> 3200 }
         val human = nickname.trim().take(24).ifBlank { "You" }
         fun label(s: String) = if (s == "User") human else s
         val style = GroupPerspectives.voice(name)
-        val guidance = GroupSocial.guidance(lines, optional, voice)
+        val guidance = if (poll)
+            "Answer the human’s group question yourself. Keep casual picks brief and hypothetical. No recap, forced joke or handoff."
+        else GroupSocial.guidance(lines, optional, voice)
         val header = "${members.joinToString()} + $human (human). As $name: $style No labels. " +
             guidance + "\n"
         val start = if (initiate) "Start a fresh, low-pressure exchange. Pick up an unfinished thread, matching memory or shared event if relevant. Never invent events or ask why anyone is quiet.\n" else ""
