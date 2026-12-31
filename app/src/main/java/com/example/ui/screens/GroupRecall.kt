@@ -20,6 +20,17 @@ internal object GroupRecall {
         } }
         .filter { it.length >= 3 && it !in common }.toSet()
 
+    // Count distinct speaker turns, ignoring topics the human explicitly brought back.
+    fun repeatedTopic(lines: List<RoomLine>): Boolean {
+        val i = lines.indexOfLast { it.speaker == "User" }
+        if (i < 2) return false
+        val requested = terms(lines[i].words + " " + lines[i].quote)
+        val seen = mutableSetOf<String>()
+        return lines.subList(maxOf(0, i - 6), i).filter { it.speaker != "User" }.any { line ->
+            terms(line.words).any { it.length >= 5 && it !in requested && !seen.add(it) }
+        }
+    }
+
     // Never load other speakers' collections. Rank locally, without a separate provider call.
     fun select(name: String, lines: List<RoomLine>, read: (String) -> List<String>): List<String> {
         if (name !in GroupMembers.all || lines.isEmpty()) return emptyList()

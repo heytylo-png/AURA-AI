@@ -27,7 +27,7 @@ internal object GroupMembers {
         fun label(s: String) = if (s == "User") human else s
         val style = GroupPerspectives.voice(name, lines)
         val guidance = if (poll)
-            "Answer the group question yourself. Brief hypothetical picks. No handoff."
+            "Answer the group question yourself. Your view only. Keep casual picks short. No handoff."
         else GroupSocial.guidance(lines, optional, voice)
         val fullHeader = "${members.joinToString()} + $human (human). As $name: $style No labels. " +
             guidance + "\n"
@@ -61,6 +61,10 @@ internal object GroupMembers {
         val pinned = if (note.isBlank() || space < 32) "" else fit("\nSaved context for $name: " + note.take(120))
         // Only include whole memories. Reserve space for the preceding turn.
         val reserve = if (!initiate && lines.size > 1) minOf(72, lines[lines.lastIndex - 1].words.length + 8) else 0
+        val fresh = if (poll && GroupRecall.repeatedTopic(lines))
+            "Leave old jokes behind unless asked. Give a fresh answer.\n" else ""
+        val emoji = if (voice || initiate) "" else GroupPerspectives.emojiCue(name, lines)
+        val cues = listOf(fresh, emoji).joinToString("") { if (it.length <= space - reserve) fit(it) else "" }
         var recalled = ""
         if (!voice) for (memory in memories.take(3)) {
             val tag = if (memory.startsWith("$name’s view: ")) "Your prior view (background only): "
@@ -84,6 +88,6 @@ internal object GroupMembers {
             }
             history = fit(row) + history
         }
-        return header + start + clock + recalled + history + newest + quote + pinned
+        return header + start + cues + clock + recalled + history + newest + quote + pinned
     }
 }
