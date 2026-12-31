@@ -9,8 +9,15 @@ internal object GroupRecall {
     private val words = Regex("""[\p{L}\p{N}]+""")
     private val common = ("the and for that this you your about have what who how why where when with " +
         "can could should would does did was were from are our not just like its has they their them she " +
-        "his her him all know think remember tell again saved memories memory group star starai nova grok").split(" ").toSet()
+        "favorite favorites favourite favourites prefer prefers love likes view his her him all know think remember tell again saved memories memory group star starai nova grok").split(" ").toSet()
     private fun terms(text: String) = words.findAll(text.lowercase()).map { it.value }
+        .map { when (it) {
+            "foods" -> "food"
+            "colours", "colors", "colour" -> "color"
+            "movies" -> "movie"
+            "songs" -> "song"
+            else -> it
+        } }
         .filter { it.length >= 3 && it !in common }.toSet()
 
     // Never load other speakers' collections. Rank locally, without a separate provider call.
@@ -23,7 +30,8 @@ internal object GroupRecall {
             val keys = terms(text)
             val relevance = keys.count { it in current } * 2 + keys.count { it in human }
             // Interests break ties only. An unrelated memory never qualifies by style alone.
-            text to if (relevance == 0) 0 else relevance * 4 + GroupPerspectives.weight(name, keys)
+            val own = text.startsWith("$name’s view: ") && keys.any { it in human }
+            text to if (relevance == 0) 0 else relevance * 8 + (if (own) 4 else 0) + GroupPerspectives.weight(name, keys)
         }.filter { it.second > 0 }.sortedByDescending { it.second }.take(3).map { it.first }
     }
 

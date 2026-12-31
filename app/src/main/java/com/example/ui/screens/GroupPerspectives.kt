@@ -15,14 +15,50 @@ internal object GroupPerspectives {
 
     fun weight(name: String, words: Set<String>) = words.count { it in interests[name].orEmpty() }.coerceAtMost(3)
 
-    fun voice(name: String) = when (name) {
-        "Star" -> "Dry, observant. Let a small detail land."
-        "Nova" -> "Warm, curious. No automatic advice."
-        else -> "Direct, candid. No forced debate."
+    // Use the current human turn, not another speaker's joke, to set the register.
+    private val serious = Regex("""(?i)\b(serious(?:ly)?|no jokes?|stop joking|worried|scared|upset|stressed|sad|grieving|rough day|bad day|hurt|struggling|overwhelmed|anxious|frustrated)\b""")
+    private val critique = Regex("""(?i)\b(critique|be honest|feedback|disagree|pros and cons|what would you change|what do you think|poke holes)\b""")
+    private val playful = Regex("""(?i)\b(lol+|lmao+|haha+|kidding|teasing|joking)\b|😂|🤣|👀""")
+    private val choice = Regex("""(?i)\b(favou?rites?|prefer|pick one|would you rather|choose one)\b""")
+
+    private enum class Tone { PLAIN, SERIOUS, CRITIQUE, CHOICE, PLAYFUL }
+
+    fun voice(name: String, lines: List<RoomLine> = emptyList()): String {
+        val human = lines.takeLast(5).lastOrNull { it.speaker == "User" }?.words.orEmpty()
+        val register = when {
+            serious.containsMatchIn(human) -> Tone.SERIOUS
+            critique.containsMatchIn(human) -> Tone.CRITIQUE
+            choice.containsMatchIn(human) -> Tone.CHOICE
+            playful.containsMatchIn(human) -> Tone.PLAYFUL
+            else -> Tone.PLAIN
+        }
+        return when (name) {
+            "Star" -> when (register) {
+                Tone.SERIOUS -> "Plain, quietly kind. Skip sarcasm."
+                Tone.CRITIQUE -> "Blunt. Point to one concrete detail and why it matters."
+                Tone.CHOICE -> "Deadpan. Give your pick with one tiny detail."
+                Tone.PLAYFUL -> "Underplay it. A dry aside is plenty."
+                else -> "Dry, observant. Short, plain phrasing. Understated warmth."
+            }
+            "Nova" -> when (register) {
+                Tone.SERIOUS -> "Warm. Hear them out. No teasing or unsolicited fixes."
+                Tone.CRITIQUE -> "Curious. Gently test an assumption if it seems shaky."
+                Tone.CHOICE -> "Warm. Pick for yourself. Share a small reason."
+                Tone.PLAYFUL -> "Lightly tease one detail. Let the joke end."
+                else -> "Warm, curious. Notice a detail others missed. Advice only if asked."
+            }
+            else -> when (register) {
+                Tone.SERIOUS -> "Direct and considerate. Drop the jokes."
+                Tone.CRITIQUE -> "Candid. Give a counterexample only if it changes the answer."
+                Tone.CHOICE -> "Decisive. Lead with your pick. No sales pitch."
+                Tone.PLAYFUL -> "Quick wit. Try an unexpected angle or just agree."
+                else -> "Candid, concise. An odd angle is welcome. No forced debate."
+            }
+        }
     }
 
     private val declarative = Regex("""(?i)^(?:i (?:prefer|love|like|dislike|hate|always|usually|plan to|decided|want to)|i['’]m (?:working on|building|planning|designing)|my (?:favou?rite|goal|project|plan|preference)|our inside joke|let[’']s revisit|we (?:still need to|left off|jokingly call|celebrated|decided|agreed|finished|chose|plan to|need to)|our (?:goal|project|plan|next)|remember (?:that|to))\b""")
-    private val opinion = Regex("""(?i)^i (?:prefer|like|dislike|would choose|think|love|hate)\b""")
+    private val opinion = Regex("""(?i)^(?:i (?:prefer|like|dislike|would choose|think|love|hate)|my favou?rite|i[’']d (?:pick|choose))\b""")
     private val skip = Regex("""(?i)https?://|www\.|@|[0-9]{5}|(?:password|passcode|secret|token|api[ _-]?key|private|address|phone|email|medical|diagnos|bank|credit card|don't remember|don’t remember|do not remember|forget this)""")
     private val word = Regex("""[\p{L}\p{N}]+""")
 

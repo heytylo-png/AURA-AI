@@ -18,6 +18,48 @@ import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun distinctVoicesFollowTheHumanAcrossChatAndCalls() {
+        for (message in listOf("Hello", "haha", "Critique my draft", "I had a rough day lol", "Favorite foods?")) {
+            val lines = listOf(RoomLine("User", message), RoomLine("Grok", "haha"))
+            val styles = GroupMembers.all.map { GroupPerspectives.voice(it, lines) }
+            assertEquals(3, styles.distinct().size)
+            for ((i, name) in GroupMembers.all.withIndex()) {
+                for (voice in listOf(false, true)) {
+                    val p = GroupMembers.prompt(name, GroupMembers.all, lines, "", voice = voice)
+                    assertTrue(p.contains(styles[i]))
+                    assertTrue(p.contains(message))
+                }
+            }
+        }
+        val serious = RoomLine("User", "I had a rough day lol")
+        assertTrue(GroupPerspectives.voice("Star", listOf(serious)).contains("Skip sarcasm"))
+        assertFalse(GroupPerspectives.voice("Star", listOf(serious, RoomLine("User", "haha"))).contains("Skip sarcasm"))
+    }
+
+    @Test fun personalPreferencesStayAttributedAndTopicBound() {
+        val lines = listOf(RoomLine("User", "What are your favorite foods?"))
+        val idea = GroupPerspectives.suggest(RoomLine("Nova", "My favorite food is soup."), GroupMembers.all)!!
+        assertEquals("Nova", idea.scope)
+        val recalled = GroupRecall.select("Nova", lines) {
+            if (it == "Nova") listOf("Nova’s view: My favorite movie is Up.", idea.text)
+            else listOf("Human: My favorite food is rice.")
+        }
+        assertEquals(listOf(idea.text, "Human: My favorite food is rice."), recalled)
+        val prompt = GroupMembers.prompt("Nova", GroupMembers.all, lines, "", "Alex", memories = recalled)
+        assertTrue(prompt.contains("Your prior view (background only): Nova’s view:"))
+        assertTrue(prompt.contains("Alex: My favorite food is rice."))
+        assertFalse(GroupMembers.prompt("Nova", GroupMembers.all, lines, "", voice = true, memories = recalled).contains("soup"))
+    }
+
+    @Test fun longNameAndStyleLeaveRoomForFullHumanTurn() {
+        val words = "x".repeat(370)
+        for (name in GroupMembers.all) {
+            val p = GroupMembers.prompt(name, GroupMembers.all, listOf(RoomLine("User", words)), "", "A".repeat(24), voice = true)
+            assertTrue(p.length <= 600)
+            assertTrue(p.endsWith(words))
+        }
+    }
+
     @Test fun idleTimeSurvivesFrequentPausesAndRestoration() = runBlocking {
         val timer = InitiativeTimer(120_000)
         var now = 0L
