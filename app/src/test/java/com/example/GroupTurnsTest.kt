@@ -5,6 +5,7 @@ import com.example.ui.screens.GroupPerspectives
 import com.example.ui.screens.GroupTiming
 import com.example.ui.screens.GroupRecall
 import com.example.ui.screens.GroupSocial
+import com.example.ui.screens.GroupParticipation
 import com.example.ui.screens.GroupTurns
 import com.example.ui.screens.GroupMembers
 import com.example.ui.screens.RoomLine
@@ -16,6 +17,45 @@ import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun everyoneAnswersWithinTheSelectedLimit() {
+        val text = "what's you guys favorite foods?"
+        for (limit in 1..4) {
+            val plan = GroupTurns.plan(text, "Nova", limit, false, GroupMembers.all)
+            val round = GroupParticipation.choose(text, plan, true, false)
+            assertTrue(round.poll)
+            assertEquals(plan.distinct(), round.order)
+            assertFalse(round.stopAfter("What about you?", "Alex", 1))
+            assertFalse(round.stopAfter("Thanks!", "Alex", 2))
+        }
+        val lines = listOf(RoomLine("User", text), RoomLine("Grok", "Cold pizza."))
+        val prompt = GroupMembers.prompt("Nova", GroupMembers.all, lines, "", "Alex", poll = true)
+        assertTrue(prompt.contains("Alex: $text"))
+        assertTrue(prompt.contains("group question yourself"))
+        assertFalse(prompt.contains("[[PASS]]"))
+    }
+
+    @Test fun participationHonorsTargetsAndDoesNotExpandThePlan() {
+        val plan = listOf("Nova", "Star", "Grok")
+        fun order(s: String, open: Boolean = true, target: Boolean = false) =
+            GroupParticipation.choose(s, plan, open, target).order
+        assertEquals("Star", order("How is the artwork?").first())
+        assertEquals("Grok", order("How is combat balance?").first())
+        assertEquals(plan, order("How is combat balance?", open = false))
+        assertEquals(plan, order("How is combat balance?", target = true))
+        assertEquals(plan, order("@Nova how is combat balance?"))
+        assertEquals(plan, order("Nova, how is combat balance?"))
+        assertEquals(plan, order("hi"))
+        assertEquals(listOf("Nova"), GroupParticipation.choose("combat", listOf("Nova"), true, false).order)
+    }
+
+    @Test fun shortUpdatesLeaveSpaceUnlessInvited() {
+        val round = GroupParticipation.choose("I finally finished it", GroupMembers.all, true, false)
+        assertFalse(round.stopAfter("Nice work.", "", 1))
+        assertTrue(round.stopAfter("Nice work.", "", 2))
+        assertFalse(round.stopAfter("Over to Grok", "", 2))
+        assertTrue(round.stopAfter("What about you?", "", 1))
+    }
+
     @Test fun casualClosingsDoNotTriggerAFullRound() {
         for (line in listOf("Ok nice", "LMAO", "😂🤣", "Hahaha!", "Yea lol", "Sounds good")) {
             assertEquals(1, GroupTurns.plan(line, null, 4, false).size)
