@@ -21,6 +21,23 @@ internal object GroupPerspectives {
     private val playful = Regex("""(?i)\b(lol+|lmao+|haha+|kidding|teasing|joking)\b|😂|🤣|👀""")
     private val choice = Regex("""(?i)\b(favou?rites?|prefer|pick one|would you rather|choose one)\b""")
 
+    private val emoji = Regex("""[\x{1F300}-\x{1FAFF}\u2600-\u27BF]""")
+    private val noEmoji = Regex("""(?i)\b(no|without|skip|avoid|stop using|don['’]?t use) (?:any )?emojis?\b""")
+
+    fun emojiCue(name: String, lines: List<RoomLine>): String {
+        val human = lines.takeLast(5).lastOrNull { it.speaker == "User" }?.words ?: return ""
+        if (serious.containsMatchIn(human) || noEmoji.containsMatchIn(human) ||
+            lines.takeLast(3).any { it.speaker != "User" && emoji.containsMatchIn(it.words) }) return ""
+        if (!playful.containsMatchIn(human) && !emoji.containsMatchIn(human) &&
+            !choice.containsMatchIn(human) && !human.contains("disagree", ignoreCase = true)) return ""
+        val examples = when (name) {
+            "Star" -> "🙄 or 😐"
+            "Nova" -> "👀 or 😂"
+            else -> "💀 or 🤨"
+        }
+        return "Use one emoji if it fits the mood, e.g. $examples.\n"
+    }
+
     private enum class Tone { PLAIN, SERIOUS, CRITIQUE, CHOICE, PLAYFUL }
 
     fun voice(name: String, lines: List<RoomLine> = emptyList()): String {

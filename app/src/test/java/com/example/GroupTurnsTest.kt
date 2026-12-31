@@ -18,6 +18,30 @@ import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun numericGroupQuestionsGiveEveryoneOneTurnAndCoolRepeatedJokes() {
+        val plan = listOf("Grok", "Star", "Nova", "Grok")
+        for (s in listOf("whats something you 3 disagree on?", "what do u 3 prefer", "whats new with all 3 of you")) {
+            val round = GroupParticipation.choose(s, plan, true, false)
+            assertTrue(round.poll)
+            assertEquals(plan.distinct(), round.order)
+        }
+        val old = listOf(RoomLine("Star", "The clipboard."), RoomLine("Nova", "Which clipboard?"))
+        val lines = old + RoomLine("User", "What do you 3 disagree on?")
+        assertTrue(GroupMembers.prompt("Star", GroupMembers.all, lines, "", poll = true).contains("Leave old jokes"))
+        assertFalse(GroupRecall.repeatedTopic(old + RoomLine("User", "What about the clipboard?")))
+    }
+
+    @Test fun emojiHintsAreSparseAndTextOnly() {
+        val lines = listOf(RoomLine("User", "haha"))
+        for (name in GroupMembers.all) {
+            assertTrue(GroupMembers.prompt(name, GroupMembers.all, lines, "").contains("Use one emoji"))
+            assertFalse(GroupMembers.prompt(name, GroupMembers.all, lines, "", voice = true).contains("Use one emoji"))
+        }
+        assertEquals("", GroupPerspectives.emojiCue("Nova", lines + RoomLine("Star", "Really 🙄")))
+        for (s in listOf("rough day lol", "haha no emojis", "What time is it?"))
+            assertEquals("", GroupPerspectives.emojiCue("Star", listOf(RoomLine("User", s))))
+    }
+
     @Test fun distinctVoicesFollowTheHumanAcrossChatAndCalls() {
         for (message in listOf("Hello", "haha", "Critique my draft", "I had a rough day lol", "Favorite foods?")) {
             val lines = listOf(RoomLine("User", message), RoomLine("Grok", "haha"))
