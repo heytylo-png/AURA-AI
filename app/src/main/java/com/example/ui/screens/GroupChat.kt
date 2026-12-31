@@ -18,6 +18,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Modifier
@@ -106,6 +108,10 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     val autoStore = remember { InitiativeStore(context) }
     var initiative by remember { mutableStateOf(autoStore.read()) }
+    val interval = initiative.minutes * 60_000L
+    val timer = rememberSaveable(initiative.enabled, interval,
+        saver = Saver<InitiativeTimer, Long>(save = { it.remaining }, restore = { InitiativeTimer(interval, it) })
+    ) { InitiativeTimer(interval) }
     var autoSettings by remember { mutableStateOf(false) }
     var attach by remember { mutableStateOf(false) }
     var inputFocused by remember { mutableStateOf(false) }
@@ -164,6 +170,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         status = if (granted) "Tap the mic to dictate." else "Mic unavailable. You can still type."
     }
     fun append(line: RoomLine) {
+        timer.reset()
         lines = (lines + line.copy(sentAt = System.currentTimeMillis())).takeLast(200)
         thread.save(lines)
         thread.consider(line, members)
@@ -307,28 +314,24 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         autoStatus = ""
         if (!visible || blocked != null) return@LaunchedEffect
         val first = initiative.opener(members, lines, autoStore.previous)
-        var readyAt = 0L
         while (true) {
             val now = java.util.Calendar.getInstance()
             val reason = initiative.pauseReason(now.get(java.util.Calendar.HOUR_OF_DAY),
                 autoStore.used(now), autoStore.waiting, first != null)
             if (reason != null || first == null) {
                 autoStatus = reason ?: "Waiting for a new group topic"
-                readyAt = 0L
+                timer.reset()
                 delay(5000)
                 continue
             }
             if (voice.voiceState.first() != VoiceState.IDLE) {
-                autoStatus = "Paused for voice"
-                readyAt = 0L
+                autoStatus = "Paused for voice · ${timer.label()} left"
                 delay(1000)
                 continue
             }
-            val elapsed = android.os.SystemClock.elapsedRealtime()
-            if (readyAt == 0L) readyAt = elapsed + initiative.minutes * 60_000L
-            if (elapsed < readyAt) {
-                autoStatus = initiative.countdown(((readyAt - elapsed + 999L) / 1000L).toInt())
-                delay(minOf(1000L, readyAt - elapsed))
+            if (timer.remaining > 0L) {
+                autoStatus = initiative.countdown(((timer.remaining + 999L) / 1000L).toInt())
+                timer.tick({ android.os.SystemClock.elapsedRealtime() }) { delay(it) }
                 continue
             }
             if (!active || settings || autoSettings || manage || attach || action != null || target != null ||
@@ -336,10 +339,11 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                 listening || composing || draft.isNotEmpty() || media != null || !model.cloudChatEnabled.value ||
                 ("Nova" in members && !prefs.novaEnabled) || !autoStore.reserve(first, false)) {
                 autoStatus = "Paused · check group settings"
-                readyAt = 0L
+                timer.reset()
                 delay(1000)
                 continue
             }
+            timer.reset()
             job = scope.launch(start = CoroutineStart.LAZY) {
                 try {
                     val timing = GroupTiming.context(shareTiming, lines.lastOrNull()?.sentAt ?: 0L, away, System.currentTimeMillis())
@@ -443,7 +447,9 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         }
         HorizontalDivider(color = Color.White.copy(.09f))
         if (initiative.enabled && !busy) {
-            Text("Initiative · " + (blocked ?: autoStatus.ifBlank { "Checking…" }),
+            val paused = if (blocked != null && timer.remaining in 1L until interval)
+                "$blocked · ${timer.label()} left" else blocked
+            Text("Initiative · " + (paused ?: autoStatus.ifBlank { "Checking…" }),
                 Modifier.fillMaxWidth().testTag("initiative_status").clickable {
                     autoSettings = true
                 }.padding(horizontal = 16.dp, vertical = 10.dp), color = lilac, fontSize = 13.sp)

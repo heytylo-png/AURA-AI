@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.ui.screens.Initiative
+import com.example.ui.screens.InitiativeTimer
 import com.example.ui.screens.GroupPerspectives
 import com.example.ui.screens.GroupTiming
 import com.example.ui.screens.GroupRecall
@@ -17,6 +18,41 @@ import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun idleTimeSurvivesFrequentPausesAndRestoration() = runBlocking {
+        val timer = InitiativeTimer(120_000)
+        var now = 0L
+        repeat(80) {
+            try {
+                timer.tick({ now }) {
+                    now += 250
+                    throw kotlinx.coroutines.CancellationException()
+                }
+                fail("Pause swallowed")
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                now += 60_000
+            }
+        }
+        assertEquals("1:40", timer.label())
+        val restored = InitiativeTimer(120_000, timer.remaining)
+        repeat(100) { restored.tick({ now }) { now += it } }
+        assertEquals(0L, restored.remaining)
+        restored.reset()
+        assertEquals("2:00", restored.label())
+    }
+
+    @Test fun incomingMessageWinsOverThePreviousTimerTick() = runBlocking {
+        val timer = InitiativeTimer(120_000)
+        var now = 0L
+        timer.tick({ now }) { now += it }
+        timer.tick({ now }) { now += 500; timer.reset() }
+        assertEquals(120_000L, timer.remaining)
+        timer.tick({ now }) { now += 100_000 }
+        assertEquals(119_000L, timer.remaining)
+        val tail = InitiativeTimer(120_000, 350L)
+        tail.tick({ now }) { assertEquals(350L, it); now += 500 }
+        assertEquals(0L, tail.remaining)
+    }
+
     @Test fun everyoneAnswersWithinTheSelectedLimit() {
         val text = "what's you guys favorite foods?"
         for (limit in 1..4) {
