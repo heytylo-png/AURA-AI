@@ -20,11 +20,11 @@ internal object GroupSocial {
         val last = lines.lastOrNull()
         val style = if (voice) "Speak naturally." else "Chat casually."
         return when {
-            optional && last != null && last.speaker in GroupMembers.all -> "Respond to ${last.speaker} briefly. New point or honest disagreement only. Skip echoed jokes and filler questions. Otherwise [[PASS]]."
+            optional && last != null && last.speaker in GroupMembers.all -> "Respond to ${last.speaker} briefly. Add something new or say only [[PASS]]. No joke pile-on."
             last == null -> "$style Start simply."
             GroupTurns.brief(last.words) -> "$style A few words. Let it end without a question."
-            last.speaker != "User" -> "$style React to one thing. No recap, recycled punchline or forced question."
-            else -> "$style Match their pace. Go deeper when asked. No recap or routine follow-up question."
+            last.speaker != "User" -> "$style React once. No recap, joke pile-on or forced question."
+            else -> "$style Match pace. No forced jokes or questions. Expand on request."
         }
     }
 

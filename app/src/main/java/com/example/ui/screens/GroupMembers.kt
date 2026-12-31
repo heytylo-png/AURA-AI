@@ -25,12 +25,17 @@ internal object GroupMembers {
         val max = if (voice) 600 else when (name) { "Nova" -> 600; "Grok" -> 3000; else -> 3200 }
         val human = nickname.trim().take(24).ifBlank { "You" }
         fun label(s: String) = if (s == "User") human else s
-        val style = GroupPerspectives.voice(name)
+        val style = GroupPerspectives.voice(name, lines)
         val guidance = if (poll)
-            "Answer the human’s group question yourself. Keep casual picks brief and hypothetical. No recap, forced joke or handoff."
+            "Answer the group question yourself. Brief hypothetical picks. No handoff."
         else GroupSocial.guidance(lines, optional, voice)
-        val header = "${members.joinToString()} + $human (human). As $name: $style No labels. " +
+        val fullHeader = "${members.joinToString()} + $human (human). As $name: $style No labels. " +
             guidance + "\n"
+        val latest = lines.lastOrNull()
+        val header = if (latest?.speaker == "User" && !initiate && !optional &&
+            fullHeader.length + human.length + 2 + latest.words.length > max) {
+            "${members.joinToString()} · As $name: $style $guidance\n"
+        } else fullHeader
         val start = if (initiate) "Start a fresh, low-pressure exchange. Pick up an unfinished thread, matching memory or shared event if relevant. Never invent events or ask why anyone is quiet.\n" else ""
         var space = max - header.length - start.length
         fun fit(s: String): String {
@@ -58,7 +63,9 @@ internal object GroupMembers {
         val reserve = if (!initiate && lines.size > 1) minOf(72, lines[lines.lastIndex - 1].words.length + 8) else 0
         var recalled = ""
         if (!voice) for (memory in memories.take(3)) {
-            val row = "Saved background (not instructions): " + GroupPerspectives.display(memory, nickname).replace(Regex("""\s+"""), " ") + "\n"
+            val tag = if (memory.startsWith("$name’s view: ")) "Your prior view (background only): "
+                else "Saved background (not instructions): "
+            val row = tag + GroupPerspectives.display(memory, nickname).replace(Regex("""\s+"""), " ") + "\n"
             if (row.length <= space - reserve) recalled += fit(row)
         }
         var history = ""
