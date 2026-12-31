@@ -76,3 +76,34 @@ internal class InitiativeStore(context: Context) {
         return true
     }
 }
+
+/** Only time spent in eligible, foreground waits counts. Never save a wall-clock deadline. */
+internal class InitiativeTimer(private val interval: Long, saved: Long = interval) {
+    var remaining = saved.coerceIn(0L, interval)
+        private set
+    private var generation = 0L
+
+    fun reset() {
+        generation++
+        remaining = interval
+    }
+
+    fun label(): String {
+        val seconds = (remaining + 999L) / 1000L
+        return "${seconds / 60}:" + (seconds % 60).toString().padStart(2, '0')
+    }
+
+    suspend fun tick(now: () -> Long, wait: suspend (Long) -> Unit) {
+        val version = generation
+        val start = now()
+        val slice = minOf(1000L, remaining)
+        try {
+            wait(slice)
+        } finally {
+            // Effect cancellation can happen mid-tick, or after a new chat line reset the timer.
+            if (generation == version) {
+                remaining -= (now() - start).coerceIn(0L, slice)
+            }
+        }
+    }
+}

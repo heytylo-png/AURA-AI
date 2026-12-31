@@ -32,7 +32,7 @@ internal fun InitiativeSettings(initial: Initiative, used: Int, close: () -> Uni
             Switch(checked = draft.enabled, onCheckedChange = { draft = draft.copy(enabled = it) },
                 modifier = Modifier.testTag("initiative_switch"))
         }
-        Text("Only while this chat is open and idle. One exchange, then members wait for you to post again.",
+        Text("Only while this chat is open and idle. Scrolling, typing and menus pause the timer. New messages restart it. After one exchange, members wait for you to post again.",
             color = muted, fontSize = 14.sp)
         Text("Automatic replies can cost money. Recent group text, your group name, relevant memories and any shared event go to the replying member’s provider (Anthropic, OpenAI or xAI).", color = muted, fontSize = 14.sp)
         Text("Idle time", color = Color.White, fontWeight = FontWeight.Bold)
