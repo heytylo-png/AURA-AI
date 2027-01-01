@@ -19,6 +19,35 @@ import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun providerErrorsKeepScheduledTurnsAndNeverLeakRawDetails() = runBlocking {
+        val calls = mutableListOf<String>()
+        val warning = GroupTurns.runRound(listOf("Grok", "Star", "Nova", "Star")) { _, name ->
+            calls += name
+            GroupTurns.request { if (name == "Star") error("private provider body") else "ok" }
+            false
+        }
+        assertEquals(listOf("Grok", "Star", "Nova"), calls)
+        assertEquals("Star skipped. Couldn’t get a reply.", warning)
+        val single = GroupTurns.runRound(listOf("Nova")) { _, _ ->
+            GroupTurns.request { throw java.net.SocketTimeoutException() }
+            false
+        }
+        assertEquals("Nova skipped. Request timed out.", single)
+        try {
+            GroupTurns.request { throw kotlinx.coroutines.CancellationException() }
+            fail("Cancellation swallowed")
+        } catch (_: kotlinx.coroutines.CancellationException) { }
+    }
+
+    @Test fun explicitTopicSwitchLeavesEarlierBanterOutOfThisExchange() {
+        val lines = listOf(RoomLine("Nova", "Another clipboard joke."),
+            RoomLine("User", "Disagreements aside, what is for dinner?"), RoomLine("Grok", "Soup."))
+        val prompt = GroupMembers.prompt("Star", GroupMembers.all, lines, "")
+        assertFalse(prompt.contains("clipboard"))
+        assertTrue(prompt.contains("dinner?"))
+        assertTrue(prompt.contains("Soup."))
+    }
+
     @Test fun backgroundRequiresOptInFreshHumanAndAvailableSharedBudget() {
         val now = 100_000_000L
         val lines = listOf(RoomLine("User", "We finished the sketch", sentAt = now - 1000),

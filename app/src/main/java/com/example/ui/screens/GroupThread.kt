@@ -136,10 +136,31 @@ internal class GroupThread(context: Context) {
     }
 }
 
+internal class ReplyUnavailable(val detail: String) : Exception(detail)
+
 internal object GroupTurns {
+    // Isolate only the provider call. Never treat cancellation, storage or permission changes as a skip.
+    suspend fun request(block: suspend () -> String): String {
+        try {
+            return block().ifBlank { throw ReplyUnavailable("Empty reply.") }
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (failure: GrokUnavailable) {
+            throw failure
+        } catch (failure: ReplyUnavailable) {
+            throw failure
+        } catch (_: java.net.SocketTimeoutException) {
+            throw ReplyUnavailable("Request timed out.")
+        } catch (_: java.io.IOException) {
+            throw ReplyUnavailable("Connection failed.")
+        } catch (_: Exception) {
+            throw ReplyUnavailable("Couldn’t get a reply.")
+        }
+    }
+
     // Only run scheduled turns. Never redirect a direct mention or retry a failed guest.
     suspend fun runRound(plan: List<String>, latest: (() -> String?)? = null, eligible: List<String> = plan, turn: suspend (Int, String) -> Boolean): String {
-        var warning = ""
+        val failures = linkedMapOf<String, String>()
         val remaining = plan.toMutableList()
         val heard = mutableSetOf<String>()
         for (index in plan.indices) {
@@ -153,15 +174,17 @@ internal object GroupTurns {
             }
             if (!remaining.remove(name)) remaining.removeAt(remaining.lastIndex)
             heard.add(name)
-            if (name == "Grok" && warning.isNotEmpty()) continue
+            if (name in failures) continue
             try {
                 if (turn(index, name)) break
             } catch (failure: GrokUnavailable) {
                 if (name != "Grok") throw failure
-                warning = "Grok skipped. " + failure.message.orEmpty()
+                failures[name] = failure.message.orEmpty()
+            } catch (failure: ReplyUnavailable) {
+                failures[name] = failure.detail
             }
         }
-        return warning
+        return failures.entries.joinToString(" ") { (name, detail) -> "$name skipped. $detail" }
     }
 
     private val mention = Regex("""(?<![\w@])@(Starai|Star|Nova|Grok)\b""", RegexOption.IGNORE_CASE)
