@@ -20,8 +20,14 @@ internal object GroupMembers {
         return if (line.isEmpty()) "" else line + "\n"
     }
 
+    private val changeTopic = Regex("""(?i)^\s*(?:(?:disagreements?|jokes?|all that|that|arguments?|kidding) aside\b|(?:new topic|switching gears|changing the subject)\b)""")
+
     // Keep the latest line intact before allotting space for a quote or saved note.
     fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false, memories: List<String> = emptyList(), initiate: Boolean = false, optional: Boolean = false, timing: String = "", poll: Boolean = false): String {
+        val pivot = lines.indexOfLast { it.speaker == "User" && changeTopic.containsMatchIn(it.words) }
+        if (pivot > 0 && !voice && !initiate && lines.lastIndex - pivot <= 4) {
+            return prompt(name, members, lines.drop(pivot), note, nickname, voice, memories, initiate, optional, timing, poll)
+        }
         val max = if (voice) 600 else when (name) { "Nova" -> 600; "Grok" -> 3000; else -> 3200 }
         val human = nickname.trim().take(24).ifBlank { "You" }
         fun label(s: String) = if (s == "User") human else s

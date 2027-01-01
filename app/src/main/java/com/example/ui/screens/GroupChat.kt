@@ -149,6 +149,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     var listening by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     var status by remember { mutableStateOf("") }
+    var roundWarning by remember { mutableStateOf("") }
     var nickname by remember { mutableStateOf(thread.nickname) }
     var memoryScope by remember { mutableStateOf<String?>(null) }
     var memorySeed by remember { mutableStateOf<String?>(null) }
@@ -213,6 +214,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         val selected = target.takeUnless { continueRound }
         val scheduled = GroupTurns.plan(text, lines.lastOrNull { it.speaker != "User" }?.speaker, replies, uri != null, members, selected?.speaker)
         val participation = GroupParticipation.choose(text, scheduled, openFloor, uri != null || selected != null)
+        roundWarning = ""
         val plan = participation.order
         if (plan.isEmpty()) {
             status = "That speaker isn’t in this group. Check Members."
@@ -252,9 +254,11 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     status = "$name is typing…  ·  ${index + 1}/${plan.size}"
                     if (paced) delay(GroupMembers.pause(name, lines.last().words.split(" ").size))
                     val optional = openFloor && !participation.poll && GroupSocial.optional(name, asked, lines.lastOrNull(), answered)
-                    val result = speakers.reply(name, lines, model, scene.takeIf { share }, attachment.takeIf { index == 0 },
+                    val result = GroupTurns.request {
+                        speakers.reply(name, lines, model, scene.takeIf { share }, attachment.takeIf { index == 0 },
                         groupChat = true, members = members, note = thread.note(name), nickname = nickname,
                         memories = GroupRecall.select(name, lines) { GroupRecall.active(thread.journal(it), lines) }, optional = optional, timing = timing, poll = participation.poll)
+                    }
                     ensureActive()
                     check(model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled))
                     if (!GroupSocial.keep(result, optional, lines.lastOrNull()?.words)) return@runRound false
@@ -263,19 +267,28 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     delivered++
                     if (aloud) {
                         status = "$name is speaking…"
-                        check(voice.speakGroup(name, result))
+                        val played = try {
+                            voice.speakGroup(name, result)
+                        } catch (cancel: CancellationException) {
+                            throw cancel
+                        } catch (_: Exception) { false }
+                        if (!played) {
+                            aloud = false
+                            roundWarning = "Voice playback failed. Switched to text."
+                        }
                     }
                     if (uri == null && asked.isEmpty()) participation.stopAfter(result, nickname, delivered)
                     else GroupTurns.waitForUser(result, nickname)
                 }
                 ensureActive()
-                status = warning
+                roundWarning = listOf(roundWarning, warning).filter { it.isNotBlank() }.joinToString(" ")
+                status = ""
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
                 ensureActive()
                 voice.stopSpeaking()
-                status = if (media != null) "Couldn’t open that file. Try another." else "Round stopped. Check voice or cloud settings."
+                status = if (media != null) "Couldn’t open that file. Try another." else if (!model.cloudChatEnabled.value) "Cloud chat is off." else if ("Nova" in members && !prefs.novaEnabled) "Nova is disabled." else "Round interrupted. Check the last message before continuing."
             } finally {
                 if (job == coroutineContext[Job]) job = null
             }
@@ -312,7 +325,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         composing || draft.isNotEmpty() -> "Paused while composing"
         media != null || target != null -> "Finish or cancel your reply"
         scroll.isScrollInProgress || scroll.canScrollForward -> "Scroll to the latest message"
-        status.isNotEmpty() -> "Waiting for your next message"
+        status.isNotEmpty() -> "Paused · see chat status"
         else -> null
     }
     LaunchedEffect(visible, blocked, initiative, members, lines) {
@@ -513,6 +526,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                 IconButton(onClick = { target = null }, enabled = !busy) { Icon(Icons.Default.Close, "Cancel reply", tint = mutedInk) }
             }
         }
+        if (status.isEmpty() && roundWarning.isNotEmpty()) Text(roundWarning, Modifier.padding(horizontal = 16.dp), color = lilac, fontSize = 13.sp)
         if (status.isNotEmpty()) Text(status, Modifier.padding(horizontal = 16.dp), color = lilac, fontSize = 13.sp)
         if (media != null) {
             Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
