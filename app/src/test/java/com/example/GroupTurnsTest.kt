@@ -47,6 +47,31 @@ class GroupTurnsTest {
         assertTrue(on.allowed(8, 0, false, false))
     }
 
+    @Test fun reactionsCanEndCasualTurnsWithoutSuppressingQuestionsOrPolls() {
+        val team = GroupMembers.all
+        fun round(text: String) = GroupParticipation.choose(text, team, true, false)
+        assertTrue(round("I finally got it working").stopAfter("No way 💀", "", 1))
+        assertFalse(round("What do you 3 think?").stopAfter("No way 💀", "", 1))
+        assertFalse(GroupSocial.quickReaction("No way, what happened?"))
+        assertFalse(GroupSocial.keep("Yeah, exactly!", true, "That worked."))
+        assertTrue(GroupSocial.keep("Yeah, exactly!", false, "That worked."))
+        assertTrue(GroupSocial.keep("I agree about the timing.", true, "That worked."))
+    }
+
+    @Test fun textRhythmHonorsVoiceMoodAndAvailableContext() {
+        fun prompt(s: String, voice: Boolean = false, memory: List<String> = emptyList()) =
+            GroupMembers.prompt("Star", GroupMembers.all, listOf(RoomLine("User", s)), "", voice = voice, memories = memory)
+        assertTrue(prompt("What do you think?").contains("No forced consensus"))
+        assertFalse(prompt("What do you think?", true).contains("No forced consensus"))
+        assertFalse(prompt("I had a rough day lol").contains("Clipped"))
+        assertFalse(prompt("New sketch").contains("one saved detail"))
+        assertTrue(prompt("New sketch", memory = listOf("The sketch used blue.")).contains("one saved detail"))
+        val lines = listOf(RoomLine("Star", "Umbrella"), RoomLine("Nova", "The umbrella!"),
+            RoomLine("User", "Still raining"), RoomLine("Star", "Yep."))
+        assertTrue(GroupMembers.prompt("Grok", GroupMembers.all, lines, "", optional = true).contains("follow one detail"))
+        assertEquals(3, GroupMembers.all.map { GroupPerspectives.texting(it, lines, false, false) }.distinct().size)
+    }
+
     @Test fun reviewMatchesOneSpeakerAndPreservesEarlierView() {
         fun statement(who: String, words: String) =
             GroupPerspectives.suggest(RoomLine(who, words), GroupMembers.all)!!.text
