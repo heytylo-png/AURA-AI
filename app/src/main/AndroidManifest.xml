@@ -30,6 +30,10 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.MyApplication">
+        <service android:name=".ui.screens.InitiativeJob"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="true" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

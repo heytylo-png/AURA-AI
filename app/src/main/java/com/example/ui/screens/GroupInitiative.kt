@@ -9,7 +9,9 @@ internal data class Initiative(
     val cap: Int = 3,
     val from: Int = 22,
     val until: Int = 8,
-    val exchanges: Boolean = false
+    val exchanges: Boolean = false,
+    val background: Boolean = false,
+    val notifyReply: Boolean = false
 ) {
     fun quiet(hour: Int) = if (from < until) hour >= from && hour < until
         else from != until && (hour >= from || hour < until)
@@ -38,6 +40,27 @@ internal data class Initiative(
         return order.firstOrNull { it != last?.speaker }
     }
 
+    fun backgroundOpener(members: List<String>, lines: List<RoomLine>, previous: String,
+                         now: Long, waiting: Boolean, used: Int): String? {
+        if (!enabled || !background || waiting || used >= cap) return null
+        val human = lines.lastOrNull { it.speaker == "User" } ?: return null
+        if (human.sentAt <= 0L || now - human.sentAt !in 0L until 86_400_000L) return null
+        return opener(members, lines, previous)
+    }
+
+    fun backgroundDelay(now: Calendar): Long {
+        val target = now.clone() as Calendar
+        target.add(Calendar.MINUTE, minutes)
+        if (quiet(target.get(Calendar.HOUR_OF_DAY))) {
+            if (target.get(Calendar.HOUR_OF_DAY) >= until) target.add(Calendar.DAY_OF_YEAR, 1)
+            target.set(Calendar.HOUR_OF_DAY, until)
+            target.set(Calendar.MINUTE, 0)
+            target.set(Calendar.SECOND, 0)
+            target.add(Calendar.MINUTE, minutes)
+        }
+        return target.timeInMillis - now.timeInMillis
+    }
+
     fun answer(text: String, first: String, members: List<String>, limit: Int): String? {
         if (!exchanges || limit < 2) return null
         val to = GroupTurns.lead(text) ?: GroupTurns.addressed(text).firstOrNull()
@@ -50,12 +73,15 @@ internal class InitiativeStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("apartment_initiative", Context.MODE_PRIVATE)
     fun read() = Initiative(prefs.getBoolean("on", false), prefs.getInt("minutes", 5),
         prefs.getInt("cap", 3), prefs.getInt("from", 22), prefs.getInt("until", 8),
-        prefs.getBoolean("exchange", false))
+        prefs.getBoolean("exchange", false), prefs.getBoolean("background", false),
+        prefs.getBoolean("notify_reply", false))
 
     fun save(value: Initiative) {
         prefs.edit().putBoolean("on", value.enabled).putInt("minutes", value.minutes)
             .putInt("cap", value.cap).putInt("from", value.from).putInt("until", value.until)
-            .putBoolean("exchange", value.exchanges).apply()
+            .putBoolean("exchange", value.exchanges)
+            .putBoolean("background", value.enabled && value.background)
+            .putBoolean("notify_reply", value.enabled && value.background && value.notifyReply).apply()
     }
 
     val previous get() = prefs.getString("last", "").orEmpty()

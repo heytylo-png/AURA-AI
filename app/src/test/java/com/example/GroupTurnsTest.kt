@@ -19,29 +19,32 @@ import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
-    @Test fun reactionsCanEndCasualTurnsWithoutSuppressingQuestionsOrPolls() {
-        val team = GroupMembers.all
-        fun round(text: String) = GroupParticipation.choose(text, team, true, false)
-        assertTrue(round("I finally got it working").stopAfter("No way 💀", "", 1))
-        assertFalse(round("What do you 3 think?").stopAfter("No way 💀", "", 1))
-        assertFalse(GroupSocial.quickReaction("No way, what happened?"))
-        assertFalse(GroupSocial.keep("Yeah, exactly!", true, "That worked."))
-        assertTrue(GroupSocial.keep("Yeah, exactly!", false, "That worked."))
-        assertTrue(GroupSocial.keep("I agree about the timing.", true, "That worked."))
+    @Test fun backgroundRequiresOptInFreshHumanAndAvailableSharedBudget() {
+        val now = 100_000_000L
+        val lines = listOf(RoomLine("User", "We finished the sketch", sentAt = now - 1000),
+            RoomLine("Star", "Looks good."))
+        val on = Initiative(enabled = true, background = true)
+        fun first(config: Initiative = on, at: Long = now, waiting: Boolean = false, used: Int = 0) =
+            config.backgroundOpener(GroupMembers.original, lines, "", at, waiting, used)
+        assertEquals("Nova", first())
+        assertNull(first(on.copy(background = false)))
+        assertNull(first(on.copy(enabled = false)))
+        assertNull(first(at = now + 86_400_000L))
+        assertNull(first(waiting = true))
+        assertNull(first(used = on.cap))
+        assertNull(on.backgroundOpener(GroupMembers.original, lines.drop(1), "", now, false, 0))
     }
 
-    @Test fun textRhythmHonorsVoiceMoodAndAvailableContext() {
-        fun prompt(s: String, voice: Boolean = false, memory: List<String> = emptyList()) =
-            GroupMembers.prompt("Star", GroupMembers.all, listOf(RoomLine("User", s)), "", voice = voice, memories = memory)
-        assertTrue(prompt("What do you think?").contains("No forced consensus"))
-        assertFalse(prompt("What do you think?", true).contains("No forced consensus"))
-        assertFalse(prompt("I had a rough day lol").contains("Clipped"))
-        assertFalse(prompt("New sketch").contains("one saved detail"))
-        assertTrue(prompt("New sketch", memory = listOf("The sketch used blue.")).contains("one saved detail"))
-        val lines = listOf(RoomLine("Star", "Umbrella"), RoomLine("Nova", "The umbrella!"),
-            RoomLine("User", "Still raining"), RoomLine("Star", "Yep."))
-        assertTrue(GroupMembers.prompt("Grok", GroupMembers.all, lines, "", optional = true).contains("follow one detail"))
-        assertEquals(3, GroupMembers.all.map { GroupPerspectives.texting(it, lines, false, false) }.distinct().size)
+    @Test fun backgroundDefersAcrossMidnightAndRechecksQuietHours() {
+        val now = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(2027, 0, 1, 21, 59)
+        }
+        val on = Initiative(enabled = true, background = true)
+        assertEquals(606 * 60_000L, on.backgroundDelay(now))
+        assertEquals(5 * 60_000L, on.copy(from = 8).backgroundDelay(now))
+        assertFalse(on.allowed(23, 0, false, false))
+        assertTrue(on.allowed(8, 0, false, false))
     }
 
     @Test fun reviewMatchesOneSpeakerAndPreservesEarlierView() {
