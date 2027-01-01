@@ -24,6 +24,26 @@ internal object GroupPerspectives {
     private val emoji = Regex("""[\x{1F300}-\x{1FAFF}\u2600-\u27BF]""")
     private val noEmoji = Regex("""(?i)\b(no|without|skip|avoid|stop using|don['’]?t use) (?:any )?emojis?\b""")
 
+    fun texting(name: String, lines: List<RoomLine>, optional: Boolean, poll: Boolean): String {
+        val human = lines.takeLast(5).lastOrNull { it.speaker == "User" }?.words ?: return ""
+        if (serious.containsMatchIn(human)) return ""
+        val style = when (name) {
+            "Star" -> "Clipped, dry. A flat period works."
+            "Nova" -> "Easy contractions, soft punctuation."
+            else -> "Loose fragments. Skip the polished punchline."
+        }
+        val move = when {
+            critique.containsMatchIn(human) || poll -> "Own your take. No forced consensus."
+            GroupSocial.quickReaction(human) || GroupTurns.brief(human) -> "A few words can be the whole text."
+            optional && '?' !in human && GroupRecall.repeatedTopic(lines) ->
+                "If the bit is spent, follow one detail elsewhere or pass."
+            optional -> "Disagree freely. No need to wrap up."
+            playful.containsMatchIn(human) -> "A quick reaction is enough."
+            else -> ""
+        }
+        return (style + " " + move).trimEnd() + "\n"
+    }
+
     fun emojiCue(name: String, lines: List<RoomLine>): String {
         val human = lines.takeLast(5).lastOrNull { it.speaker == "User" }?.words ?: return ""
         if (serious.containsMatchIn(human) || noEmoji.containsMatchIn(human) ||

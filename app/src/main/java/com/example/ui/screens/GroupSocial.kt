@@ -20,7 +20,7 @@ internal object GroupSocial {
         val last = lines.lastOrNull()
         val style = if (voice) "Speak naturally." else "Chat casually."
         return when {
-            optional && last != null && last.speaker in GroupMembers.all -> "Respond to ${last.speaker} briefly. Add something new or say only [[PASS]]. No joke pile-on."
+            optional && last != null && last.speaker in GroupMembers.all -> "Respond to ${last.speaker} briefly. A tiny reaction works. If only repeating, say just [[PASS]]."
             last == null -> "$style Start simply."
             GroupTurns.brief(last.words) -> "$style A few words. Let it end without a question."
             last.speaker != "User" -> "$style React once. No recap, joke pile-on or forced question."
@@ -31,9 +31,14 @@ internal object GroupSocial {
     private val word = Regex("""[\p{L}\p{N}’']+""")
     private fun words(text: String) = word.findAll(text.lowercase()).map { it.value }.toList()
 
+    private val reaction = Regex("""(?i)^(?:bruh+|oof+|wow+|no way|wild|lmao+|lol+|haha+|fair enough|absolutely not|oh wow|same|for real|fr|i can['’]?t)[.!,\s]*(?:[\x{1F300}-\x{1FAFF}\uFE0F]\s*)*$""")
+    private val fillerOnly = Regex("""(?i)^(?:yeah[,]? |yep[,]? )?(?:exactly|agreed|i agree|same here|well said|couldn['’]?t agree more)[.!\s]*$""")
+
+    fun quickReaction(text: String) = reaction.matches(text.trim())
+
     fun keep(text: String, optional: Boolean, previous: String?): Boolean {
         if (!optional) return true
-        if (pass.matches(text)) return false
+        if (pass.matches(text) || fillerOnly.matches(text.trim())) return false
         val clean = text.trim().trimEnd('.', '!', '?')
         if ('?' in text && previous?.contains('?') != true) return true
         if (clean.equals(previous?.trim()?.trimEnd('.', '!', '?'), ignoreCase = true)) return false

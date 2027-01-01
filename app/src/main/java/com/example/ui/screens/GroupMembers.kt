@@ -72,6 +72,14 @@ internal object GroupMembers {
             val row = tag + GroupPerspectives.display(memory, nickname).replace(Regex("""\s+"""), " ") + "\n"
             if (row.length <= space - reserve) recalled += fit(row)
         }
+        // Only cue a callback when a complete matching memory actually fit.
+        val callback = if (recalled.isNotEmpty() && !poll && !voice)
+            "If relevant, weave in one saved detail. Never invent when it happened.\n" else ""
+        val texting = if (voice || initiate) "" else GroupPerspectives.texting(name, lines, optional, poll)
+        val roomForHistory = maxOf(reserve, minOf(110, lines.dropLast(1).takeLast(2).sumOf { it.words.length + 10 }))
+        val rhythm = listOf(texting, callback).joinToString("") {
+            if (it.length <= space - roomForHistory) fit(it) else ""
+        }
         var history = ""
         for (i in lines.lastIndex - 1 downTo 0) {
             if (i == anchor) space += reserved
@@ -88,6 +96,6 @@ internal object GroupMembers {
             }
             history = fit(row) + history
         }
-        return header + start + cues + clock + recalled + history + newest + quote + pinned
+        return header + start + cues + rhythm + clock + recalled + history + newest + quote + pinned
     }
 }
