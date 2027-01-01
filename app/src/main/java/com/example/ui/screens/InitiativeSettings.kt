@@ -16,6 +16,14 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun InitiativeSettings(initial: Initiative, used: Int, close: () -> Unit, save: (Initiative) -> Unit) {
     var draft by remember { mutableStateOf(initial) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var denied by remember { mutableStateOf(false) }
+    val permission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        denied = !granted
+        draft = draft.copy(notifyReply = granted && draft.background)
+    }
     val gold = Color(0xFFFFD187)
     val muted = Color(0xFFCBC5DC)
     BackHandler { close() }
@@ -29,19 +37,38 @@ internal fun InitiativeSettings(initial: Initiative, used: Int, close: () -> Uni
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Let members start a chat", Modifier.weight(1f), fontSize = 17.sp, color = Color.White)
-            Switch(checked = draft.enabled, onCheckedChange = { draft = draft.copy(enabled = it) },
+            Switch(checked = draft.enabled, onCheckedChange = { draft = if (it) draft.copy(enabled = true) else draft.copy(enabled = false, background = false, notifyReply = false) },
                 modifier = Modifier.testTag("initiative_switch"))
         }
-        Text("Only while this chat is open and idle. Scrolling, typing and menus pause the timer. New messages restart it. After one exchange, members wait for you to post again.",
+        Text("In chat, scrolling, typing and menus pause the timer. After one exchange, members wait for your next message.",
             color = muted, fontSize = 14.sp)
         Text("Automatic replies can cost money. Recent group text, your group name, relevant memories and any shared event go to the replying member’s provider (Anthropic, OpenAI or xAI).", color = muted, fontSize = 14.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Background Initiative", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Bold)
+            Switch(checked = draft.background, enabled = draft.enabled, modifier = Modifier.testTag("background_switch"),
+                onCheckedChange = { draft = draft.copy(background = it, notifyReply = false); denied = false })
+        }
+        if (draft.background) {
+            Text("After you leave the app, Android can start one paid reply after the idle time. Requires a group message from you in the last 24 hours. Quiet hours and the daily request limit apply. Android may delay it.", color = muted, fontSize = 13.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Notify without message text", Modifier.weight(1f), color = Color.White)
+                Switch(checked = draft.notifyReply, onCheckedChange = { on ->
+                    denied = false
+                    if (on && android.os.Build.VERSION.SDK_INT >= 33 &&
+                        context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                        permission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    else draft = draft.copy(notifyReply = on)
+                })
+            }
+            if (denied) Text("Notifications are off. Replies can still appear in the chat.", color = muted)
+        }
         Text("Idle time", color = Color.White, fontWeight = FontWeight.Bold)
         ChoiceRow(listOf(2, 5, 15), draft.minutes, " min") { draft = draft.copy(minutes = it) }
         Text("Daily requests  ·  $used used", color = Color.White, fontWeight = FontWeight.Bold)
         ChoiceRow(listOf(1, 3, 6), draft.cap, "") { draft = draft.copy(cap = it) }
-        Text("Counts automatic attempts on this phone, including failures. Resets at local midnight. Prices vary.", color = muted, fontSize = 13.sp)
+        Text("Covers in-chat and background attempts, including failures. Resets at local midnight. Prices vary. No dollar cap.", color = muted, fontSize = 13.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Allow one named reply", Modifier.weight(1f), color = Color.White)
+            Text("Allow one named reply in chat", Modifier.weight(1f), color = Color.White)
             Switch(checked = draft.exchanges, onCheckedChange = { draft = draft.copy(exchanges = it) })
         }
         Text("If the opener addresses another member, they can answer within your reply and daily limits.", color = muted, fontSize = 13.sp)

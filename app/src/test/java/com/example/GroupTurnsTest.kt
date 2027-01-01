@@ -19,6 +19,34 @@ import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun backgroundRequiresOptInFreshHumanAndAvailableSharedBudget() {
+        val now = 100_000_000L
+        val lines = listOf(RoomLine("User", "We finished the sketch", sentAt = now - 1000),
+            RoomLine("Star", "Looks good."))
+        val on = Initiative(enabled = true, background = true)
+        fun first(config: Initiative = on, at: Long = now, waiting: Boolean = false, used: Int = 0) =
+            config.backgroundOpener(GroupMembers.original, lines, "", at, waiting, used)
+        assertEquals("Nova", first())
+        assertNull(first(on.copy(background = false)))
+        assertNull(first(on.copy(enabled = false)))
+        assertNull(first(at = now + 86_400_000L))
+        assertNull(first(waiting = true))
+        assertNull(first(used = on.cap))
+        assertNull(on.backgroundOpener(GroupMembers.original, lines.drop(1), "", now, false, 0))
+    }
+
+    @Test fun backgroundDefersAcrossMidnightAndRechecksQuietHours() {
+        val now = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(2027, 0, 1, 21, 59)
+        }
+        val on = Initiative(enabled = true, background = true)
+        assertEquals(606 * 60_000L, on.backgroundDelay(now))
+        assertEquals(5 * 60_000L, on.copy(from = 8).backgroundDelay(now))
+        assertFalse(on.allowed(23, 0, false, false))
+        assertTrue(on.allowed(8, 0, false, false))
+    }
+
     @Test fun reactionsCanEndCasualTurnsWithoutSuppressingQuestionsOrPolls() {
         val team = GroupMembers.all
         fun round(text: String) = GroupParticipation.choose(text, team, true, false)

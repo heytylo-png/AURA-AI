@@ -27,6 +27,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        com.example.ui.screens.BackgroundInitiative.visible(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        com.example.ui.screens.BackgroundInitiative.hidden(this, !isChangingConfigurations)
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

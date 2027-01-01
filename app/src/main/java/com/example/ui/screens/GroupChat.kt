@@ -188,6 +188,11 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         leave()
     }
     LifecycleResumeEffect(model) {
+        val stored = thread.read()
+        if (stored != lines) {
+            lines = stored
+            timer.reset()
+        }
         away = thread.returnGap(System.currentTimeMillis())
         active = true
         onPauseOrDispose {
@@ -620,7 +625,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         confirmButton = { TextButton(onClick = {
             thread.clear()
             away = null
-            initiative = initiative.copy(enabled = false)
+            initiative = initiative.copy(enabled = false, background = false, notifyReply = false)
             autoStore.save(initiative)
             lines = emptyList()
             target = null
