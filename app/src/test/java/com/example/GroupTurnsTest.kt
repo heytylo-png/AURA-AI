@@ -12,12 +12,41 @@ import com.example.ui.screens.GroupMembers
 import com.example.ui.screens.RoomLine
 import org.junit.Assert.*
 import com.example.ui.screens.JournalKind
+import com.example.ui.screens.JournalUpdates
 import com.example.ui.screens.JournalEntry
 import org.junit.Test
 import com.example.ui.screens.GrokUnavailable
 import kotlinx.coroutines.runBlocking
 
 class GroupTurnsTest {
+    @Test fun reviewMatchesOneSpeakerAndPreservesEarlierView() {
+        fun statement(who: String, words: String) =
+            GroupPerspectives.suggest(RoomLine(who, words), GroupMembers.all)!!.text
+        for (who in listOf("User", "Nova")) {
+            val old = JournalEntry(statement(who, "My favorite food is soup."))
+            val draft = statement(who, "My favorite food is rice.")
+            assertEquals(JournalKind.PREFERENCE, JournalKind.suggest(draft))
+            val other = JournalEntry(statement("Star", "My favorite food is pasta."))
+            val items = listOf(old, other)
+            assertEquals(old, JournalUpdates.related(items, draft))
+            assertNull(JournalUpdates.related(items, statement(who, "My favorite song is Rain.")))
+            assertNull(JournalUpdates.related(items + old.copy(text = old.text + "!"), draft))
+            val result = JournalUpdates.save(items, draft, 100L, old)
+            assertEquals(listOf(JournalEntry(draft, JournalKind.PREFERENCE, 100L), old.copy(paused = true), other), result)
+            assertNull(JournalUpdates.related(result, draft))
+            assertEquals(JournalKind.PREFERENCE, JournalKind.suggest(statement(who, "I now prefer rice.")))
+        }
+    }
+
+    @Test fun insideJokesRestUntilRequestedOrRecentTurnsMoveOn() {
+        val joke = JournalEntry("Our inside joke is the umbrella.", JournalKind.JOKE)
+        val items = listOf(joke, JournalEntry("Rain"), JournalEntry("Hidden", paused = true))
+        val lines = listOf(RoomLine("Nova", "An umbrella!"), RoomLine("Star", "Which umbrella?"))
+        assertEquals(listOf("Rain"), GroupRecall.active(items, lines))
+        assertEquals(listOf(joke.text, "Rain"), GroupRecall.active(items, lines + RoomLine("User", "umbrella?")))
+        assertEquals(listOf(joke.text, "Rain"), GroupRecall.active(items, lines + List(10) { RoomLine("Star", "Hi") }))
+    }
+
     @Test fun numericGroupQuestionsGiveEveryoneOneTurnAndCoolRepeatedJokes() {
         val plan = listOf("Grok", "Star", "Nova", "Grok")
         for (s in listOf("whats something you 3 disagree on?", "what do u 3 prefer", "whats new with all 3 of you")) {
