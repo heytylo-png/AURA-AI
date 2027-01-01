@@ -249,7 +249,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     val optional = openFloor && !participation.poll && GroupSocial.optional(name, asked, lines.lastOrNull(), answered)
                     val result = speakers.reply(name, lines, model, scene.takeIf { share }, attachment.takeIf { index == 0 },
                         groupChat = true, members = members, note = thread.note(name), nickname = nickname,
-                        memories = GroupRecall.select(name, lines, thread::memories), optional = optional, timing = timing, poll = participation.poll)
+                        memories = GroupRecall.select(name, lines) { GroupRecall.active(thread.journal(it), lines) }, optional = optional, timing = timing, poll = participation.poll)
                     ensureActive()
                     check(model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled))
                     if (!GroupSocial.keep(result, optional, lines.lastOrNull()?.words)) return@runRound false
@@ -356,7 +356,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                         status = "$name is typing…  ·  Initiative"
                         val answer = speakers.reply(name, lines, model, scene.takeIf { share },
                             groupChat = true, members = members, note = thread.note(name), nickname = nickname,
-                            memories = GroupRecall.select(name, lines, thread::memories), initiate = turn == 0, timing = timing)
+                            memories = GroupRecall.select(name, lines) { GroupRecall.active(thread.journal(it), lines) }, initiate = turn == 0, timing = timing)
                         ensureActive()
                         if (!active || !model.cloudChatEnabled.value) break
                         append(RoomLine(name, answer))

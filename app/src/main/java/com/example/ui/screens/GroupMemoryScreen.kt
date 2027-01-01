@@ -138,9 +138,14 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
                 storedDraft.length > GroupRecall.length -> "Shorten by ${storedDraft.length - GroupRecall.length} characters to save."
                 else -> "${storedDraft.length}/${GroupRecall.length} · Include a topic you’ll mention again."
             }, color = muted, fontSize = 13.sp)
-            Button(enabled = !full && draft.isNotBlank() && storedDraft.length <= GroupRecall.length &&
-                !draft.trim().last().isHighSurrogate(), onClick = {
-                persist(JournalEntry.revise(items, index, storedDraft, kind, System.currentTimeMillis()))
+            val valid = !full && draft.isNotBlank() && storedDraft.length <= GroupRecall.length &&
+                !draft.trim().last().isHighSurrogate()
+            val earlier = if (index == null && kind == JournalKind.PREFERENCE)
+                JournalUpdates.related(items, storedDraft) else null
+            fun save(previous: JournalEntry?) {
+                val now = System.currentTimeMillis()
+                persist(if (previous == null) JournalEntry.revise(items, index, storedDraft, kind, now)
+                    else JournalUpdates.save(items, storedDraft, now, previous))
                 query = ""
                 filter = null
                 review?.let {
@@ -148,8 +153,21 @@ internal fun GroupMemoryScreen(thread: GroupThread, initial: String, seed: Strin
                     pending = thread.suggestions()
                 }
                 back()
-            }, colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color.Black)) {
-                Text("Save memory")
+            }
+            if (earlier != null) {
+                Column(Modifier.fillMaxWidth().background(Color(0xFF302938), RoundedCornerShape(16.dp)).padding(14.dp)) {
+                    Text("Earlier preference", color = gold, fontWeight = FontWeight.Bold)
+                    Text(GroupPerspectives.display(earlier.text, thread.nickname), color = Color.White)
+                    Text("You can resume the earlier memory anytime.", color = muted, fontSize = 13.sp)
+                    Button(enabled = valid, onClick = { save(earlier) },
+                        colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color.Black)) {
+                        Text("Save and pause earlier")
+                    }
+                }
+            }
+            if (kind == JournalKind.JOKE) Text("After two recent mentions, recall cools down unless you bring it up.", color = muted, fontSize = 13.sp)
+            Button(enabled = valid, onClick = { save(null) }, colors = ButtonDefaults.buttonColors(containerColor = gold, contentColor = Color.Black)) {
+                Text(if (earlier == null) "Save memory" else "Keep both active")
             }
         } else {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

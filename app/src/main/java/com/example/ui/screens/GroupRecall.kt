@@ -10,7 +10,7 @@ internal object GroupRecall {
     private val common = ("the and for that this you your about have what who how why where when with " +
         "can could should would does did was were from are our not just like its has they their them she " +
         "favorite favorites favourite favourites prefer prefers love likes view his her him all know think remember tell again saved memories memory group star starai nova grok").split(" ").toSet()
-    private fun terms(text: String) = words.findAll(text.lowercase()).map { it.value }
+    fun terms(text: String) = words.findAll(text.lowercase()).map { it.value }
         .map { when (it) {
             "foods" -> "food"
             "colours", "colors", "colour" -> "color"
@@ -29,6 +29,19 @@ internal object GroupRecall {
         return lines.subList(maxOf(0, i - 6), i).filter { it.speaker != "User" }.any { line ->
             terms(line.words).any { it.length >= 5 && it !in requested && !seen.add(it) }
         }
+    }
+
+    // Let the user revive a joke immediately. Otherwise wait for repeated mentions to roll out.
+    fun active(entries: List<JournalEntry>, lines: List<RoomLine>): List<String> {
+        val recent = lines.takeLast(10)
+        val human = recent.lastOrNull { it.speaker == "User" }
+        val requested = if (human == null) emptySet() else terms(human.words + " " + human.quote)
+        val mentions = recent.filter { it.speaker != "User" }.map { terms(it.words) }
+        return entries.filterNot { it.paused }.filter { entry ->
+            if (entry.kind != JournalKind.JOKE) return@filter true
+            val keys = terms(entry.text) - setOf("human", "inside", "joke", "jokingly", "call")
+            keys.any { it in requested } || mentions.count { row -> row.any { it in keys } } < 2
+        }.map { it.text }
     }
 
     // Never load other speakers' collections. Rank locally, without a separate provider call.

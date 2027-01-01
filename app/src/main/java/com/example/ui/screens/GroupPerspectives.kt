@@ -74,8 +74,8 @@ internal object GroupPerspectives {
         }
     }
 
-    private val declarative = Regex("""(?i)^(?:i (?:prefer|love|like|dislike|hate|always|usually|plan to|decided|want to)|i['’]m (?:working on|building|planning|designing)|my (?:favou?rite|goal|project|plan|preference)|our inside joke|let[’']s revisit|we (?:still need to|left off|jokingly call|celebrated|decided|agreed|finished|chose|plan to|need to)|our (?:goal|project|plan|next)|remember (?:that|to))\b""")
-    private val opinion = Regex("""(?i)^(?:i (?:prefer|like|dislike|would choose|think|love|hate)|my favou?rite|i[’']d (?:pick|choose))\b""")
+    private val declarative = Regex("""(?i)^(?:i (?:now prefer|no longer like|prefer|love|like|dislike|hate|always|usually|plan to|decided|want to)|i['’]m (?:working on|building|planning|designing)|my (?:favou?rite|goal|project|plan|preference)|our inside joke|let[’']s revisit|we (?:still need to|left off|jokingly call|celebrated|decided|agreed|finished|chose|plan to|need to)|our (?:goal|project|plan|next)|remember (?:that|to))\b""")
+    private val opinion = Regex("""(?i)^(?:i (?:now prefer|no longer like|prefer|like|dislike|would choose|think|love|hate)|my favou?rite|i[’']d (?:pick|choose))\b""")
     private val skip = Regex("""(?i)https?://|www\.|@|[0-9]{5}|(?:password|passcode|secret|token|api[ _-]?key|private|address|phone|email|medical|diagnos|bank|credit card|don't remember|don’t remember|do not remember|forget this)""")
     private val word = Regex("""[\p{L}\p{N}]+""")
 
