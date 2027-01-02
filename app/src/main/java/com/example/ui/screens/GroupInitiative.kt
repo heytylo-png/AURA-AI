@@ -11,8 +11,17 @@ internal data class Initiative(
     val until: Int = 8,
     val exchanges: Boolean = false,
     val background: Boolean = false,
-    val notifyReply: Boolean = false
+    val notifyReply: Boolean = false,
+    val awayRequests: Int = 1
 ) {
+    // Old or unrecognized settings never enable a longer exchange.
+    val awayTurns: Int get() = if (enabled && background && awayRequests in listOf(3, 6))
+        minOf(awayRequests, cap.coerceIn(1, 6)) else 1
+
+    fun canSpendAway(hour: Int, used: Int, waitingForUser: Boolean, turn: Int): Boolean =
+        enabled && background && turn in 0 until awayTurns && waitingForUser == (turn > 0) &&
+            !quiet(hour) && used < cap
+
     fun quiet(hour: Int) = if (from < until) hour >= from && hour < until
         else from != until && (hour >= from || hour < until)
 
@@ -74,14 +83,15 @@ internal class InitiativeStore(context: Context) {
     fun read() = Initiative(prefs.getBoolean("on", false), prefs.getInt("minutes", 5),
         prefs.getInt("cap", 3), prefs.getInt("from", 22), prefs.getInt("until", 8),
         prefs.getBoolean("exchange", false), prefs.getBoolean("background", false),
-        prefs.getBoolean("notify_reply", false))
+        prefs.getBoolean("notify_reply", false), prefs.getInt("away_requests", 1))
 
     fun save(value: Initiative) {
         prefs.edit().putBoolean("on", value.enabled).putInt("minutes", value.minutes)
             .putInt("cap", value.cap).putInt("from", value.from).putInt("until", value.until)
             .putBoolean("exchange", value.exchanges)
             .putBoolean("background", value.enabled && value.background)
-            .putBoolean("notify_reply", value.enabled && value.background && value.notifyReply).apply()
+            .putBoolean("notify_reply", value.enabled && value.background && value.notifyReply)
+            .putInt("away_requests", value.awayTurns).apply()
     }
 
     val previous get() = prefs.getString("last", "").orEmpty()
@@ -96,6 +106,17 @@ internal class InitiativeStore(context: Context) {
         val spent = used(now)
         if (day(now) < prefs.getInt("day", 0) ||
             !read().allowed(now.get(Calendar.HOUR_OF_DAY), spent, waiting, followUp)) return false
+        return spend(name, followUp, now, spent)
+    }
+
+    fun reserveAway(name: String, turn: Int, now: Calendar = Calendar.getInstance()): Boolean {
+        val spent = used(now)
+        if (day(now) < prefs.getInt("day", 0) ||
+            !read().canSpendAway(now.get(Calendar.HOUR_OF_DAY), spent, waiting, turn)) return false
+        return spend(name, turn > 0, now, spent)
+    }
+
+    private fun spend(name: String, followUp: Boolean, now: Calendar, spent: Int): Boolean {
         val edit = prefs.edit().putInt("day", day(now)).putInt("used", spent + 1).putBoolean("waiting", true)
         if (!followUp) edit.putString("last", name)
         edit.apply()

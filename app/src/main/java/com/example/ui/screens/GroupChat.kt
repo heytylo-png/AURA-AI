@@ -130,6 +130,8 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     var shareTiming by remember { mutableStateOf(thread.shareTiming) }
     var away by remember { mutableStateOf<String?>(null) }
     var openFloor by remember { mutableStateOf(thread.openFloor) }
+    // Deliberately local to this screen. Never upgrade an existing pacing choice to parallel billing.
+    var overlap by remember { mutableStateOf(false) }
     var paced by remember { mutableStateOf(thread.paced) }
     var action by remember { mutableStateOf<Int?>(null) }
     var target by remember { mutableStateOf<RoomLine?>(null) }
@@ -247,12 +249,40 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                 var delivered = 0
                 val asked = GroupTurns.addressed(text)
                 val eligible = if (openFloor && asked.isEmpty() && uri == null && selected == null) members else plan
+                if (OpenRoom.eligible(text, openFloor, overlap, replies,
+                        uri != null || selected != null || continueRound || aloud, participation.poll)) {
+                    val report = OpenRoom.run(plan, members, nickname,
+                        snapshot = { lines },
+                        current = { history ->
+                            active && model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled) &&
+                                lines == history && thread.read() == history && thread.readMembers() == members
+                        },
+                        typing = { names ->
+                            status = when (names.size) {
+                                0 -> ""
+                                1 -> names.first() + " is typing…"
+                                else -> names.joinToString(" & ") + " are typing…"
+                            }
+                        },
+                        ask = { who, history, mayPass ->
+                            speakers.reply(who, history, model, scene.takeIf { share }, groupChat = true,
+                                members = members, note = thread.note(who), nickname = nickname,
+                                memories = GroupRecall.select(who, history) {
+                                    GroupRecall.active(thread.journal(it), history)
+                                }, optional = mayPass, timing = timing)
+                        },
+                        post = { who, words -> append(RoomLine(who, words)) })
+                    ensureActive()
+                    if (report.skipped.isNotEmpty()) roundWarning = "Skipped: " + report.skipped.joinToString()
+                    status = ""
+                    return@launch
+                }
                 val warning = GroupTurns.runRound(plan, latest = { if (answered && !participation.poll) lines.lastOrNull()?.words else null },
                     eligible = eligible) { index, name ->
                     ensureActive()
                     check(model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled))
-                    status = "$name is typing…  ·  ${index + 1}/${plan.size}"
-                    if (paced) delay(GroupMembers.pause(name, lines.last().words.split(" ").size))
+                    val started = android.os.SystemClock.elapsedRealtime()
+                    status = if (paced) "$name is typing…" else "$name is typing…  ·  ${index + 1}/${plan.size}"
                     val optional = openFloor && !participation.poll && GroupSocial.optional(name, asked, lines.lastOrNull(), answered)
                     val result = GroupTurns.request {
                         speakers.reply(name, lines, model, scene.takeIf { share }, attachment.takeIf { index == 0 },
@@ -262,6 +292,11 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     ensureActive()
                     check(model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled))
                     if (!GroupSocial.keep(result, optional, lines.lastOrNull()?.words)) return@runRound false
+                    if (paced) {
+                        delay(SideConversation.typingLeft(name, result, android.os.SystemClock.elapsedRealtime() - started))
+                        ensureActive()
+                        if (!active || !model.cloudChatEnabled.value || ("Nova" in members && !prefs.novaEnabled)) return@runRound true
+                    }
                     append(RoomLine(name, result))
                     answered = true
                     delivered++
@@ -371,12 +406,18 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                         ensureActive()
                         if (!active || !model.cloudChatEnabled.value || ("Nova" in members && !prefs.novaEnabled)) break
                         if (turn == 1 && !autoStore.reserve(name, true)) break
-                        status = "$name is typing…  ·  Initiative"
+                        val started = android.os.SystemClock.elapsedRealtime()
+                        status = if (paced) "$name is typing…" else "$name is typing…  ·  Initiative"
                         val answer = speakers.reply(name, lines, model, scene.takeIf { share },
                             groupChat = true, members = members, note = thread.note(name), nickname = nickname,
                             memories = GroupRecall.select(name, lines) { GroupRecall.active(thread.journal(it), lines) }, initiate = turn == 0, timing = timing)
                         ensureActive()
                         if (!active || !model.cloudChatEnabled.value) break
+                        if (paced) {
+                            delay(SideConversation.typingLeft(name, answer, android.os.SystemClock.elapsedRealtime() - started))
+                            ensureActive()
+                            if (!active || !model.cloudChatEnabled.value || ("Nova" in members && !prefs.novaEnabled)) break
+                        }
                         append(RoomLine(name, answer))
                         if (turn == 1 || GroupTurns.waitForUser(answer, nickname)) break
                         name = initiative.answer(answer, first, members, replies) ?: break
@@ -608,16 +649,26 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             }
             Text("Maximum replies per round", fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                for (n in listOf(1, 2, 4)) FilterChip(selected = replies == n, onClick = { replies = n }, label = { Text("$n") })
+                for (n in listOf(1, 2, 4)) FilterChip(selected = replies == n, onClick = { replies = n; if (n != 4) overlap = false }, label = { Text("$n") })
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Open floor", Modifier.weight(1f), fontWeight = FontWeight.Bold)
                 Switch(checked = openFloor, modifier = Modifier.testTag("open_floor"), onCheckedChange = {
                     openFloor = it
                     thread.openFloor = it
+                    if (!it) overlap = false
                 })
             }
             Text("Topic helps choose who starts. Group questions invite one answer each within your limit. Members can pass, which may still cost a request.", fontSize = 13.sp)
+            if (openFloor && replies == 4) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Overlapping replies", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                    Switch(checked = overlap, modifier = Modifier.testTag("room_overlap"),
+                        onCheckedChange = { overlap = it })
+                }
+                Text("For this session, two members can start typing together. The second can revise or pass. Up to 4 requests per round, including canceled drafts that may still cost money. Plain group texts only.",
+                    fontSize = 14.sp)
+            } else Text("For overlapping replies, choose 4 and turn on Open floor.", fontSize = 13.sp)
             Text("Rounds can end early. Each reply may cost money. One @mention limits a text round to that speaker. Attachments go to Star first.", fontSize = 14.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Share chat timing", Modifier.weight(1f), fontWeight = FontWeight.Bold)
@@ -638,8 +689,9 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         text = { Text("This removes group messages, reactions and profile notes and all saved and suggested group memories from this phone. Initiative turns off. Private chats stay untouched.") },
         confirmButton = { TextButton(onClick = {
             thread.clear()
+            overlap = false
             away = null
-            initiative = initiative.copy(enabled = false, background = false, notifyReply = false)
+            initiative = initiative.copy(enabled = false, background = false, notifyReply = false, awayRequests = 1)
             autoStore.save(initiative)
             lines = emptyList()
             target = null
@@ -693,7 +745,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                 Text("Character pacing", Modifier.weight(1f))
                 Switch(checked = paced, onCheckedChange = { paced = it; thread.paced = it })
             }
-            Text("Adds a short pause that varies by speaker. Reply limits stay the same.", fontSize = 13.sp)
+            Text("Typing time follows each reply’s length. Time already spent waiting counts.", fontSize = 13.sp)
         }
     }, confirmButton = { TextButton(onClick = { manage = false }) { Text("Done") } })
     profile?.let { who ->

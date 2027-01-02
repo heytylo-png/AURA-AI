@@ -23,16 +23,19 @@ internal object GroupMembers {
     private val changeTopic = Regex("""(?i)^\s*(?:(?:disagreements?|jokes?|all that|that|arguments?|kidding) aside\b|(?:new topic|switching gears|changing the subject)\b)""")
 
     // Keep the latest line intact before allotting space for a quote or saved note.
-    fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false, memories: List<String> = emptyList(), initiate: Boolean = false, optional: Boolean = false, timing: String = "", poll: Boolean = false): String {
+    fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false, memories: List<String> = emptyList(), initiate: Boolean = false, optional: Boolean = false, timing: String = "", poll: Boolean = false, sideChat: Boolean = false): String {
         val pivot = lines.indexOfLast { it.speaker == "User" && changeTopic.containsMatchIn(it.words) }
         if (pivot > 0 && !voice && !initiate && lines.lastIndex - pivot <= 4) {
-            return prompt(name, members, lines.drop(pivot), note, nickname, voice, memories, initiate, optional, timing, poll)
+            return prompt(name, members, lines.drop(pivot), note, nickname, voice, memories, initiate, optional, timing, poll, sideChat)
         }
         val max = if (voice) 600 else when (name) { "Nova" -> 600; "Grok" -> 3000; else -> 3200 }
         val human = nickname.trim().take(24).ifBlank { "You" }
         fun label(s: String) = if (s == "User") human else s
         val style = GroupPerspectives.voice(name, lines)
-        val guidance = if (poll)
+        val guidance = if (sideChat) {
+            val focus = if (initiate) "Pick up a real group topic." else "React to the last line, not the absent human."
+            "$focus One text or emoji. Say [[PASS]] if done. Never speak for others or invent events."
+        } else if (poll)
             "Answer the group question yourself. Your view only. Keep casual picks short. No handoff."
         else GroupSocial.guidance(lines, optional, voice)
         val fullHeader = "${members.joinToString()} + $human (human). As $name: $style No labels. " +
@@ -42,7 +45,7 @@ internal object GroupMembers {
             fullHeader.length + human.length + 2 + latest.words.length > max) {
             "${members.joinToString()} · As $name: $style $guidance\n"
         } else fullHeader
-        val start = if (initiate) "Start a fresh, low-pressure exchange. Pick up an unfinished thread, matching memory or shared event if relevant. Never invent events or ask why anyone is quiet.\n" else ""
+        val start = if (initiate && !sideChat) "Start a fresh, low-pressure exchange. Pick up an unfinished thread, matching memory or shared event if relevant. Never invent events or ask why anyone is quiet.\n" else ""
         var space = max - header.length - start.length
         fun fit(s: String): String {
             val part = s.take(space).trimEnd { it.isHighSurrogate() }

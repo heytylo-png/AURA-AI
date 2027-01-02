@@ -37,7 +37,7 @@ internal fun InitiativeSettings(initial: Initiative, used: Int, close: () -> Uni
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Let members start a chat", Modifier.weight(1f), fontSize = 17.sp, color = Color.White)
-            Switch(checked = draft.enabled, onCheckedChange = { draft = if (it) draft.copy(enabled = true) else draft.copy(enabled = false, background = false, notifyReply = false) },
+            Switch(checked = draft.enabled, onCheckedChange = { draft = if (it) draft.copy(enabled = true) else draft.copy(enabled = false, background = false, notifyReply = false, awayRequests = 1) },
                 modifier = Modifier.testTag("initiative_switch"))
         }
         Text("In chat, scrolling, typing and menus pause the timer. After one exchange, members wait for your next message.",
@@ -46,10 +46,16 @@ internal fun InitiativeSettings(initial: Initiative, used: Int, close: () -> Uni
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Background Initiative", Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.Bold)
             Switch(checked = draft.background, enabled = draft.enabled, modifier = Modifier.testTag("background_switch"),
-                onCheckedChange = { draft = draft.copy(background = it, notifyReply = false); denied = false })
+                onCheckedChange = { draft = draft.copy(background = it, notifyReply = false, awayRequests = 1); denied = false })
         }
         if (draft.background) {
-            Text("After you leave the app, Android can start one paid reply after the idle time. Requires a group message from you in the last 24 hours. Quiet hours and the daily request limit apply. Android may delay it.", color = muted, fontSize = 13.sp)
+            Text("After you leave, Android can start one exchange if you posted in the last 24 hours. It may run late. Reopening the app stops it.", color = muted, fontSize = 13.sp)
+            Text("Requests per away conversation", color = Color.White, fontWeight = FontWeight.Bold)
+            ChoiceRow(listOf(1, 3, 6).filter { it <= draft.cap }, draft.awayTurns, "") {
+                draft = draft.copy(awayRequests = it)
+            }
+            Text("1 keeps a single reply. With 3 or 6, members can talk to each other or pass. Each attempt can cost money, even if no message appears. The daily limit below still applies.",
+                color = muted, fontSize = 14.sp)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Notify without message text", Modifier.weight(1f), color = Color.White)
                 Switch(checked = draft.notifyReply, onCheckedChange = { on ->
@@ -65,10 +71,10 @@ internal fun InitiativeSettings(initial: Initiative, used: Int, close: () -> Uni
         Text("Idle time", color = Color.White, fontWeight = FontWeight.Bold)
         ChoiceRow(listOf(2, 5, 15), draft.minutes, " min") { draft = draft.copy(minutes = it) }
         Text("Daily requests  ·  $used used", color = Color.White, fontWeight = FontWeight.Bold)
-        ChoiceRow(listOf(1, 3, 6), draft.cap, "") { draft = draft.copy(cap = it) }
+        ChoiceRow(listOf(1, 3, 6), draft.cap, "") { draft = draft.copy(cap = it, awayRequests = minOf(it, draft.awayRequests)) }
         Text("Covers in-chat and background attempts, including failures. Resets at local midnight. Prices vary. No dollar cap.", color = muted, fontSize = 13.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Allow one named reply in chat", Modifier.weight(1f), color = Color.White)
+            Text("Allow one named reply while open", Modifier.weight(1f), color = Color.White)
             Switch(checked = draft.exchanges, onCheckedChange = { draft = draft.copy(exchanges = it) })
         }
         Text("If the opener addresses another member, they can answer within your reply and daily limits.", color = muted, fontSize = 13.sp)
