@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
@@ -118,6 +119,69 @@ class ScreensRenderTest {
             y += 7
         }
         assertTrue("$name drew only ${colours.size} colours", colours.size > 20)
+    }
+
+    @Test fun groupStickerSheetIsOptionalAndReplayNeverSends() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val pack = com.example.ui.screens.StickerPack(app)
+        val thread = com.example.ui.screens.GroupThread(app)
+        val sample = File(app.cacheDir, "synthetic-group-art.png")
+        val uri = android.net.Uri.fromFile(sample)
+        runBlocking { pack.remove() }
+        thread.clear()
+        thread.members(listOf("Star", "Nova", "Grok"))
+        try {
+            // The real sheet is not present in source, test resources, screenshots or APK.
+            val bitmap = Bitmap.createBitmap(1254,1254,Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bitmap)
+            val paint = android.graphics.Paint()
+            val colors = intArrayOf(0xFF8E63BF.toInt(),0xFFD2943A.toInt(),0xFFD26683.toInt())
+            for (i in 0..8) {
+                val x = 209f + i%3 * 418
+                val y = 203f + i/3 * 418
+                paint.color = colors[i%3]
+                canvas.drawCircle(x,y,123f,paint)
+                paint.color = android.graphics.Color.WHITE
+                canvas.drawCircle(x-37f,y,15f,paint)
+                canvas.drawCircle(x+37f,y,15f,paint)
+            }
+            sample.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG,100,it)) }
+            runBlocking { pack.importPng(uri) }
+            assertTrue(pack.enabled)
+            sample.writeText("not artwork")
+            assertTrue(runCatching { runBlocking { pack.importPng(uri) } }.isFailure)
+            assertEquals(1254,runBlocking { pack.load() }?.width)
+            val lines = listOf(
+                com.example.ui.screens.RoomLine("Nova","Ready? *high five*",sentAt = 103L),
+                com.example.ui.screens.RoomLine("Star","Right here! *high five*",sentAt = 104L))
+            thread.save(lines)
+            val model = AuraViewModel(app)
+            rule.setContent { AuraTheme(darkTheme = true) { com.example.ui.screens.GroupChat(model) {} } }
+            rule.waitUntil(timeoutMillis = 8000) {
+                rule.onAllNodesWithTag("duet_shortcut").fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText("Right here!").assertExists()
+            rule.onNodeWithTag("duet_104", useUnmergedTree = true).performClick()
+            rule.waitForIdle()
+            capture("group_duets")
+            rule.onNodeWithTag("duet_shortcut").performClick()
+            rule.onNodeWithTag("duet_next").performScrollTo().performClick()
+            rule.onNodeWithTag("duet_try").performScrollTo().performClick()
+            rule.waitForIdle()
+            assertEquals(lines,thread.read())
+            rule.onNodeWithTag("group_options").performClick()
+            rule.onNodeWithTag("duet_settings").performScrollTo().performClick()
+            rule.onNodeWithTag("duet_switch").performScrollTo().performClick()
+            rule.onNodeWithText("Done").performClick()
+            rule.waitForIdle()
+            assertFalse(pack.enabled)
+            rule.onNodeWithText(lines.last().words).assertExists()
+            assertEquals(lines,thread.read())
+        } finally {
+            runBlocking { pack.remove() }
+            thread.clear()
+            sample.delete()
+        }
     }
 
     @Test fun groupReactionsPreserveOtherPeopleWhenChangedAndRemoved() {

@@ -133,7 +133,7 @@ class InitiativeJob : JobService() {
                     speakers.reply(speaker, snapshot, null, null, groupChat = true, members = members,
                         note = note, nickname = nickname, memories = memories, initiate = opener,
                         optional = !opener, timing = timing, backgroundIdentity = identity,
-                        sideChat = config.awayTurns > 1)
+                        sideChat = config.awayTurns > 1, stickers = StickerPack(this@InitiativeJob).enabled)
                 }
             },
             saveReaction = thread::save,
