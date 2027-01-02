@@ -210,7 +210,7 @@ internal object GroupTurns {
     fun brief(text: String) = closing.matches(text.trim())
 
     fun waitForUser(reply: String, nickname: String = ""): Boolean {
-        val end = reply.trimEnd()
+        val end = StickerTurns.withoutGesture(reply).trimEnd()
         if (GroupSocial.cue(end) != null) return false
         if (nickname.isNotBlank() && end.endsWith("?") &&
             Regex("""(?i)(?<!\w)${Regex.escape(nickname)}(?!\w)""").containsMatchIn(end) && lead(end) == null) return true

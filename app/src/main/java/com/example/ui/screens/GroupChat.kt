@@ -76,7 +76,8 @@ internal fun SurfaceGroupEntry(modifier: Modifier, enabled: Boolean, open: () ->
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Bubble(line: RoomLine, faces: Map<String, android.graphics.Bitmap?>, open: () -> Unit) {
+private fun Bubble(line: RoomLine, faces: Map<String, android.graphics.Bitmap?>,
+                   sheet: android.graphics.Bitmap?, beat: StickerBeat?, latest: Boolean, open: () -> Unit) {
     val user = line.speaker == "User"
     val star = line.speaker == "Star"
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (user) Arrangement.End else Arrangement.Start) {
@@ -91,7 +92,14 @@ private fun Bubble(line: RoomLine, faces: Map<String, android.graphics.Bitmap?>,
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     if (line.quote.isNotBlank()) Text("↳ " + line.quote, color = if (user) Color(0xFF644417) else mutedInk,
                         fontSize = 13.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Text(line.words, color = if (user) ink else Color(0xFFF8F4FB), fontSize = 16.sp, lineHeight = 23.sp)
+                    val sticker = beat?.takeIf { sheet != null }
+                    if (sticker != null) {
+                        StickerTile(requireNotNull(sheet), sticker, "duet_${line.sentAt}", playOnEntry = latest)
+                        Spacer(Modifier.height(5.dp))
+                        Text("↻  " + sticker.description, fontSize = 12.sp, color = lilac)
+                    }
+                    val text = sticker?.caption ?: line.words
+                    if (text.isNotEmpty()) Text(text, color = if (user) ink else Color(0xFFF8F4FB), fontSize = 16.sp, lineHeight = 23.sp)
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -133,7 +141,20 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     val composing = inputFocused && WindowInsets.isImeVisible
     var autoStatus by remember { mutableStateOf("") }
     val thread = remember { GroupThread(context) }
+    val stickerPack = remember { StickerPack(context) }
+    var packOpen by rememberSaveable { mutableStateOf(false) }
+    var packReady by remember { mutableStateOf(false) }
+    var sheet by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var showStickers by remember { mutableStateOf(false) }
+    LaunchedEffect(stickerPack) {
+        sheet = stickerPack.load()
+        showStickers = sheet != null && stickerPack.enabled
+        packReady = true
+    }
     var lines by remember { mutableStateOf(thread.read()) }
+    val stickers = remember(lines,showStickers) {
+        if (showStickers) StickerTurns.timeline(lines) else emptyList()
+    }
     var members by remember { mutableStateOf(thread.readMembers()) }
     val portraits = remember { Portraits(context) }
     val faces = remember { mutableStateMapOf<String, android.graphics.Bitmap?>().apply {
@@ -295,7 +316,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                                 members = members, note = thread.note(who), nickname = nickname,
                                 memories = GroupRecall.select(who, history) {
                                     GroupRecall.active(thread.journal(it), history)
-                                }, optional = mayPass, timing = timing)
+                                }, optional = mayPass, timing = timing, stickers = showStickers)
                         },
                         react = ::memberReaction,
                         post = { who, words -> append(RoomLine(who, words)) })
@@ -314,7 +335,8 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                     val result = GroupTurns.request {
                         speakers.reply(name, lines, model, scene.takeIf { share }, attachment.takeIf { index == 0 },
                         groupChat = true, members = members, note = thread.note(name), nickname = nickname,
-                        memories = GroupRecall.select(name, lines) { GroupRecall.active(thread.journal(it), lines) }, optional = optional, timing = timing, poll = participation.poll)
+                        memories = GroupRecall.select(name, lines) { GroupRecall.active(thread.journal(it), lines) }, optional = optional, timing = timing, poll = participation.poll,
+                        stickers = showStickers && !aloud && uri == null)
                     }
                     ensureActive()
                     check(model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled))
@@ -383,7 +405,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             onEnded = { if (listening) { listening = false; status = "No words captured." } }
         )
     }
-    val visible = initiative.enabled && active && !attach && !settings && !autoSettings && !manage &&
+    val visible = initiative.enabled && active && !attach && !packOpen && !settings && !autoSettings && !manage &&
         profile == null && action == null && !confirm && !ideas && memoryScope == null && !editingName
     val blocked = when {
         busy -> "Conversation in progress"
@@ -418,7 +440,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                 timer.tick({ android.os.SystemClock.elapsedRealtime() }) { delay(it) }
                 continue
             }
-            if (!active || settings || autoSettings || manage || attach || action != null || target != null ||
+            if (!active || packOpen || settings || autoSettings || manage || attach || action != null || target != null ||
                 ideas || confirm || scroll.isScrollInProgress || scroll.canScrollForward || job != null ||
                 listening || composing || draft.isNotEmpty() || media != null || !model.cloudChatEnabled.value ||
                 ("Nova" in members && !prefs.novaEnabled) || !autoStore.reserve(first, false)) {
@@ -441,7 +463,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                         status = if (paced) "$name is typing…" else "$name is typing…  ·  Initiative"
                         val answer = speakers.reply(name, lines, model, scene.takeIf { share },
                             groupChat = true, members = members, note = thread.note(name), nickname = nickname,
-                            memories = GroupRecall.select(name, lines) { GroupRecall.active(thread.journal(it), lines) }, initiate = turn == 0, timing = timing)
+                            memories = GroupRecall.select(name, lines) { GroupRecall.active(thread.journal(it), lines) }, initiate = turn == 0, timing = timing, stickers = showStickers)
                         ensureActive()
                         if (!active || !model.cloudChatEnabled.value) break
                         if (paced) {
@@ -571,7 +593,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                         Text(date, Modifier.fillMaxWidth().padding(bottom = 8.dp), textAlign = TextAlign.Center,
                             fontSize = 12.sp, color = mutedInk)
                     }
-                    Bubble(line, faces) { action = line }
+                    Bubble(line, faces, sheet, stickers.getOrNull(index), index == lines.lastIndex) { action = line }
                 }
             }
         }
@@ -611,6 +633,8 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         if (!busy) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (showStickers) SuggestionChip(onClick = { packOpen = true },
+                    modifier = Modifier.testTag("duet_shortcut"), label = { Text("Stickers", color = lilac) })
                 for (name in members) {
                     SuggestionChip(onClick = {
                         val body = draft.replace(Regex("^@(Starai|Star|Nova|Grok)\\b\\s*"), "")
@@ -655,6 +679,10 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             }
         }
     }
+    if (packOpen && packReady) StickerSettings(stickerPack, sheet, showStickers, members,
+        canDraft = draft.isBlank() && media == null && target == null && !busy,
+        updated = { bitmap, enabled -> sheet = bitmap; showStickers = enabled },
+        draft = { draft = it; packOpen = false }, close = { packOpen = false })
     if (ideas) AlertDialog(onDismissRequest = { ideas = false }, title = { Text("Reply ideas") }, text = {
         Column {
             Text("Tap to edit before sending.", fontSize = 14.sp)
@@ -668,6 +696,10 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             TextButton(onClick = { settings = false; autoSettings = true },
                 modifier = Modifier.testTag("initiative_options")) {
                 Text(if (initiative.enabled) "Initiative · On" else "Initiative · Off")
+            }
+            TextButton(onClick = { settings = false; packOpen = true },
+                modifier = Modifier.testTag("duet_settings")) {
+                Text(if (showStickers) "Sticker duets · On" else "Sticker duets")
             }
             TextButton(onClick = { settings = false; memoryScope = GroupRecall.shared },
                 modifier = Modifier.testTag("group_memories")) {

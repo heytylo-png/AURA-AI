@@ -23,10 +23,10 @@ internal object GroupMembers {
     private val changeTopic = Regex("""(?i)^\s*(?:(?:disagreements?|jokes?|all that|that|arguments?|kidding) aside\b|(?:new topic|switching gears|changing the subject)\b)""")
 
     // Keep the latest line intact before allotting space for a quote or saved note.
-    fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false, memories: List<String> = emptyList(), initiate: Boolean = false, optional: Boolean = false, timing: String = "", poll: Boolean = false, sideChat: Boolean = false): String {
+    fun prompt(name: String, members: List<String>, lines: List<RoomLine>, note: String, nickname: String = "", voice: Boolean = false, memories: List<String> = emptyList(), initiate: Boolean = false, optional: Boolean = false, timing: String = "", poll: Boolean = false, sideChat: Boolean = false, stickers: Boolean = false): String {
         val pivot = lines.indexOfLast { it.speaker == "User" && changeTopic.containsMatchIn(it.words) }
         if (pivot > 0 && !voice && !initiate && lines.lastIndex - pivot <= 4) {
-            return prompt(name, members, lines.drop(pivot), note, nickname, voice, memories, initiate, optional, timing, poll, sideChat)
+            return prompt(name, members, lines.drop(pivot), note, nickname, voice, memories, initiate, optional, timing, poll, sideChat, stickers)
         }
         val max = if (voice) 600 else when (name) { "Nova" -> 600; "Grok" -> 3000; else -> 3200 }
         val human = nickname.trim().take(24).ifBlank { "You" }
@@ -73,7 +73,9 @@ internal object GroupMembers {
         val fresh = if (poll && GroupRecall.repeatedTopic(lines))
             "Leave old jokes behind unless asked. Give a fresh answer.\n" else ""
         val emoji = if (voice || initiate) "" else GroupPerspectives.emojiCue(name, lines)
-        val cues = listOf(fresh, emoji).joinToString("") { if (it.length <= space - reserve) fit(it) else "" }
+        // Optional and lower priority than a full latest line, quote and profile.
+        val sticker = if (stickers && !voice && !poll) StickerTurns.hint(name, lines, members) else ""
+        val cues = listOf(fresh, sticker, emoji).joinToString("") { if (it.length <= space - reserve) fit(it) else "" }
         var recalled = ""
         if (!voice) for (memory in memories.take(3)) {
             val tag = if (memory.startsWith("$name’s view: ")) "Your prior view (background only): "
