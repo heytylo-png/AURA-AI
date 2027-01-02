@@ -27,7 +27,8 @@ internal object OpenRoom {
         ask: suspend (String, List<RoomLine>, Boolean) -> String,
         post: (String, String) -> Unit,
         now: () -> Long = { System.nanoTime() / 1_000_000L },
-        pause: suspend (Long) -> Unit = { delay(it) }
+        pause: suspend (Long) -> Unit = { delay(it) },
+        react: (String, String) -> Boolean = { _, _ -> false }
     ): Report {
         val eligible = plan.distinct().filter { it in members && it in GroupMembers.all }
         val remaining = eligible.toMutableList()
@@ -35,6 +36,7 @@ internal object OpenRoom {
         val failures = linkedSetOf<String>()
         var used = 0
         var posted = 0
+        var reacted = false
         var expected = snapshot().toList()
 
         suspend fun draft(name: String, history: List<RoomLine>, optional: Boolean): Draft {
@@ -60,6 +62,13 @@ internal object OpenRoom {
             if (d.failure) failures += d.name
             val words = d.text ?: return false
             if (!current(history)) return false
+            // A reaction decorates the same message. Let a pending sibling finish
+            // against that transcript instead of canceling and spending another slot.
+            if (react(d.name, words)) {
+                reacted = true
+                expected = snapshot().toList()
+                return false
+            }
             post(d.name, words)
             expected = snapshot().toList()
             posted++
@@ -103,6 +112,7 @@ internal object OpenRoom {
                 typing(pending.keys.toList())
             }
         }
+        if (posted == 0 && reacted) return Report(used, posted, failures)
         while (used < budget && remaining.isNotEmpty()) {
             currentCoroutineContext().ensureActive()
             val history = expected

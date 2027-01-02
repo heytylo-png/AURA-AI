@@ -39,7 +39,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
-internal data class RoomLine(val speaker: String, val words: String, val quote: String = "", val reaction: String = "", val sentAt: Long = 0L, val revisit: Boolean = false)
+internal data class RoomLine(val speaker: String, val words: String, val quote: String = "", val reaction: String = "", val sentAt: Long = 0L, val revisit: Boolean = false,
+    val memberReactions: Map<String, String> = emptyMap())
 
 internal class GrokUnavailable(reason: String) : Exception(reason)
 

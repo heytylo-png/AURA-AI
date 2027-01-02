@@ -132,20 +132,28 @@ internal fun ProfileDialog(name: String, thread: GroupThread, portraits: Portrai
         dismissButton = { TextButton(onClick = close) { Text("Cancel") } })
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LineActions(line: RoomLine, members: List<String>, react: (String) -> Unit,
+                        reactionsOnly: Boolean = false,
                         reply: () -> Unit, revisit: () -> Unit, pin: (String) -> Unit, close: () -> Unit) {
-    AlertDialog(onDismissRequest = close, title = { Text(line.speaker) }, text = {
+    AlertDialog(onDismissRequest = close, title = { Text(if (line.speaker == "User") "You" else line.speaker) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             Text(line.words, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
-                for (emoji in listOf("👍", "😂", "💡", "⭐", "😮")) {
-                    IconToggleButton(checked = line.reaction == emoji, onCheckedChange = { react(if (it) emoji else "") }) {
+            Text("React", modifier = Modifier.padding(top = 10.dp), fontSize = 14.sp)
+            FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 4,
+                horizontalArrangement = Arrangement.SpaceEvenly) {
+                for (emoji in GroupReactions.picker) {
+                    val picked = line.reaction == emoji
+                    IconToggleButton(checked = picked, onCheckedChange = { react(if (it) emoji else "") },
+                        modifier = Modifier.testTag("react_$emoji")
+                            .background(if (picked) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent, CircleShape)) {
                         Text(emoji, fontSize = 21.sp)
                     }
                 }
             }
             if (line.reaction.isNotEmpty()) TextButton(onClick = { react("") }) { Text("Remove reaction") }
+            if (reactionsOnly) return@Column
             TextButton(onClick = reply) { Text("Reply to this message") }
             TextButton(onClick = revisit) { Text(if (line.revisit) "Remove reminder" else "Revisit later") }
             Text("Save as a group memory", fontSize = 14.sp)

@@ -120,6 +120,41 @@ class ScreensRenderTest {
         assertTrue("$name drew only ${colours.size} colours", colours.size > 20)
     }
 
+    @Test fun groupReactionsPreserveOtherPeopleWhenChangedAndRemoved() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val thread = com.example.ui.screens.GroupThread(app)
+        thread.clear()
+        thread.members(listOf("Star", "Nova", "Grok"))
+        val sent = 1800000000000L
+        val last = com.example.ui.screens.RoomLine("Grok", "The dog has a better parking record.",
+            sentAt = sent, memberReactions = mapOf("Nova" to "💜", "Star" to "🙄"))
+        val messages = listOf(
+            com.example.ui.screens.RoomLine("User", "Who left the car in the garden?", sentAt = sent - 90000),
+            com.example.ui.screens.RoomLine("Star", "In my defense, the gate was open.", sentAt = sent - 60000),
+            com.example.ui.screens.RoomLine("Nova", "The gate is on the other side 😂", sentAt = sent - 30000),
+            last)
+        thread.save(messages)
+        assertEquals(messages, thread.read())
+        val model = AuraViewModel(app)
+        rule.setContent { AuraTheme(darkTheme = true) { com.example.ui.screens.GroupChat(model) {} } }
+        fun react(emoji: String) {
+            rule.onNodeWithText(last.words).performClick()
+            rule.onNodeWithTag("react_$emoji").performScrollTo().performClick()
+            rule.waitForIdle()
+            assertEquals(messages.size, thread.read().size)
+            assertEquals(last.copy(reaction = thread.read().last().reaction), thread.read().last())
+        }
+        react("💜")
+        assertEquals("💜", thread.read().last().reaction)
+        rule.onNodeWithText("💜 You · Nova").assertExists()
+        capture("group_reactions")
+        react("😂")
+        assertEquals("😂", thread.read().last().reaction)
+        react("😂")
+        assertEquals(messages, thread.read())
+        thread.clear()
+    }
+
     @Test fun groupRoomOpensFromStarAndRestoresOnlyGroupMessages() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val thread = com.example.ui.screens.GroupThread(app)

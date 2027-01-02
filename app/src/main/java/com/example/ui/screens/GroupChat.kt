@@ -74,8 +74,9 @@ internal fun SurfaceGroupEntry(modifier: Modifier, enabled: Boolean, open: () ->
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Bubble(line: RoomLine, faces: Map<String, android.graphics.Bitmap?>, enabled: Boolean, open: () -> Unit) {
+private fun Bubble(line: RoomLine, faces: Map<String, android.graphics.Bitmap?>, open: () -> Unit) {
     val user = line.speaker == "User"
     val star = line.speaker == "Star"
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (user) Arrangement.End else Arrangement.Start) {
@@ -85,7 +86,7 @@ private fun Bubble(line: RoomLine, faces: Map<String, android.graphics.Bitmap?>,
         }
         Column(Modifier.fillMaxWidth(if (user) .82f else .91f), horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
             if (!user) Text(line.speaker, color = groupColor(line.speaker), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Surface(onClick = open, enabled = enabled, color = when { user -> gold; star -> Color(0xFF302B2A); line.speaker == "Grok" || line.speaker == "Claude" -> Color(0xFF3C2826); else -> Color(0xFF2C263A) },
+            Surface(onClick = open, color = when { user -> gold; star -> Color(0xFF302B2A); line.speaker == "Grok" || line.speaker == "Claude" -> Color(0xFF3C2826); else -> Color(0xFF2C263A) },
                 shape = RoundedCornerShape(if (user) 18.dp else 4.dp, if (user) 4.dp else 18.dp, 18.dp, 18.dp)) {
                 Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                     if (line.quote.isNotBlank()) Text("↳ " + line.quote, color = if (user) Color(0xFF644417) else mutedInk,
@@ -93,10 +94,24 @@ private fun Bubble(line: RoomLine, faces: Map<String, android.graphics.Bitmap?>,
                     Text(line.words, color = if (user) ink else Color(0xFFF8F4FB), fontSize = 16.sp, lineHeight = 23.sp)
                 }
             }
-            if (line.sentAt > 0L) Text(GroupTiming.stamp(line.sentAt, "HH:mm"),
-                color = mutedInk, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 4.dp))
-            if (line.reaction.isNotBlank()) Text(line.reaction, Modifier.clickable(enabled = enabled, onClick = open)
-                .background(Color(0xFF3B3446), CircleShape).padding(horizontal = 9.dp, vertical = 2.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(top = 3.dp).clickable(onClickLabel = "React", onClick = open)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.heightIn(min = 26.dp)) {
+                    if (line.sentAt > 0L) Text(GroupTiming.stamp(line.sentAt, "HH:mm"),
+                        color = mutedInk, fontSize = 11.sp, modifier = Modifier.padding(horizontal = 4.dp))
+                    Icon(Icons.Default.AddReaction, "React to message", Modifier.size(16.dp), tint = mutedInk)
+                }
+                for ((emoji, names) in GroupReactions.byEmoji(line)) {
+                    val mine = "You" in names
+                    Text(emoji + " " + names.joinToString(" · "),
+                        modifier = Modifier.background(if (mine) Color(0xFF433554) else Color(0xFF312E3C), CircleShape)
+                            .border(1.dp, if (mine) lilac else Color(0xFF504759), CircleShape)
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                        color = if (mine) Color.White else groupColor(names.first()),
+                        fontSize = 12.sp, lineHeight = 18.sp)
+                }
+            }
         }
     }
 }
@@ -133,7 +148,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     // Deliberately local to this screen. Never upgrade an existing pacing choice to parallel billing.
     var overlap by remember { mutableStateOf(false) }
     var paced by remember { mutableStateOf(thread.paced) }
-    var action by remember { mutableStateOf<Int?>(null) }
+    var action by remember { mutableStateOf<RoomLine?>(null) }
     var target by remember { mutableStateOf<RoomLine?>(null) }
     val scene = remember { RecentScene.pending.take(android.os.SystemClock.elapsedRealtime()) }
     var share by remember { mutableStateOf(false) }
@@ -179,6 +194,14 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
         thread.consider(line, members)
         if (line.speaker == "User") autoStore.userSpoke()
     }
+    fun memberReaction(who: String, words: String): Boolean {
+        val updated = GroupReactions.attach(lines, who, words) ?: return false
+        if (updated !== lines) {
+            lines = updated
+            thread.save(lines)
+        }
+        return true
+    }
     fun stop() {
         job?.cancel()
         job = null
@@ -206,7 +229,10 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
     }
     BackHandler { exit() }
     LaunchedEffect(cloud) { if (!cloud && busy) stop() }
-    LaunchedEffect(lines, status) { if (lines.isNotEmpty()) scroll.scrollToItem(lines.lastIndex) }
+    // Decorating an older bubble should not jump the reader back to the bottom.
+    LaunchedEffect(lines.size, lines.lastOrNull()?.sentAt, status) {
+        if (lines.isNotEmpty()) scroll.scrollToItem(lines.lastIndex)
+    }
 
     fun send(continueRound: Boolean = false) {
         if (!active || busy || !enabled) return
@@ -255,7 +281,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                         snapshot = { lines },
                         current = { history ->
                             active && model.cloudChatEnabled.value && ("Nova" !in members || prefs.novaEnabled) &&
-                                lines == history && thread.read() == history && thread.readMembers() == members
+                                GroupReactions.sameHistory(lines, history) && thread.read() == lines && thread.readMembers() == members
                         },
                         typing = { names ->
                             status = when (names.size) {
@@ -271,6 +297,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                                     GroupRecall.active(thread.journal(it), history)
                                 }, optional = mayPass, timing = timing)
                         },
+                        react = ::memberReaction,
                         post = { who, words -> append(RoomLine(who, words)) })
                     ensureActive()
                     if (report.skipped.isNotEmpty()) roundWarning = "Skipped: " + report.skipped.joinToString()
@@ -296,6 +323,10 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                         delay(SideConversation.typingLeft(name, result, android.os.SystemClock.elapsedRealtime() - started))
                         ensureActive()
                         if (!active || !model.cloudChatEnabled.value || ("Nova" in members && !prefs.novaEnabled)) return@runRound true
+                    }
+                    if (!participation.poll && memberReaction(name, result)) {
+                        delivered++
+                        return@runRound uri == null && asked.isEmpty() && participation.stopAfter(result, nickname, delivered)
                     }
                     append(RoomLine(name, result))
                     answered = true
@@ -418,6 +449,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                             ensureActive()
                             if (!active || !model.cloudChatEnabled.value || ("Nova" in members && !prefs.novaEnabled)) break
                         }
+                        if (memberReaction(name, answer)) break
                         append(RoomLine(name, answer))
                         if (turn == 1 || GroupTurns.waitForUser(answer, nickname)) break
                         name = initiative.answer(answer, first, members, replies) ?: break
@@ -539,7 +571,7 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
                         Text(date, Modifier.fillMaxWidth().padding(bottom = 8.dp), textAlign = TextAlign.Center,
                             fontSize = 12.sp, color = mutedInk)
                     }
-                    Bubble(line, faces, !busy) { action = index }
+                    Bubble(line, faces) { action = line }
                 }
             }
         }
@@ -700,11 +732,20 @@ internal fun GroupChat(model: AuraViewModel, leave: () -> Unit) {
             confirm = false
         }) { Text("Clear") } },
         dismissButton = { TextButton(onClick = { confirm = false }) { Text("Cancel") } })
-    action?.let { i ->
+    action?.let { selected ->
+        val i = GroupReactions.locate(lines, selected)
+        if (i < 0) {
+            LaunchedEffect(selected) { action = null }
+            return@let
+        }
         val line = lines[i]
-        LineActions(line, members, react = { emoji ->
-            lines = lines.toMutableList().apply { set(i, line.copy(reaction = emoji)) }
-            thread.save(lines)
+        LineActions(line, members, reactionsOnly = busy, react = { emoji ->
+            // Always merge onto the current row. A member may have reacted while the picker was open.
+            val index = GroupReactions.locate(lines, selected)
+            if (index >= 0) {
+                lines = lines.toMutableList().apply { set(index, get(index).copy(reaction = emoji)) }
+                thread.save(lines)
+            }
             action = null
         }, reply = { target = line; action = null }, revisit = {
             lines = lines.toMutableList().apply { set(i, line.copy(revisit = !line.revisit)) }

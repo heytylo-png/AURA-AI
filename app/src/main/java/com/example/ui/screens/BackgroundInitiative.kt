@@ -136,6 +136,7 @@ class InitiativeJob : JobService() {
                         sideChat = config.awayTurns > 1)
                 }
             },
+            saveReaction = thread::save,
             publish = { line, snapshot ->
                 thread.save(snapshot)
                 thread.consider(line, members)
