@@ -107,23 +107,43 @@ class InitiativeJob : JobService() {
         val name = config.backgroundOpener(members, lines, store.previous, now.timeInMillis,
             store.waiting, store.used(now)) ?: return
         val nickname = thread.nickname
-        val note = thread.note(name)
-        val memories = GroupRecall.select(name, lines) { GroupRecall.active(thread.journal(it), lines) }
-        val timing = GroupTiming.context(thread.shareTiming, lines.last().sentAt, null, now.timeInMillis)
-        val identity = if (name == "Star") readChatIdentity(getSharedPreferences("aura_identity_prefs", 0)) else null
-        if (!store.reserve(name, false)) return
-        val answer = withContext(Dispatchers.IO) {
-            RoomSpeakers().reply(name, lines, null, null, groupChat = true, members = members,
-                note = note, nickname = nickname, memories = memories, initiate = true, timing = timing,
-                backgroundIdentity = identity)
-        }
-        currentCoroutineContext().ensureActive()
-        if (!eligible() || answer.isBlank() || !store.waiting || lines != thread.read() ||
-            members != thread.readMembers() || config.quiet(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))) return
-        val message = RoomLine(name, answer, sentAt = System.currentTimeMillis())
-        thread.save(lines + message)
-        thread.consider(message, members)
-        if (config.notifyReply) BackgroundInitiative.notify(this)
+        val speakers = RoomSpeakers()
+        val recent = lines.lastOrNull { it.speaker == "User" }?.sentAt ?: return
+        var notified = false
+        SideConversation.play(config, members, lines, name, nickname,
+            current = { snapshot ->
+                val clock = Calendar.getInstance()
+                eligible() && !config.quiet(clock.get(Calendar.HOUR_OF_DAY)) &&
+                    clock.timeInMillis - recent in 0L until 86_400_000L &&
+                    clock.get(Calendar.YEAR) == now.get(Calendar.YEAR) &&
+                    clock.get(Calendar.DAY_OF_YEAR) == now.get(Calendar.DAY_OF_YEAR) &&
+                    thread.readMembers() == members && thread.read() == snapshot &&
+                    thread.nickname == nickname
+            },
+            reserve = { speaker, turn -> store.reserveAway(speaker, turn) },
+            request = { speaker, snapshot, opener ->
+                val note = thread.note(speaker)
+                val memories = GroupRecall.select(speaker, snapshot) {
+                    GroupRecall.active(thread.journal(it), snapshot)
+                }
+                val timing = GroupTiming.context(thread.shareTiming, snapshot.last().sentAt, null, System.currentTimeMillis())
+                val identity = if (speaker == "Star")
+                    readChatIdentity(getSharedPreferences("aura_identity_prefs", 0)) else null
+                withContext(Dispatchers.IO) {
+                    speakers.reply(speaker, snapshot, null, null, groupChat = true, members = members,
+                        note = note, nickname = nickname, memories = memories, initiate = opener,
+                        optional = !opener, timing = timing, backgroundIdentity = identity,
+                        sideChat = config.awayTurns > 1)
+                }
+            },
+            publish = { line, snapshot ->
+                thread.save(snapshot)
+                thread.consider(line, members)
+                if (!notified && config.notifyReply) {
+                    notified = true
+                    BackgroundInitiative.notify(this)
+                }
+            })
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
