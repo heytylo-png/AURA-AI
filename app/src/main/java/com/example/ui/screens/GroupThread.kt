@@ -20,7 +20,8 @@ internal class GroupThread(context: Context) {
                     val item = items.getJSONArray(i)
                     val name = item.getString(0)
                     if (name == "User" || name == "Claude" || name in GroupMembers.all) add(RoomLine(
-                        name, item.getString(1), item.optString(2), item.optString(3), item.optLong(4, 0L), item.optBoolean(5, false)
+                        name, item.getString(1), item.optString(2), item.optString(3), item.optLong(4, 0L), item.optBoolean(5, false),
+                        GroupReactions.decode(item.optJSONArray(6))
                     ))
                 }
             }.takeLast(200)
@@ -29,7 +30,12 @@ internal class GroupThread(context: Context) {
 
     fun save(lines: List<RoomLine>) {
         val array = JSONArray()
-        lines.takeLast(200).forEach { array.put(JSONArray().put(it.speaker).put(it.words).put(it.quote).put(it.reaction).put(it.sentAt).put(it.revisit)) }
+        lines.takeLast(200).forEach { line ->
+            val row = JSONArray().put(line.speaker).put(line.words).put(line.quote)
+                .put(line.reaction).put(line.sentAt).put(line.revisit)
+            if (line.memberReactions.isNotEmpty()) row.put(GroupReactions.encode(line))
+            array.put(row)
+        }
         prefs.edit().putString("messages", array.toString()).apply()
     }
 

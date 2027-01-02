@@ -61,7 +61,8 @@ internal object SideConversation {
         publish: (RoomLine, List<RoomLine>) -> Unit,
         time: () -> Long = System::currentTimeMillis,
         tie: (Int) -> Int = { kotlin.random.Random.nextInt(it) },
-        pause: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) }
+        pause: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
+        saveReaction: ((List<RoomLine>) -> Unit)? = null
     ): Int {
         if (!config.enabled || !config.background || first !in members ||
             members.distinct().size < 2 || members.any { it !in GroupMembers.all }) return 0
@@ -88,6 +89,13 @@ internal object SideConversation {
                 pause(typingLeft(who, result, time() - started))
                 currentCoroutineContext().ensureActive()
                 if (!current(history)) break
+            }
+            if (saveReaction != null) {
+                val updated = GroupReactions.attach(history, who, result)
+                if (updated != null) {
+                    if (updated !== history) saveReaction(updated)
+                    break // No message notification or further turn from a reaction.
+                }
             }
             val line = RoomLine(who, result, sentAt = time())
             history = (history + line).takeLast(200)

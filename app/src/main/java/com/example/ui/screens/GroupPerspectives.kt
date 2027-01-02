@@ -55,7 +55,7 @@ internal object GroupPerspectives {
             "Nova" -> "👀 or 😂"
             else -> "💀 or 🤨"
         }
-        return "Use one emoji if it fits the mood, e.g. $examples.\n"
+        return "Use one emoji if it fits, e.g. $examples. One alone reacts to the last text.\n"
     }
 
     private enum class Tone { PLAIN, SERIOUS, CRITIQUE, CHOICE, PLAYFUL }
